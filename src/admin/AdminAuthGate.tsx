@@ -1,0 +1,261 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Globe, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import { apiFetch } from '../lib/localApi';
+
+export function AdminAuthGate({ children }: { children: React.ReactNode }) {
+  const { adminToken, setAdminSession, navigate, settings, toggleLang, lang, t } = useStore();
+  const isAr = lang === 'ar';
+  const [checking, setChecking] = useState(true);
+  const [statusError, setStatusError] = useState('');
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [envPasscodeConfigured, setEnvPasscodeConfigured] = useState(false);
+
+  const [name, setName] = useState('Ahmed');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const checkStatus = useCallback(async () => {
+    setChecking(true);
+    setStatusError('');
+    try {
+      const res = await apiFetch('/api/admin/auth/status');
+      if (!res.ok) throw new Error('Unable to reach admin server.');
+      const data = await res.json();
+      setNeedsSetup(Boolean(data.needsSetup));
+      setEnvPasscodeConfigured(Boolean(data.envPasscodeConfigured));
+    } catch (err) {
+      setStatusError(
+        err instanceof Error
+          ? err.message
+          : isAr
+          ? 'تعذر الاتصال بخادم لوحة التحكم.'
+          : 'Unable to reach admin server.'
+      );
+    } finally {
+      setChecking(false);
+    }
+  }, [isAr]);
+
+  useEffect(() => {
+    document.documentElement.classList.remove('dark');
+    void checkStatus();
+  }, [checkStatus]);
+
+  if (adminToken) {
+    return <>{children}</>;
+  }
+
+  const handleSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await apiFetch('/api/admin/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Setup failed.');
+      setAdminSession(data.token, data.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to claim admin account.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await apiFetch('/api/admin/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Invalid credentials.');
+      setAdminSession(data.token, data.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const inputClass =
+    'w-full h-11 px-3.5 rounded-lg bg-white border border-neutral-300 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors';
+
+  return (
+    <div className="min-h-screen bg-[#F7F8FA] text-[#111111] flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8 space-y-6 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={settings?.general.logoUrl || '/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg'}
+              alt="bimmypo"
+              className="w-10 h-10 rounded-lg bg-black object-cover shrink-0"
+            />
+            <div className="min-w-0">
+              <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#111111] truncate">
+                {t('adminTitle')}
+              </h1>
+              <p className="text-xs text-neutral-500 truncate">{t('adminSub')}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label={t('langSwitchAria')}
+              className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>{t('langSwitchBtn')}</span>
+            </button>
+            <div className="w-9 h-9 rounded-lg bg-[#F7F8FA] border border-neutral-200 flex items-center justify-center text-neutral-500">
+              <Lock className="w-4 h-4" />
+            </div>
+          </div>
+        </div>
+
+        {checking ? (
+          <div className="py-10 text-center text-sm text-neutral-500">{t('adminSecurityCheck')}</div>
+        ) : statusError ? (
+          <div className="py-6 text-center space-y-4">
+            <p className="text-sm font-medium text-red-600">{statusError}</p>
+            <button
+              type="button"
+              onClick={() => void checkStatus()}
+              className="inline-flex items-center gap-2 px-5 h-10 rounded-lg bg-[#111111] text-white text-xs font-semibold hover:bg-[var(--brand-accent)] transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{t('retry')}</span>
+            </button>
+          </div>
+        ) : needsSetup ? (
+          <form onSubmit={handleSetup} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-[#FFF1F2] border border-[#FECDD3] text-xs text-[#9F1239] flex items-start gap-2.5 leading-relaxed">
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[var(--brand-accent)]" />
+              <span>{t('adminFirstSetupNotice')}</span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('adminNameLabel')}</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('adminEmailLabel')}</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@bimmypo.com"
+                dir="ltr"
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('adminPasswordLabel')}</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className={inputClass}
+              />
+            </div>
+
+            {error && (
+              <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full h-11 rounded-lg font-display font-semibold text-sm text-white cursor-pointer disabled:opacity-50 transition-colors hover:opacity-95"
+              style={{ backgroundColor: 'var(--brand-accent)' }}
+            >
+              {submitting ? t('adminClaimingBtn') : t('adminClaimBtn')}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleLogin} className="space-y-4">
+            {envPasscodeConfigured && (
+              <p className="text-xs text-neutral-600 bg-[#F7F8FA] border border-neutral-200 rounded-lg px-3 py-2">
+                {t('adminEnvPasscodeHint')}
+              </p>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('adminEmailLabel')}</label>
+              <input
+                type="email"
+                required={!envPasscodeConfigured}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="staff@bimmypo.com"
+                dir="ltr"
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('adminPasscodeLabel')}</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className={inputClass}
+              />
+            </div>
+
+            {error && (
+              <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full h-11 rounded-lg font-display font-semibold text-sm text-white cursor-pointer disabled:opacity-50 transition-colors hover:opacity-95"
+              style={{ backgroundColor: 'var(--brand-accent)' }}
+            >
+              {submitting ? t('adminSigningInBtn') : t('adminSignInBtn')}
+            </button>
+          </form>
+        )}
+
+        <div className="pt-3 border-t border-neutral-200 text-center">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="text-xs font-medium text-neutral-500 hover:text-[#111111] cursor-pointer"
+          >
+            {t('adminBackStore')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

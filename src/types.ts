@@ -1,0 +1,375 @@
+export type AdminRole = 'super_admin' | 'admin' | 'order_manager' | 'product_manager';
+
+export type OrderStatus =
+  | 'new'
+  | 'pending_payment'
+  | 'payment_pending_verification'
+  | 'paid'
+  | 'processing'
+  | 'ready_for_shipping'
+  | 'shipped'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'cancelled'
+  | 'refunded';
+
+export type PaymentStatus =
+  | 'pending'
+  | 'pending_verification'
+  | 'paid'
+  | 'rejected'
+  | 'refunded';
+
+export type PaymentMethod =
+  | 'instapay'
+  | 'whatsapp'
+  | 'vodafone_cash'
+  | 'cod'
+  | 'bank_transfer'
+  | 'card'
+  | 'cash'
+  | (string & {});
+export type PaymentPlan = 'deposit_50' | 'full_100';
+export type VoiceStatus = 'not_needed' | 'awaiting_audio' | 'audio_received' | 'installed_tested';
+export type OrderSource = 'website' | 'whatsapp' | 'instagram' | 'tiktok' | 'phone' | 'manual';
+export type CustomerSegment = 'normal' | 'vip' | 'blacklist';
+export type ExpenseCategory = 'ads' | 'materials' | 'packaging' | 'shipping' | 'salaries' | 'other';
+
+export interface Expense {
+  id: number;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  expense_date: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  image_url: string;
+  sort_order: number;
+  is_visible: number;
+  product_count?: number;
+  created_at: string;
+}
+
+export interface ProductImage {
+  id: number;
+  product_id: number;
+  image_url: string;
+  sort_order: number;
+  is_primary: number;
+}
+
+export interface ProductVariant {
+  id?: number;
+  product_id?: number;
+  name: string;
+  option_value: string;
+  price_delta: number;
+  stock_quantity: number;
+  sku_suffix: string;
+}
+
+export interface ProductSpec {
+  label: string;
+  value: string;
+}
+
+export interface Product {
+  id: number;
+  name: string;
+  slug: string;
+  sku: string;
+  category_id: number | null;
+  category_name?: string;
+  category_slug?: string;
+  short_description: string;
+  full_description: string;
+  regular_price: number;
+  sale_price: number | null;
+  cost_price?: number;
+  stock_quantity: number;
+  low_stock_threshold: number;
+  status: 'published' | 'draft' | 'hidden';
+  is_featured: number;
+  is_new_arrival: number;
+  is_best_seller: number;
+  is_demo: number;
+  main_image: string;
+  images: ProductImage[];
+  variants: ProductVariant[];
+  specifications: ProductSpec[];
+  dimensions: string;
+  materials: string;
+  care_info: string;
+  tags: string[];
+  sales_count: number;
+  views_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StoreSettings {
+  general: {
+    storeName: string;
+    logoUrl: string;
+    tagline: string;
+    description: string;
+    email: string;
+    phone: string;
+    whatsapp: string;
+    instagram: string;
+    facebook: string;
+    tiktok: string;
+  };
+  payment: {
+    instapayEnabled: boolean;
+    instapayNumber: string;
+    instapayAccountName: string;
+    instapayHandle?: string;
+    instapayLink?: string;
+    instapayQrUrl?: string;
+    whatsappEnabled: boolean;
+    whatsappNumber: string;
+  };
+  shipping: {
+    defaultCost: number;
+    freeShippingThreshold: number;
+    deliveryEstimate: string;
+    governorateRates: Record<string, number>;
+  };
+  appearance: {
+    accentColor: string;
+    defaultTheme: 'light' | 'dark';
+    displayFont: string;
+    bodyFont: string;
+    showDemoNotice: boolean;
+  };
+  seo: {
+    metaTitle: string;
+    metaDescription: string;
+    ogImage: string;
+  };
+}
+
+export interface HomepageSection {
+  id: number;
+  section_key: string;
+  title: string;
+  subtitle: string;
+  content: Record<string, unknown>;
+  sort_order: number;
+  is_visible: number;
+  updated_at: string;
+}
+
+export interface CmsPage {
+  slug: string;
+  title: string;
+  subtitle: string;
+  body_markdown: string;
+  hero_image_url: string;
+  updated_at: string;
+}
+
+export interface CartItem {
+  productId: number;
+  slug: string;
+  name: string;
+  sku: string;
+  image: string;
+  unitPrice: number;
+  regularPrice: number;
+  variantLabel?: string;
+  quantity: number;
+  maxStock: number;
+}
+
+export interface OrderItem {
+  id: number;
+  order_id: number;
+  product_id: number | null;
+  product_name: string;
+  product_sku: string;
+  product_image: string;
+  variant_label: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+}
+
+export interface OrderTrackingEvent {
+  id: number;
+  order_id: number;
+  status: OrderStatus;
+  note: string;
+  actor_name: string;
+  created_at: string;
+}
+
+export type WhatsAppMessageStage =
+  | 'order_placed'
+  | 'order_confirmed'
+  | 'processing'
+  | 'shipped'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'cancelled'
+  | 'voice_request'
+  | 'address_confirmation';
+
+export interface WhatsAppMessageLog {
+  id: number;
+  order_id: number;
+  stage: WhatsAppMessageStage;
+  order_status_at_send: OrderStatus;
+  recipient_phone: string;
+  recipient_name: string;
+  included_tracking_link: boolean;
+  tracking_code_at_send: string;
+  message_hash: string;
+  message_preview: string;
+  actor_name: string;
+  sent_at: string;
+}
+
+export interface Order {
+  id: number;
+  order_number: string;
+  customer_id: number | null;
+  customer_name: string;
+  phone: string;
+  whatsapp: string;
+  governorate: string;
+  city: string;
+  address: string;
+  notes: string;
+  subtotal: number;
+  discount_amount: number;
+  coupon_code: string | null;
+  shipping_cost: number;
+  total_amount: number;
+  payment_method: PaymentMethod;
+  payment_method_label?: string;
+  payment_plan?: PaymentPlan;
+  amount_due_now?: number;
+  payment_status: PaymentStatus;
+  order_status: OrderStatus;
+  transaction_ref: string | null;
+  payment_proof_url: string | null;
+  internal_notes: string;
+  shipping_carrier: string;
+  tracking_code: string;
+  tracking_note: string;
+  voice_status?: VoiceStatus;
+  voice_note?: string;
+  cod_settled?: boolean;
+  cod_settled_at?: string | null;
+  order_source?: OrderSource;
+  pdf_report_url?: string;
+  stock_deducted: number;
+  items?: OrderItem[];
+  tracking_events?: OrderTrackingEvent[];
+  whatsapp_logs?: WhatsAppMessageLog[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Customer {
+  id: number;
+  full_name: string;
+  phone: string;
+  whatsapp: string;
+  governorate: string;
+  city: string;
+  address: string;
+  orders_count: number;
+  returned_orders_count?: number;
+  total_spent: number;
+  segment?: CustomerSegment;
+  customer_note?: string;
+  last_order_at: string | null;
+  created_at: string;
+  orders?: Order[];
+}
+
+export interface Coupon {
+  id: number;
+  code: string;
+  discount_type: 'percentage' | 'fixed';
+  discount_value: number;
+  min_order_amount: number;
+  max_uses: number | null;
+  used_count: number;
+  starts_at: string | null;
+  expires_at: string | null;
+  category_id: number | null;
+  product_id: number | null;
+  is_active: number;
+  created_at: string;
+}
+
+export interface AdminUser {
+  id: number;
+  email: string;
+  name: string;
+  role: AdminRole;
+  is_active: number;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface NotificationItem {
+  id: number;
+  type: string;
+  title: string;
+  message: string;
+  link: string;
+  is_read: number;
+  created_at: string;
+}
+
+export interface ActivityLog {
+  id: number;
+  user_id: number | null;
+  user_name: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: string;
+  created_at: string;
+}
+
+export interface InventoryLog {
+  id: number;
+  product_id: number;
+  product_name?: string;
+  product_sku?: string;
+  change_amount: number;
+  previous_stock: number;
+  new_stock: number;
+  reason: string;
+  reference_id: string;
+  actor_id: number | null;
+  actor_name?: string;
+  created_at: string;
+}
+
+export interface FinanceSummary {
+  activeOrdersCount: number;
+  grossSales: number;
+  cashInHand: number;
+  pendingCodWithCouriers: number;
+  settledCodTotal: number;
+  totalCogs: number;
+  totalExpenses: number;
+  netProfit: number;
+  realizedNetProfit: number;
+  expensesByCategory: Record<string, number>;
+}
+

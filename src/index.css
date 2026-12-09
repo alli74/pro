@@ -1,0 +1,360 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand-accent: #ec4858;
+  --brand-accent-hover: #d93b4b;
+  --brand-accent-warm: #ff8e3c;
+  --brand-gradient: linear-gradient(135deg, #ff8e3c 0%, #ec4858 100%);
+  --brand-cool-gradient: linear-gradient(135deg, #06b6d4 0%, #6366f1 100%);
+  --brand-accent-soft: #fff1f2;
+  --brand-accent-border: #fecdd3;
+  --brand-accent-text: #be123c;
+  --brand-cyan: #0891b2;
+  --brand-cyan-soft: #ecfeff;
+  --brand-cyan-border: #a5f3fc;
+  --brand-ink: #111111;
+  --ink-secondary: #525252;
+  --ink-muted: #737373;
+  --surface-canvas: #ffffff;
+  --surface-subtle: #f7f8fa;
+  --surface-stage: #f4f5f7;
+  --border-subtle: #e5e7eb;
+  --border-strong: #111111;
+  --shadow-xs: 0 1px 2px rgba(17, 17, 17, 0.03);
+  --shadow-card: 0 1px 2px rgba(17, 17, 17, 0.03);
+  --shadow-card-hover: 0 18px 36px -22px rgba(17, 17, 17, 0.14);
+  --shadow-elevated: 0 28px 60px -18px rgba(17, 17, 17, 0.16);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --font-editorial: 'Poppins', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-display: 'Poppins', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-body: 'Poppins', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html[lang='ar'] {
+  --font-editorial: 'Poppins', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-display: 'Poppins', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-body: 'Poppins', 'Cairo', system-ui, -apple-system, sans-serif;
+}
+
+/* Prevent Latin uppercase letter-spacing utilities from detaching connected Arabic letters */
+html[lang='ar'] *:not([dir='ltr']):not([dir='ltr'] *) {
+  letter-spacing: 0;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+  }
+
+  body {
+    font-family: var(--font-body);
+    background-color: var(--surface-canvas);
+    color: var(--brand-ink);
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-editorial {
+    font-family: var(--font-editorial);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 1.5px solid var(--brand-ink);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle architectural editorial surfaces */
+.bg-studio-grid-light {
+  background-image:
+    linear-gradient(to right, rgba(17, 17, 17, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.028) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.bg-studio-dots-light {
+  background-image: radial-gradient(rgba(17, 17, 17, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.shadow-ui-xs {
+  box-shadow: var(--shadow-xs);
+}
+
+.shadow-ui-card {
+  box-shadow: var(--shadow-card);
+}
+
+.shadow-ui-elevated {
+  box-shadow: var(--shadow-elevated);
+}
+
+.transition-studio {
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: 240ms;
+  transition-timing-function: var(--ease-expo);
+}
+
+@keyframes cartSidebarSlideInLtr {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, -6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cartSidebarSlideInRtl {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, -6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cartSidebarProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.cart-sidebar-notify-enter {
+  animation: cartSidebarSlideInLtr 240ms var(--ease-expo) forwards;
+}
+
+html[dir='rtl'] .cart-sidebar-notify-enter {
+  animation: cartSidebarSlideInRtl 240ms var(--ease-expo) forwards;
+}
+
+.cart-sidebar-progress-bar {
+  transform-origin: left center;
+  animation: cartSidebarProgress 4600ms linear forwards;
+}
+
+html[dir='rtl'] .cart-sidebar-progress-bar {
+  transform-origin: right center;
+}
+
+.cart-sidebar-notify-card:hover .cart-sidebar-progress-bar,
+.cart-sidebar-notify-card:focus-within .cart-sidebar-progress-bar {
+  animation-play-state: paused;
+}
+
+@keyframes studioFigurineFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+.hero-3d-stage {
+  perspective: 1100px;
+}
+
+.hero-3d-float {
+  animation: studioFigurineFloat 5.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes studioTurntableSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hero-3d-plinth {
+  transform: perspective(700px) rotateX(74deg);
+}
+
+.hero-turntable-spin {
+  animation: studioTurntableSpin 24s linear infinite;
+  transform-origin: center;
+  will-change: transform;
+}
+
+/* Seamless studio product cutout blending on light #F4F5F7 gallery stages */
+.studio-seamless-photo {
+  mix-blend-mode: multiply;
+  filter: brightness(1.06) contrast(1.07);
+}
+
+.studio-seamless-png {
+  filter: drop-shadow(0 12px 18px rgba(17, 17, 17, 0.08));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 6mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body.printing-order-report > #root {
+    display: none !important;
+  }
+
+  #printable-order-report-portal {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    height: auto !important;
+  }
+
+  #printable-order-report-dialog {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #printable-order-report-body {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  #printable-order-report {
+    width: 100% !important;
+    max-width: 198mm !important;
+    max-height: 283mm !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  body.printing-bulk-reports > #root {
+    display: none !important;
+  }
+
+  #printable-bulk-order-reports {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    height: auto !important;
+  }
+
+  #printable-bulk-order-reports-dialog,
+  #printable-bulk-order-reports-body {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+  }
+
+  .bulk-print-page {
+    width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  .bulk-print-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .bulk-print-page .order-report-sheet {
+    width: 100% !important;
+    max-width: 198mm !important;
+    max-height: 283mm !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+  }
+}

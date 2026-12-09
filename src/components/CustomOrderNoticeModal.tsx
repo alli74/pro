@@ -1,0 +1,189 @@
+import React, { useEffect } from 'react';
+import { MessageCircle, Mic, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { TRANSLATIONS, type Lang, type TranslationKey } from '../i18n';
+import type { PaymentPlan } from '../types';
+import { safeExternalHref } from '../utils/urlSafety';
+
+export interface CustomOrderNoticeState {
+  url?: string;
+  totalAmount?: number;
+  paymentPlan?: PaymentPlan;
+  productName?: string;
+  confirmLabel?: string;
+  onConfirm?: () => void;
+}
+
+export function CustomOrderNoticeModal({
+  notice,
+  lang,
+  onClose,
+}: {
+  notice: CustomOrderNoticeState | null;
+  lang: Lang;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!notice) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [notice, onClose]);
+
+  if (!notice) return null;
+
+  const t = (key: TranslationKey) => TRANSLATIONS[lang][key];
+  const hasAmount = typeof notice.totalAmount === 'number' && notice.totalAmount > 0;
+  const isFullPayment = notice.paymentPlan === 'full_100';
+  const dueNow = hasAmount
+    ? isFullPayment
+      ? notice.totalAmount!
+      : Math.round(notice.totalAmount! * 0.5)
+    : 0;
+  const remainingAmount = hasAmount ? Math.max(0, notice.totalAmount! - dueNow) : 0;
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="custom-order-notice-title"
+    >
+      <div
+        className="w-full max-w-lg rounded-none bg-white border border-neutral-200 shadow-ui-elevated overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Clean Alabaster Header */}
+        <div className="bg-[#F7F8FA] text-[#111111] px-6 py-5 border-b border-neutral-200 relative">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('customNoticeBack')}
+            className="absolute top-4 end-4 w-8 h-8 rounded-none bg-white border border-neutral-300 hover:border-[#111111] text-neutral-600 hover:text-[#111111] flex items-center justify-center cursor-pointer transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-center gap-3.5 pe-8">
+            <div className="w-10 h-10 rounded-none bg-[#111111] flex items-center justify-center text-white shrink-0">
+              <Mic className="w-4 h-4" strokeWidth={1.6} />
+            </div>
+            <div>
+              <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+                {t('customNoticeKicker')}
+              </p>
+              <h2 id="custom-order-notice-title" className="font-display text-lg sm:text-xl font-semibold text-[#111111] mt-0.5">
+                {t('customNoticeTitle')}
+              </h2>
+            </div>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 space-y-5">
+          {notice.productName && (
+            <div className="px-3.5 py-2.5 bg-[#F7F8FA] border border-neutral-200 text-xs font-medium text-[#111111] truncate">
+              {notice.productName}
+            </div>
+          )}
+
+          <p className="text-sm text-neutral-600 leading-relaxed">{t('customNoticeBody')}</p>
+
+          {/* 3 Clean Editorial Highlights */}
+          <div className="divide-y divide-neutral-200 border-y border-neutral-200">
+            <div className="flex items-start gap-3 py-3">
+              <Sparkles className="w-4 h-4 text-[#EC4858] mt-0.5 shrink-0" strokeWidth={1.6} />
+              <div>
+                <p className="text-xs font-semibold text-[#111111]">{t('customNoticePoint1Title')}</p>
+                <p className="text-xs text-neutral-600 mt-0.5">{t('customNoticePoint1Desc')}</p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 py-3">
+              <Mic className="w-4 h-4 text-[#0891B2] mt-0.5 shrink-0" strokeWidth={1.6} />
+              <div>
+                <p className="text-xs font-semibold text-[#111111]">{t('customNoticePoint2Title')}</p>
+                <p className="text-xs text-neutral-600 mt-0.5">{t('customNoticePoint2Desc')}</p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 py-3">
+              <ShieldCheck className="w-4 h-4 text-[#111111] mt-0.5 shrink-0" strokeWidth={1.6} />
+              <div>
+                <p className="text-xs font-semibold text-[#111111]">{t('customNoticePoint3Title')}</p>
+                <p className="text-xs text-neutral-600 mt-0.5">{t('customNoticePoint3Desc')}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Exact 50% Deposit Calculation */}
+          {hasAmount && (
+            <div className="p-4 bg-[#F7F8FA] border border-neutral-200 text-[#111111] space-y-2.5 tabular-nums">
+              <div className="flex items-center justify-between text-xs text-neutral-500">
+                <span>{t('customNoticeTotalLabel')}</span>
+                <span className="font-medium text-[#111111]">
+                  {notice.totalAmount!.toLocaleString()} {t('currency')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-sm font-semibold py-2.5 border-y border-neutral-200">
+                <span className="text-[#EC4858]">
+                  {isFullPayment ? t('paymentPlanFullTitle') : t('customNoticeDepositLabel')}
+                </span>
+                <span className="font-editorial text-lg font-medium text-[#111111]">
+                  {dueNow.toLocaleString()} {t('currency')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-neutral-500">
+                <span>{t('customNoticeRemainingLabel')}</span>
+                <span className="font-medium text-neutral-700">
+                  {remainingAmount === 0
+                    ? t('remainingOnDeliveryZero')
+                    : `${remainingAmount.toLocaleString()} ${t('currency')}`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="sm:w-32 h-11 px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-neutral-50 cursor-pointer transition-colors"
+            >
+              {t('customNoticeBack')}
+            </button>
+
+            {notice.onConfirm ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = notice.onConfirm;
+                  onClose();
+                  fn?.();
+                }}
+                className="flex-1 h-11 px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{notice.confirmLabel || t('customNoticeConfirmOrder')}</span>
+              </button>
+            ) : (
+              <a
+                href={safeExternalHref(notice.url) || '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={onClose}
+                className="flex-1 h-11 px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{t('customNoticeContinueWa')}</span>
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

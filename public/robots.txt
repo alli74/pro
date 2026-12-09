@@ -1,0 +1,162 @@
+# bimmypo Storefront Robots Policy (Search Engines & AI Answer Crawlers)
+User-agent: *
+Allow: /
+Allow: /llms.txt
+Allow: /sitemap.xml
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+Disallow: /*?*sort=
+Disallow: /*?*minPrice=
+Disallow: /*?*maxPrice=
+Disallow: /*?*inStock=
+Disallow: /*?*search=
+
+# Major Search Engines (Google, Bing, DuckDuckGo, Yandex, Baidu, Apple)
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+
+User-agent: Googlebot-Image
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+
+User-agent: Yandex
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+
+User-agent: Baiduspider
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# AI Search & Answer Engines (OpenAI/ChatGPT, Perplexity, Claude, Gemini, Meta, Amazon)
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+
+User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /checkout
+Disallow: /wishlist
+Disallow: /track-order
+Disallow: /order-confirmation/
+
+User-agent: Perplexity-User
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Claude-Web
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: anthropic-ai
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Meta-ExternalAgent
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Amazonbot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+User-agent: CCBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://ais-pre-oqhzpvatfplrtjdrt2dj5k-916165032828.europe-west2.run.app/sitemap.xml

@@ -1,0 +1,6 @@
+{
+  "name": "13PlayX",
+  "description": "13PlayX Premium Gaming Collectibles, Articulated Mecha Figures & Precision-Molded Designer Polymer Toys.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

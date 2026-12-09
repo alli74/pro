@@ -1,0 +1,212 @@
+import React from 'react';
+import { CheckCircle2, Clock, MessageCircle, Mic, Package } from 'lucide-react';
+import type { Order } from '../types';
+import { useStore } from '../context/StoreContext';
+import { getGovernorateLabel, getOrderStatusLabel } from '../i18n';
+import { formatOrderPaymentMethod } from '../components/OrderReportSheet';
+import { buildCustomerFollowUpWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
+
+export function OrderConfirmationPage({
+  order,
+  whatsappUrl,
+  orderNumber,
+}: {
+  order: Order | null;
+  whatsappUrl?: string;
+  orderNumber: string;
+}) {
+  const { navigate, settings, lang, t, openWhatsappNotice } = useStore();
+  const whatsappClean = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
+
+  const followUpText = buildCustomerFollowUpWhatsAppMessage(
+    order?.order_number || orderNumber,
+    order?.customer_name,
+    settings?.general.storeName,
+    'confirmation'
+  );
+
+  const fallbackWaUrl = whatsappUrl || buildWhatsAppLink(whatsappClean, followUpText);
+  const isFullPayment = order?.payment_plan === 'full_100';
+  const dueNow = order
+    ? typeof order.amount_due_now === 'number' && order.amount_due_now >= 0
+      ? Math.min(order.total_amount, order.amount_due_now)
+      : isFullPayment
+      ? order.total_amount
+      : Math.round(order.total_amount * 0.5)
+    : 0;
+  const remainingAmount = order ? Math.max(0, order.total_amount - dueNow) : 0;
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+      <div className="p-6 sm:p-10 rounded-none border border-neutral-200 bg-white space-y-7">
+        <div className="flex items-start gap-4 pb-6 border-b border-neutral-200">
+          <div className="w-11 h-11 rounded-none bg-[#111111] text-white flex items-center justify-center shrink-0">
+            {order?.payment_method === 'instapay' ? <Clock className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}
+          </div>
+          <div>
+            <p className="text-[11px] font-mono tracking-[0.16em] uppercase text-neutral-500">
+              {t('orderRefPrefix')} {order?.order_number || orderNumber}
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-normal text-[#111111] mt-1">
+              {order?.payment_method === 'instapay' ? t('orderPendingTitle') : t('orderRecordedTitle')}
+            </h1>
+            <p className="text-sm text-neutral-600 mt-1.5 leading-relaxed">
+              {order?.payment_method === 'instapay' ? t('orderPendingDesc') : t('orderRecordedDesc')}
+            </p>
+          </div>
+        </div>
+
+        {order && (
+          <>
+            <div className="grid sm:grid-cols-2 gap-4 p-5 bg-[#F7F8FA] border border-neutral-200 text-sm">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('customerLabel')}</p>
+                <p className="font-medium text-[#111111] mt-0.5">{order.customer_name}</p>
+                <p className="text-neutral-600 tabular-nums">{order.phone}</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('deliveryAddressLabel')}</p>
+                <p className="font-medium text-[#111111] mt-0.5">
+                  {order.address}, {order.city}, {getGovernorateLabel(order.governorate, lang)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('paymentMethodLabel')}</p>
+                <p className="font-medium text-[#111111] mt-0.5">
+                  {formatOrderPaymentMethod(order.payment_method, order.payment_method_label, lang)}
+                </p>
+                {order.payment_proof_url && (
+                  <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                    {lang === 'ar' ? '✓ تم إرفاق صورة إيصال التحويل للمراجعة' : '✓ Transfer receipt attached for review'}
+                  </p>
+                )}
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('orderStatusLabel')}</p>
+                <p className="font-medium text-[#111111] mt-0.5">{getOrderStatusLabel(order.order_status, lang)}</p>
+              </div>
+            </div>
+
+            {order.items && order.items.length > 0 && (
+              <div className="border border-neutral-200">
+                <div className="px-4 py-3 bg-[#F7F8FA] border-b border-neutral-200 text-[11px] font-mono uppercase tracking-[0.16em] text-neutral-500">
+                  {t('itemsOrderedTitle')}
+                </div>
+                <div className="divide-y divide-neutral-200/80">
+                  {order.items.map((item) => (
+                    <div key={item.id} className="px-4 py-3.5 flex items-center justify-between text-sm">
+                      <div>
+                        <p className="font-medium text-[#111111]">{item.product_name}</p>
+                        <p className="text-xs text-neutral-500 tabular-nums">
+                          {item.product_sku}, {t('qtyShort')} {item.quantity}
+                          {item.variant_label ? `, ${item.variant_label}` : ''}
+                        </p>
+                      </div>
+                      <span className="font-semibold text-[#111111] tabular-nums">
+                        {item.line_total.toLocaleString()} {t('currency')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="px-4 py-3.5 bg-[#F7F8FA] border-t border-neutral-200 space-y-1 text-sm tabular-nums">
+                  <div className="flex justify-between text-neutral-600">
+                    <span>{t('shippingLabel')}</span>
+                    <span>
+                      {order.shipping_cost === 0
+                        ? t('freeLabel')
+                        : `${order.shipping_cost.toLocaleString()} ${t('currency')}`}
+                    </span>
+                  </div>
+                  {order.discount_amount > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>
+                        {t('couponDiscount')} ({order.coupon_code})
+                      </span>
+                      <span>
+                        -{order.discount_amount.toLocaleString()} {t('currency')}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-semibold text-base text-[#111111] pt-1.5 border-t border-neutral-200">
+                    <span>{t('totalShortLabel')}</span>
+                    <span>
+                      {order.total_amount.toLocaleString()} {t('currency')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="p-5 bg-[#F7F8FA] border border-neutral-200 text-[#111111] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <Mic className="w-4 h-4 text-[var(--brand-accent)] mt-0.5 shrink-0" strokeWidth={1.6} />
+                <div>
+                  <p className="text-sm font-semibold text-[#111111]">{t('checkoutDepositTitle')}</p>
+                  <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">{t('checkoutDepositSub')}</p>
+                </div>
+              </div>
+              <div className="text-start sm:text-end shrink-0 tabular-nums px-4 py-2.5 bg-white border border-neutral-200">
+                <p className="text-[11px] font-medium text-[var(--brand-accent)]">
+                  {isFullPayment ? t('paymentPlanFullTitle') : t('customNoticeDepositLabel')}
+                </p>
+                <p className="font-editorial text-xl font-medium text-[#111111]">
+                  {dueNow.toLocaleString()} {t('currency')}
+                </p>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  {t('customNoticeRemainingLabel')}:{' '}
+                  {remainingAmount === 0
+                    ? t('remainingOnDeliveryZero')
+                    : `${remainingAmount.toLocaleString()} ${t('currency')}`}
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="flex flex-wrap gap-3 pt-2">
+          {whatsappUrl ? (
+            <a
+              href={fallbackWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs uppercase tracking-[0.14em] font-medium text-white transition-colors"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{t('whatsappReadyToSendBtn')}</span>
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openWhatsappNotice({ url: fallbackWaUrl, totalAmount: order?.total_amount })}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs uppercase tracking-[0.14em] font-medium text-white transition-colors cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{t('followUpWhatsapp')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const targetOrder = order?.order_number || orderNumber;
+              const qs = order?.phone
+                ? `?order=${encodeURIComponent(targetOrder)}&phone=${encodeURIComponent(order.phone)}`
+                : '';
+              navigate(`/track-order${qs}`);
+            }}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-none border border-[#111111] bg-white text-xs uppercase tracking-[0.14em] font-medium text-[#111111] hover:bg-[#111111] hover:text-white cursor-pointer transition-colors"
+          >
+            <Package className="w-4 h-4" />
+            <span>{t('trackThisOrderBtn')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/shop')}
+            className="px-5 py-3 text-xs uppercase tracking-[0.14em] font-medium text-neutral-600 hover:text-[#111111] underline underline-offset-4 cursor-pointer transition-colors"
+          >
+            {t('continueShopping')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

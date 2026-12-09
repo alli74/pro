@@ -1,0 +1,15 @@
+# Optional CLI/local Wrangler configuration.
+# Note: When deploying via Cloudflare Pages Git integration in the Dashboard,
+# you do NOT need a wrangler.toml file — simply bind your D1 database as "DB"
+# in Cloudflare Dashboard -> Workers & Pages -> Settings -> Bindings.
+# If you prefer deploying with `npx wrangler pages deploy`, rename this file
+# to `wrangler.toml` and insert your D1 database_id from `npx wrangler d1 create 13playx-db`.
+
+name = "13playx"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "13playx-db"
+database_id = "YOUR_D1_DATABASE_ID"

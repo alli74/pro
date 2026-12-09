@@ -1,0 +1,1022 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, Check, Copy, MessageCircle, Tag } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import { apiFetch } from '../lib/localApi';
+import { ProductCard } from '../components/ProductCard';
+import { ResilientImage } from '../components/ResilientImage';
+import HeroFigurine3D from '../components/HeroFigurine3D';
+import { getLocalizedCategoryText, getLocalizedProductText, getLocalizedSectionText } from '../i18n';
+import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
+import { safeExternalHref } from '../utils/urlSafety';
+import type { HomepageSection } from '../types';
+
+export function HomePage() {
+  const { homepageSections, categories, products, settings, navigate, showToast, openWhatsappNotice, lang, t } =
+    useStore();
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [subscribing, setSubscribing] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+  const [copiedPromoCode, setCopiedPromoCode] = useState(false);
+
+  const resolveSafeCtaHref = (raw: string, fallback = '/shop'): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return fallback;
+    if (trimmed === 'whatsapp') return 'whatsapp';
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+    const ext = safeExternalHref(trimmed);
+    return ext || fallback;
+  };
+
+  const spaLink = (to: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (/^https?:\/\//i.test(to)) return;
+    e.preventDefault();
+    navigate(to);
+  };
+
+  const handleNewsletter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newsletterEmail.trim()) return;
+    setSubscribing(true);
+    try {
+      const res = await apiFetch('/api/store/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: newsletterEmail.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t('newsletterFail'));
+      setSubscribed(true);
+      setNewsletterEmail('');
+      showToast(t('newsletterSuccess'));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('newsletterFail'), 'error');
+    } finally {
+      setSubscribing(false);
+    }
+  };
+
+  // Curate 3 flagship campaign lookbook pieces for the Zara-style interactive first-fold switcher
+  const heroSlides = useMemo(() => {
+    const heroSec = homepageSections.find((s) => s.section_key === 'hero');
+    const defaultDivaImg = '/assets/aistudio/Glamorous_Arab_Performer_Figurine_on_Speaker_Base_e5280e51.png';
+    const rawCmsHeroImg =
+      typeof heroSec?.content?.imageUrl === 'string' ? heroSec.content.imageUrl.trim() : '';
+    const isCustomCmsHero =
+      rawCmsHeroImg &&
+      !rawCmsHeroImg.includes('hero_collectibles_showcase') &&
+      !rawCmsHeroImg.includes('hero_bimmypo_sculpt_3d');
+    const primaryHeroImg = isCustomCmsHero ? rawCmsHeroImg : defaultDivaImg;
+
+    const figurinePool = products.filter((p) => p.category_slug !== 'keychains');
+    const diva = figurinePool.find((p) => p.slug === 'tarab-star-edition') || figurinePool[0];
+    const second = figurinePool.find((p) => p.slug === 'kimo-trend' && p.id !== diva?.id) || figurinePool[1];
+    const third =
+      figurinePool.find((p) => p.slug === 'el-meallem-sultan' && p.id !== diva?.id && p.id !== second?.id) ||
+      figurinePool[2];
+
+    const list: Array<{
+      id: string;
+      number: string;
+      name: string;
+      subtitle: string;
+      price: number;
+      image: string;
+      href: string;
+    }> = [];
+
+    if (diva) {
+      const loc = getLocalizedProductText(diva, lang);
+      const divaPrice =
+        diva.sale_price !== null && diva.sale_price < diva.regular_price
+          ? diva.sale_price
+          : diva.regular_price;
+      list.push({
+        id: String(diva.id),
+        number: '01',
+        name: loc.name,
+        subtitle: lang === 'ar' ? 'قاعدة صوتية مدمجة' : 'Built-in Audio Base',
+        price: Number(divaPrice),
+        image: primaryHeroImg,
+        href: `/product/${encodeURIComponent(diva.slug)}`,
+      });
+    } else {
+      list.push({
+        id: 'default-01',
+        number: '01',
+        name: lang === 'ar' ? 'نجمة الطرب' : 'Tarab Diva Edition',
+        subtitle: lang === 'ar' ? 'قاعدة صوتية مدمجة' : 'Built-in Audio Base',
+        price: 1590,
+        image: primaryHeroImg,
+        href: '/shop',
+      });
+    }
+
+    if (second) {
+      const loc = getLocalizedProductText(second, lang);
+      const secondPrice =
+        second.sale_price !== null && second.sale_price < second.regular_price
+          ? second.sale_price
+          : second.regular_price;
+      list.push({
+        id: String(second.id),
+        number: '02',
+        name: loc.name,
+        subtitle: lang === 'ar' ? 'تلوين يدوي بصوت مخصص' : 'Hand-Painted with Custom Voice',
+        price: Number(secondPrice),
+        image: second.main_image,
+        href: `/product/${encodeURIComponent(second.slug)}`,
+      });
+    }
+
+    if (third) {
+      const loc = getLocalizedProductText(third, lang);
+      const thirdPrice =
+        third.sale_price !== null && third.sale_price < third.regular_price
+          ? third.sale_price
+          : third.regular_price;
+      list.push({
+        id: String(third.id),
+        number: '03',
+        name: loc.name,
+        subtitle: lang === 'ar' ? 'إصدار استوديو محدود' : 'Limited Studio Edition',
+        price: Number(thirdPrice),
+        image: third.main_image,
+        href: `/product/${encodeURIComponent(third.slug)}`,
+      });
+    }
+
+    return list;
+  }, [homepageSections, products, lang]);
+
+  const activeSlide = heroSlides[heroSlideIdx] || heroSlides[0];
+
+  const renderSection = (sec: HomepageSection) => {
+    const localized = getLocalizedSectionText(
+      sec.section_key,
+      sec.title,
+      sec.subtitle,
+      sec.content || {},
+      lang
+    );
+    const content = localized.content || {};
+
+    switch (sec.section_key) {
+      case 'hero': {
+        const primaryLabel = String(
+          content.primaryCtaLabel ||
+            (lang === 'ar' ? 'أرسل صورتك وصوتك على واتساب' : 'Send Photo & Voice on WhatsApp')
+        );
+        const primaryLink = resolveSafeCtaHref(String(content.primaryCtaLink || 'whatsapp'), 'whatsapp');
+        const secondaryLabel = String(
+          content.secondaryCtaLabel || (lang === 'ar' ? 'تصفح التشكيلة' : 'Browse Collection')
+        );
+        const secondaryLink = resolveSafeCtaHref(String(content.secondaryCtaLink || '/shop'), '/shop');
+        const kicker = String(
+          content.kicker || (lang === 'ar' ? 'استوديو bimmypo للتصميم الخاص' : 'BIMMYPO CUSTOM STUDIO')
+        );
+
+        const whatsappNumber = (settings?.payment.whatsappNumber || settings?.general.whatsapp || '201554941515').replace(/\D/g, '');
+        const customFigurineMsg =
+          'أهلاً بفريق bimmypo، حابب أطلب مجسم مخصص بالصوت، ومعايا الصورة والتسجيل الصوتي جاهزين للإرسال في أي وقت.';
+        const customWhatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(customFigurineMsg)}`;
+
+        const handleHeroPrimary = () => {
+          if (primaryLink === 'whatsapp' || primaryLink.startsWith('https://wa.me')) {
+            openWhatsappNotice({
+              url: primaryLink.startsWith('https://wa.me') ? primaryLink : customWhatsappUrl,
+              productName:
+                lang === 'ar' ? 'مجسم خاص بصورتك وصوتك عبر واتساب' : 'Custom Photo & Voice Figurine',
+            });
+          } else if (/^https?:\/\//i.test(primaryLink)) {
+            window.location.assign(primaryLink);
+          } else {
+            navigate(primaryLink);
+          }
+        };
+
+        const customSteps =
+          lang === 'ar'
+            ? [
+                { num: '01', label: 'أرسل صورتك على واتساب' },
+                { num: '02', label: 'أرسل الصوت الذي تختاره' },
+                { num: '03', label: 'استلمه خلال 8 إلى 10 أيام' },
+              ]
+            : [
+                { num: '01', label: 'Send Your Photo' },
+                { num: '02', label: 'Send Your Voice Note' },
+                { num: '03', label: 'Delivered in 8 to 10 Days' },
+              ];
+
+        return (
+          <section
+            key={sec.id}
+            className="relative bg-[#F7F8FA] text-[#111111] overflow-hidden border-b border-neutral-200/90 pt-16 sm:pt-[72px]"
+          >
+            <div className="relative max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-8 sm:pt-10 sm:pb-12 lg:pt-12 lg:pb-14">
+              {/* Side-by-side Campaign Split on One Seamless Light Canvas */}
+              <div className="grid grid-cols-12 items-center gap-4 sm:gap-8 lg:gap-10">
+                {/* Editorial Campaign Copy Column */}
+                <div className="col-span-7 lg:col-span-6 flex flex-col justify-between space-y-4 sm:space-y-6 min-w-0">
+                  {/* Editorial Campaign Eyebrow */}
+                  <div
+                    className={`flex items-center gap-3 text-neutral-500 ${
+                      lang === 'ar'
+                        ? 'text-xs font-medium'
+                        : 'text-[10px] sm:text-[11px] font-medium tracking-[0.2em] uppercase'
+                    }`}
+                  >
+                    <span
+                      className="w-6 sm:w-8 h-[2px] shrink-0"
+                      style={{ background: 'var(--brand-gradient)' }}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{kicker}</span>
+                  </div>
+
+                  {/* Commanding Poppins Display Headline */}
+                  <h1
+                    className={`font-display text-[#111111] text-balance max-w-2xl ${
+                      lang === 'ar'
+                        ? 'text-[clamp(1.4rem,4.1vw,3.45rem)] font-bold leading-[1.18] tracking-[-0.01em]'
+                        : 'text-[clamp(1.5rem,4.3vw,3.75rem)] font-semibold leading-[1.08] tracking-[-0.03em]'
+                    }`}
+                  >
+                    {localized.title}
+                  </h1>
+
+                  {/* Crystal-Clear Custom Order Lead Copy */}
+                  {localized.subtitle && (
+                    <p className="text-xs sm:text-[15px] text-neutral-600 leading-relaxed max-w-xl font-normal">
+                      {localized.subtitle}
+                    </p>
+                  )}
+
+                  {/* Minimal 3-Step Hairline Custom Flow (Desktop & Tablet) */}
+                  <div className="hidden sm:grid grid-cols-3 gap-4 pt-3 border-t border-neutral-200/90 max-w-xl">
+                    {customSteps.map((step) => (
+                      <div key={step.num} className="min-w-0">
+                        <span className="block text-[10px] font-mono font-semibold tracking-[0.16em] text-[var(--brand-accent)] tabular-nums">
+                          {step.num}
+                        </span>
+                        <p className="mt-1 text-xs sm:text-[13px] font-medium text-[#111111] leading-snug">
+                          {step.label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop & Tablet Sharp Architectural CTAs */}
+                  <div className="hidden sm:flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleHeroPrimary}
+                      className={`inline-flex items-center justify-center gap-2.5 min-h-[48px] px-7 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white transition-studio whitespace-nowrap shrink-0 cursor-pointer ${
+                        lang === 'ar'
+                          ? 'text-xs sm:text-[13px] font-semibold'
+                          : 'text-[11px] uppercase tracking-[0.14em] font-semibold'
+                      }`}
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+                      <span>{primaryLabel}</span>
+                    </button>
+                    <a
+                      href={secondaryLink}
+                      onClick={spaLink(secondaryLink)}
+                      className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-none border border-[#111111] bg-transparent text-[#111111] hover:bg-[#111111] hover:text-white transition-studio whitespace-nowrap shrink-0 ${
+                        lang === 'ar'
+                          ? 'text-xs sm:text-[13px] font-semibold'
+                          : 'text-[11px] uppercase tracking-[0.14em] font-medium'
+                      }`}
+                    >
+                      <span>{secondaryLabel}</span>
+                      <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
+                    </a>
+                  </div>
+
+                  {/* Interactive Campaign Lookbook Switcher (Desktop) */}
+                  {heroSlides.length > 1 && (
+                    <div className="hidden lg:block pt-4 border-t border-neutral-200/90 max-w-xl">
+                      <div className="flex items-center justify-between gap-4 mb-2.5">
+                        <span
+                          className={
+                            lang === 'ar'
+                              ? 'text-[11px] font-medium text-neutral-500'
+                              : 'text-[10px] font-medium uppercase tracking-[0.2em] text-neutral-400'
+                          }
+                        >
+                          {lang === 'ar' ? 'نماذج من الاستوديو' : 'STUDIO EXAMPLES'}
+                        </span>
+                        <a
+                          href={activeSlide.href}
+                          onClick={spaLink(activeSlide.href)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#111111] hover:text-[var(--brand-accent)] underline underline-offset-4 transition-colors"
+                        >
+                          <span>{lang === 'ar' ? 'عرض القطعة' : 'VIEW PIECE'}</span>
+                          <ArrowRight className="w-3 h-3 rtl:rotate-180" />
+                        </a>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-4">
+                        {heroSlides.map((slide, idx) => {
+                          const isCurrent = idx === heroSlideIdx;
+                          return (
+                            <button
+                              key={slide.id}
+                              type="button"
+                              onClick={() => setHeroSlideIdx(idx)}
+                              className={`group text-start pt-2 border-t transition-studio cursor-pointer ${
+                                isCurrent
+                                  ? 'border-[var(--brand-accent)]'
+                                  : 'border-neutral-300/70 hover:border-[#111111]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span
+                                  className={`text-[10px] font-mono tabular-nums ${
+                                    isCurrent ? 'text-[var(--brand-accent)] font-semibold' : 'text-neutral-400'
+                                  }`}
+                                >
+                                  {slide.number}
+                                </span>
+                                <span className="text-[10px] font-mono tabular-nums text-neutral-500">
+                                  {slide.price.toLocaleString()} {t('currency')}
+                                </span>
+                              </div>
+                              <p
+                                className={`mt-1 text-xs truncate transition-colors ${
+                                  isCurrent
+                                    ? 'text-[#111111] font-semibold'
+                                    : 'text-neutral-500 group-hover:text-[#111111]'
+                                }`}
+                              >
+                                {slide.name}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Seamless Open-Canvas 3D Hero Figurine — zero separate box or container */}
+                <div className="col-span-5 lg:col-span-6 flex flex-col items-center justify-center">
+                  <div className="relative w-full max-w-[210px] sm:max-w-[360px] lg:max-w-[540px] h-[270px] sm:h-[440px] lg:h-[570px] flex flex-col items-center justify-center">
+                    <HeroFigurine3D
+                      key={activeSlide.id}
+                      imageSrc={activeSlide.image}
+                      alt={
+                        lang === 'ar'
+                          ? `${activeSlide.name}، مجسم bimmypo على قاعدة صوتية خشبية`
+                          : `${activeSlide.name}, bimmypo figurine on wooden speaker base`
+                      }
+                      ariaLabel={activeSlide.subtitle}
+                      lang={lang}
+                      onActivate={() => navigate(activeSlide.href)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Mobile 3-Step Strip + Sharp WhatsApp CTA */}
+              <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="sm:hidden mt-5 space-y-3.5">
+                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-neutral-200">
+                  {customSteps.map((step) => (
+                    <div key={step.num} className="min-w-0">
+                      <span className="block text-[10px] font-mono font-semibold text-[var(--brand-accent)]">
+                        {step.num}
+                      </span>
+                      <span className="block text-[11px] font-medium text-[#111111] leading-tight mt-0.5">
+                        {step.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={handleHeroPrimary}
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+                    <span>{primaryLabel}</span>
+                  </button>
+                  <a
+                    href={secondaryLink}
+                    onClick={spaLink(secondaryLink)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-none border border-[#111111] bg-transparent text-[#111111] text-xs font-semibold transition-colors"
+                  >
+                    <span>{secondaryLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Minimal Architectural Bottom Bar (Zero Pills) */}
+              <div className="mt-7 sm:mt-10 pt-5 border-t border-neutral-200/90 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] sm:text-xs text-neutral-500">
+                  <span className="font-mono text-[#111111] font-medium tabular-nums">
+                    {products.length} {lang === 'ar' ? 'تصميم جاهز' : 'READY DESIGNS'}
+                  </span>
+                  <span className="w-px h-3 bg-neutral-300" aria-hidden="true" />
+                  <span>
+                    {settings?.shipping.deliveryEstimate?.trim() &&
+                    settings.shipping.deliveryEstimate.trim() !== DEFAULT_STORE_SETTINGS.shipping.deliveryEstimate.trim()
+                      ? settings.shipping.deliveryEstimate
+                      : lang === 'ar'
+                      ? 'تُصنع خصيصًا خلال 8 إلى 10 أيام'
+                      : 'MADE TO ORDER IN 8 TO 10 DAYS'}
+                  </span>
+                  <span className="w-px h-3 bg-neutral-300" aria-hidden="true" />
+                  <span className="text-[var(--brand-accent)] font-medium">
+                    {lang === 'ar' ? 'ديبوزيت 50% للتأكيد' : '50% DEPOSIT TO BEGIN'}
+                  </span>
+                </div>
+
+                {categories.length > 0 && (
+                  <div className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar pb-0.5">
+                    {categories.slice(0, 5).map((cat) => {
+                      const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                      const catHref = `/shop?category=${encodeURIComponent(cat.slug)}`;
+                      return (
+                        <a
+                          key={cat.id}
+                          href={catHref}
+                          onClick={spaLink(catHref)}
+                          className={`whitespace-nowrap shrink-0 pb-0.5 border-b border-transparent hover:border-[#111111] text-neutral-600 hover:text-[#111111] transition-colors ${
+                            lang === 'ar'
+                              ? 'text-xs font-medium'
+                              : 'text-[11px] uppercase tracking-[0.14em] font-medium'
+                          }`}
+                        >
+                          {localizedCat.name}
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      case 'categories': {
+        if (categories.length === 0) return null;
+        const maxCats = Math.max(1, Number(content.maxItems || 5));
+        const visibleCats = categories.slice(0, maxCats);
+        const figurineCats = visibleCats.filter((c) => c.slug !== 'keychains');
+        const keychainCat = visibleCats.find((c) => c.slug === 'keychains');
+
+        return (
+          <section key={sec.id} className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
+            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
+              <div className="space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
+                  {lang === 'ar' ? 'الأقسام' : 'COLLECTIONS'}
+                </p>
+                <h2
+                  className={`font-display text-[#111111] text-balance ${
+                    lang === 'ar'
+                      ? 'text-2xl sm:text-3xl font-bold'
+                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                  }`}
+                >
+                  {localized.title}
+                </h2>
+                {localized.subtitle && (
+                  <p className="text-xs sm:text-sm text-neutral-500 max-w-xl">{localized.subtitle}</p>
+                )}
+              </div>
+              <a
+                href="/shop"
+                onClick={spaLink('/shop')}
+                className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                  lang === 'ar'
+                    ? 'text-xs sm:text-sm font-medium'
+                    : 'text-[11px] uppercase tracking-[0.16em] font-medium'
+                }`}
+              >
+                <span>{t('viewAllCatalog')}</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+              </a>
+            </div>
+
+            <div className="grid lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+              {/* Group 1: Audio Figurines Lookbook Tiles */}
+              <div className={`${keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'} grid grid-cols-2 gap-4 sm:gap-6`}>
+                {figurineCats.map((cat, idx) => {
+                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                  const catHref = `/shop?category=${encodeURIComponent(cat.slug)}`;
+                  return (
+                    <a
+                      key={cat.id}
+                      href={catHref}
+                      onClick={spaLink(catHref)}
+                      className="group flex flex-col bg-[#F4F5F7] border border-black/[0.05] transition-colors hover:border-black/[0.12]"
+                    >
+                      <div className="relative aspect-square bg-[#F4F5F7] overflow-hidden flex items-center justify-center p-4 sm:p-5">
+                        <span className="absolute top-3 start-3 z-10 text-[10px] font-mono text-neutral-500 tabular-nums">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <ResilientImage
+                          src={cat.image_url}
+                          alt={`${localizedCat.name}, bimmypo`}
+                          seamless
+                          className="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
+                        />
+                      </div>
+                      <div className="px-4 pt-3 pb-4 flex items-baseline justify-between gap-2 bg-[#F4F5F7]">
+                        <div className="min-w-0">
+                          <h3
+                            className={`text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors truncate ${
+                              lang === 'ar'
+                                ? 'text-sm sm:text-base font-semibold'
+                                : 'text-xs sm:text-sm uppercase tracking-[0.08em] font-semibold'
+                            }`}
+                          >
+                            {localizedCat.name}
+                          </h3>
+                          {localizedCat.description && (
+                            <p className="text-[11px] sm:text-xs text-neutral-500 mt-0.5 line-clamp-1">
+                              {localizedCat.description}
+                            </p>
+                          )}
+                        </div>
+                        {typeof cat.product_count === 'number' && (
+                          <span className="text-[11px] font-mono text-neutral-400 tabular-nums shrink-0">
+                            ({cat.product_count})
+                          </span>
+                        )}
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+
+              {/* Group 2: 3D Keychains Tall Editorial Spotlight */}
+              {keychainCat &&
+                (() => {
+                  const localizedKeychain = getLocalizedCategoryText(
+                    keychainCat.slug,
+                    keychainCat.name,
+                    keychainCat.description,
+                    lang
+                  );
+                  const kcHref = `/shop?category=${encodeURIComponent(keychainCat.slug)}`;
+                  return (
+                    <a
+                      href={kcHref}
+                      onClick={spaLink(kcHref)}
+                      className="lg:col-span-4 group flex flex-col justify-between bg-[#F4F5F7] border border-black/[0.05] transition-colors hover:border-black/[0.12] p-6 sm:p-8"
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+                        <span>{lang === 'ar' ? 'إكسسوارات 3D' : '3D ACCESSORIES'}</span>
+                        {typeof keychainCat.product_count === 'number' && (
+                          <span className="tabular-nums">({keychainCat.product_count})</span>
+                        )}
+                      </div>
+
+                      <div className="my-5 sm:my-7 flex-1 flex items-center justify-center min-h-[240px] p-2 bg-[#F4F5F7] overflow-hidden">
+                        <ResilientImage
+                          src={keychainCat.image_url}
+                          alt={`${localizedKeychain.name}, bimmypo`}
+                          seamless
+                          className="max-h-[280px] w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1.5"
+                        />
+                      </div>
+
+                      <div className="space-y-4 pt-4 border-t border-neutral-300/70">
+                        <div>
+                          <h3
+                            className={`font-display text-[#111111] ${
+                              lang === 'ar'
+                                ? 'text-xl font-bold'
+                                : 'text-2xl font-semibold tracking-tight'
+                            }`}
+                          >
+                            {localizedKeychain.name}
+                          </h3>
+                          {localizedKeychain.description && (
+                            <p className="text-xs text-neutral-600 mt-1 line-clamp-2">
+                              {localizedKeychain.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <span
+                          className={`inline-flex items-center justify-between w-full min-h-[44px] px-5 bg-[#111111] group-hover:bg-[var(--brand-accent)] text-white transition-colors ${
+                            lang === 'ar'
+                              ? 'text-xs font-semibold'
+                              : 'text-[11px] uppercase tracking-[0.16em] font-semibold'
+                          }`}
+                        >
+                          <span>{lang === 'ar' ? 'تصفح الميداليات' : 'SHOP KEYCHAINS'}</span>
+                          <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                        </span>
+                      </div>
+                    </a>
+                  );
+                })()}
+            </div>
+          </section>
+        );
+      }
+
+      case 'new_arrivals': {
+        const items = products.filter((p) => p.is_new_arrival).slice(0, Number(content.maxItems || 4));
+        if (items.length === 0) return null;
+
+        return (
+          <section key={sec.id} className="bg-white border-t border-neutral-200/80">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
+              <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
+                <div className="space-y-1">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--brand-accent)]">
+                    {lang === 'ar' ? 'جديد الاستوديو' : 'NEW IN'}
+                  </p>
+                  <h2
+                    className={`font-display text-[#111111] text-balance ${
+                      lang === 'ar'
+                        ? 'text-2xl sm:text-3xl font-bold'
+                        : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                    }`}
+                  >
+                    {localized.title}
+                  </h2>
+                  {localized.subtitle && (
+                    <p className="text-xs sm:text-sm text-neutral-500 max-w-xl">{localized.subtitle}</p>
+                  )}
+                </div>
+                <a
+                  href="/shop?isNew=true"
+                  onClick={spaLink('/shop?isNew=true')}
+                  className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                    lang === 'ar'
+                      ? 'text-xs sm:text-sm font-medium'
+                      : 'text-[11px] uppercase tracking-[0.16em] font-medium'
+                  }`}
+                >
+                  <span>{t('shopNew')}</span>
+                  <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                </a>
+              </div>
+              <div className={`grid grid-cols-2 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-4 sm:gap-x-6 gap-y-10 sm:gap-y-12`}>
+                {items.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      case 'promo_banner': {
+        const badgeText = String(content.badgeText || '').trim();
+        const promoCode = String(content.promoCode || '').trim().toUpperCase();
+        const ctaLabel = String(content.ctaLabel || (lang === 'ar' ? 'تصفح العروض' : 'Explore Offers')).trim();
+        const ctaLink = resolveSafeCtaHref(String(content.ctaLink || '/shop?onSale=true'), '/shop?onSale=true');
+        if (!localized.title && !localized.subtitle && !promoCode) return null;
+
+        const handleCopyPromo = async () => {
+          if (!promoCode) return;
+          try {
+            await navigator.clipboard.writeText(promoCode);
+            setCopiedPromoCode(true);
+            showToast(lang === 'ar' ? `تم نسخ كود الخصم ${promoCode}` : `Promo code ${promoCode} copied`);
+            setTimeout(() => setCopiedPromoCode(false), 2200);
+          } catch {
+            showToast(promoCode, 'info');
+          }
+        };
+
+        return (
+          <section key={sec.id} className="bg-[#111111] text-white border-y border-neutral-800">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2.5 max-w-2xl">
+                {badgeText && (
+                  <p className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--brand-accent)]">
+                    <Tag className="w-3.5 h-3.5 shrink-0" />
+                    <span>{badgeText}</span>
+                  </p>
+                )}
+                {localized.title && (
+                  <h2
+                    className={`font-display text-white text-balance ${
+                      lang === 'ar'
+                        ? 'text-2xl sm:text-3xl font-bold'
+                        : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                    }`}
+                  >
+                    {localized.title}
+                  </h2>
+                )}
+                {localized.subtitle && (
+                  <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">{localized.subtitle}</p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                {promoCode && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPromo()}
+                    className="inline-flex items-center gap-2.5 min-h-[46px] px-5 border border-neutral-600 bg-white/5 hover:border-white text-white font-mono text-xs tracking-[0.18em] uppercase transition-colors cursor-pointer"
+                  >
+                    <span>{promoCode}</span>
+                    {copiedPromoCode ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-neutral-400" />
+                    )}
+                  </button>
+                )}
+                {ctaLabel && (
+                  <a
+                    href={ctaLink === 'whatsapp' ? '/shop' : ctaLink}
+                    onClick={spaLink(ctaLink === 'whatsapp' ? '/shop' : ctaLink)}
+                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-7 bg-white hover:bg-[var(--brand-accent)] text-[#111111] hover:text-white transition-studio whitespace-nowrap ${
+                      lang === 'ar'
+                        ? 'text-xs font-semibold'
+                        : 'text-[11px] uppercase tracking-[0.16em] font-semibold'
+                    }`}
+                  >
+                    <span>{ctaLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
+                  </a>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      case 'keychains_collection': {
+        const keychainsCat = categories.find((c) => c.slug === 'keychains');
+        const items = products
+          .filter(
+            (p) =>
+              p.category_slug === 'keychains' ||
+              (keychainsCat && p.category_id === keychainsCat.id)
+          )
+          .slice(0, Number(content.maxItems || 5));
+        if (items.length === 0) return null;
+
+        return (
+          <section key={sec.id} className="bg-white border-b border-neutral-200/80">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
+              <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
+                <div className="space-y-1">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
+                    {lang === 'ar' ? 'إكسسوارات 3D' : '3D OBJECTS'}
+                  </p>
+                  <h2
+                    className={`font-display text-[#111111] text-balance ${
+                      lang === 'ar'
+                        ? 'text-2xl sm:text-3xl font-bold'
+                        : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                    }`}
+                  >
+                    {localized.title}
+                  </h2>
+                  {localized.subtitle && (
+                    <p className="text-xs sm:text-sm text-neutral-500 max-w-xl">{localized.subtitle}</p>
+                  )}
+                </div>
+                <a
+                  href="/shop?category=keychains"
+                  onClick={spaLink('/shop?category=keychains')}
+                  className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                    lang === 'ar'
+                      ? 'text-xs sm:text-sm font-medium'
+                      : 'text-[11px] uppercase tracking-[0.16em] font-medium'
+                  }`}
+                >
+                  <span>{lang === 'ar' ? 'كل الميداليات' : 'ALL KEYCHAINS'}</span>
+                  <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                </a>
+              </div>
+              <div
+                className={`grid grid-cols-2 sm:grid-cols-3 ${
+                  items.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+                } gap-x-4 sm:gap-x-5 gap-y-10`}
+              >
+                {items.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      case 'best_sellers': {
+        const items = products.filter((p) => p.is_best_seller).slice(0, Number(content.maxItems || 4));
+        if (items.length === 0) return null;
+
+        return (
+          <section key={sec.id} className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
+            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
+              <div className="space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
+                  {lang === 'ar' ? 'الأكثر طلبًا' : 'MOST WANTED'}
+                </p>
+                <h2
+                  className={`font-display text-[#111111] text-balance ${
+                    lang === 'ar'
+                      ? 'text-2xl sm:text-3xl font-bold'
+                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                  }`}
+                >
+                  {localized.title}
+                </h2>
+                {localized.subtitle && (
+                  <p className="text-xs sm:text-sm text-neutral-500 max-w-xl">{localized.subtitle}</p>
+                )}
+              </div>
+              <a
+                href="/shop?isBestSeller=true"
+                onClick={spaLink('/shop?isBestSeller=true')}
+                className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                  lang === 'ar'
+                    ? 'text-xs sm:text-sm font-medium'
+                    : 'text-[11px] uppercase tracking-[0.16em] font-medium'
+                }`}
+              >
+                <span>{t('viewBestSellers')}</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+              </a>
+            </div>
+            <div className={`grid grid-cols-2 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-4 sm:gap-x-6 gap-y-10 sm:gap-y-12`}>
+              {items.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        );
+      }
+
+      case 'featured_products': {
+        const items = products.filter((p) => p.is_featured).slice(0, Number(content.maxItems || 4));
+        if (items.length === 0) return null;
+
+        return (
+          <section key={sec.id} className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 border-t border-neutral-200/80">
+            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
+              <div className="space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
+                  {lang === 'ar' ? 'مختارات الاستوديو' : 'CURATED SELECTION'}
+                </p>
+                <h2
+                  className={`font-display text-[#111111] text-balance ${
+                    lang === 'ar'
+                      ? 'text-2xl sm:text-3xl font-bold'
+                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                  }`}
+                >
+                  {localized.title}
+                </h2>
+                {localized.subtitle && (
+                  <p className="text-xs sm:text-sm text-neutral-500 max-w-xl">{localized.subtitle}</p>
+                )}
+              </div>
+              <a
+                href="/shop"
+                onClick={spaLink('/shop')}
+                className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                  lang === 'ar'
+                    ? 'text-xs sm:text-sm font-medium'
+                    : 'text-[11px] uppercase tracking-[0.16em] font-medium'
+                }`}
+              >
+                <span>{t('shopAll')}</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+              </a>
+            </div>
+            <div className={`grid grid-cols-2 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-4 sm:gap-x-6 gap-y-10 sm:gap-y-12`}>
+              {items.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        );
+      }
+
+      case 'why_13playx': {
+        const features = Array.isArray(content.items)
+          ? (content.items as Array<{ title: string; description: string }>)
+          : [];
+        if (features.length === 0) return null;
+        return (
+          <section key={sec.id} className="bg-white border-t border-neutral-200 py-14 sm:py-20">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+              <div className="mb-10 space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
+                  {lang === 'ar' ? 'الحرفية والجودة' : 'THE ATELIER STANDARD'}
+                </p>
+                <h2
+                  className={`font-display text-[#111111] text-balance ${
+                    lang === 'ar'
+                      ? 'text-2xl sm:text-3xl font-bold'
+                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                  }`}
+                >
+                  {localized.title}
+                </h2>
+                {localized.subtitle && (
+                  <p className="text-xs sm:text-sm text-neutral-500 max-w-xl">{localized.subtitle}</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-neutral-200 divide-y sm:divide-y-0 lg:divide-x divide-neutral-200">
+                {features.map((f, idx) => (
+                  <div
+                    key={idx}
+                    className="py-7 sm:p-7 lg:px-8 first:lg:ps-0 last:lg:pe-0 space-y-3"
+                  >
+                    <span className="block font-mono text-xs tracking-[0.18em] text-[var(--brand-accent)] tabular-nums">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <h3 className="text-sm sm:text-base font-semibold text-[#111111] leading-snug">
+                      {f.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
+                      {f.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      case 'newsletter': {
+        return (
+          <section key={sec.id} className="bg-[#F7F8FA] border-t border-neutral-200">
+            <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center space-y-6">
+              <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-neutral-400">
+                {lang === 'ar' ? 'النشرة البريدية' : 'NEWSLETTER'}
+              </p>
+              <h2
+                className={`font-display text-[#111111] text-balance ${
+                  lang === 'ar'
+                    ? 'text-2xl sm:text-3xl font-bold'
+                    : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                }`}
+              >
+                {localized.title}
+              </h2>
+              {localized.subtitle && (
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed max-w-md mx-auto">
+                  {localized.subtitle}
+                </p>
+              )}
+
+              {/* Iconic Zara Bottom-Border Email Input */}
+              <form
+                onSubmit={handleNewsletter}
+                className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-end gap-4 max-w-lg mx-auto"
+              >
+                <input
+                  type="email"
+                  required
+                  value={newsletterEmail}
+                  onChange={(e) => setNewsletterEmail(e.target.value)}
+                  placeholder={String(content.placeholder || t('emailPlaceholder'))}
+                  className="flex-1 h-12 px-1 bg-transparent border-0 border-b border-[#111111] rounded-none text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[var(--brand-accent)] transition-colors"
+                />
+                <button
+                  type="submit"
+                  disabled={subscribing}
+                  className={`h-12 px-8 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-studio ${
+                    lang === 'ar'
+                      ? 'text-xs font-semibold'
+                      : 'text-[11px] uppercase tracking-[0.18em] font-medium'
+                  }`}
+                >
+                  {subscribed ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>{t('joined')}</span>
+                    </>
+                  ) : (
+                    <span>{subscribing ? t('subscribing') : String(content.buttonLabel || t('subscribeBtn'))}</span>
+                  )}
+                </button>
+              </form>
+            </div>
+          </section>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  return <div>{homepageSections.map(renderSection)}</div>;
+}

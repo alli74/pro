@@ -1,0 +1,26 @@
+{
+  "name": "bimmypo — مجسمات مصرية تريند بالصوت وميداليات 3D",
+  "short_name": "bimmypo",
+  "description": "Shop hand-painted Egyptian comedy figurines on wooden audio speaker bases and 3D superhero keychains from bimmypo Studio.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ec4858",
+  "icons": [
+    {
+      "src": "/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

@@ -1,0 +1,660 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Box,
+  Check,
+  CheckCircle2,
+  ClipboardCheck,
+  Copy,
+  MessageCircle,
+  Package,
+  PackageCheck,
+  PackageSearch,
+  Truck,
+  XCircle,
+} from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import { apiFetch } from '../lib/localApi';
+import { ProductCard } from '../components/ProductCard';
+import { ResilientImage } from '../components/ResilientImage';
+import { getGovernorateLabel, getLocalizedCmsPage, getOrderStatusLabel, getPaymentStatusLabel } from '../i18n';
+import { getPolicyFaqItems } from '../utils/seo';
+import { buildCustomerFollowUpWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
+import type { CmsPage, Order, OrderStatus } from '../types';
+
+function getTrackerStep(status: OrderStatus): number {
+  switch (status) {
+    case 'new':
+    case 'pending_payment':
+    case 'payment_pending_verification':
+    case 'paid':
+      return 0;
+    case 'processing':
+      return 1;
+    case 'ready_for_shipping':
+      return 2;
+    case 'shipped':
+    case 'out_for_delivery':
+      return 3;
+    case 'delivered':
+      return 4;
+    default:
+      return -1;
+  }
+}
+
+export function TrackOrderPage() {
+  const { lang, t, settings, route, showToast, openWhatsappNotice } = useStore();
+  const [orderNumber, setOrderNumber] = useState('');
+  const [phone, setPhone] = useState('');
+  const [order, setOrder] = useState<Order | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const fetchOrder = async (ordNum: string, ph: string) => {
+    if (!ordNum.trim() || !ph.trim()) return;
+    setLoading(true);
+    setError('');
+    setOrder(null);
+    try {
+      const res = await apiFetch(
+        `/api/store/orders/track/${encodeURIComponent(ordNum.trim())}?phone=${encodeURIComponent(ph.trim())}`
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Order not found.');
+      setOrder(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to locate order.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const qOrder = qs.get('order') || '';
+    const qPhone = qs.get('phone') || '';
+    if (qOrder) setOrderNumber(qOrder);
+    if (qPhone) setPhone(qPhone);
+    if (qOrder && qPhone) {
+      fetchOrder(qOrder, qPhone);
+    }
+  }, [route]);
+
+  const handleLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await fetchOrder(orderNumber, phone);
+  };
+
+  const handleCopyTrackingCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      showToast(t('trackCodeCopied'));
+      setTimeout(() => setCopiedCode(false), 2200);
+    } catch {
+      showToast(code, 'info');
+    }
+  };
+
+  const whatsappClean = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
+  const stepIndex = order ? getTrackerStep(order.order_status) : -1;
+  const isCancelled = order && ['cancelled', 'refunded'].includes(order.order_status);
+
+  const steps = [
+    { idx: 0, label: t('trackStepConfirmed'), icon: ClipboardCheck },
+    { idx: 1, label: t('trackStepProcessing'), icon: Box },
+    { idx: 2, label: t('trackStepPrepared'), icon: PackageCheck },
+    { idx: 3, label: t('trackStepShipped'), icon: Truck },
+    { idx: 4, label: t('trackStepDelivered'), icon: CheckCircle2 },
+  ];
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-6">
+      {/* Lookup Card */}
+      <div className="p-6 sm:p-8 rounded-none border border-neutral-200 bg-white space-y-6">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-none bg-[#111111] text-white flex items-center justify-center shrink-0">
+            <PackageSearch className="w-4 h-4" strokeWidth={1.6} />
+          </div>
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-normal text-[#111111]">{t('trackTitle')}</h1>
+            <p className="text-xs text-neutral-500 mt-0.5">{t('trackSub')}</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleLookup} className="grid sm:grid-cols-12 gap-3">
+          <input
+            type="text"
+            required
+            value={orderNumber}
+            onChange={(e) => setOrderNumber(e.target.value)}
+            placeholder={t('orderIdPlaceholder')}
+            className="sm:col-span-5 h-11 px-3.5 rounded-none bg-white border border-neutral-300 text-sm font-mono text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111]"
+          />
+          <input
+            type="tel"
+            required
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder={t('phonePlaceholder')}
+            className="sm:col-span-4 h-11 px-3.5 rounded-none bg-white border border-neutral-300 text-sm text-[#111111] placeholder:text-neutral-400 tabular-nums focus:outline-none focus:border-[#111111]"
+          />
+          <button
+            type="submit"
+            disabled={loading}
+            className="sm:col-span-3 h-11 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs uppercase tracking-[0.14em] font-medium disabled:opacity-50 cursor-pointer transition-colors"
+          >
+            {loading ? t('checkingStatus') : t('checkStatusBtn')}
+          </button>
+        </form>
+
+        {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
+      </div>
+
+      {/* Live Tracking Result */}
+      {order && (
+        <div className="p-6 sm:p-8 rounded-none border border-neutral-200 bg-white space-y-7">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-neutral-200">
+            <div>
+              <p className="text-[11px] font-mono text-neutral-500">
+                {order.order_number}, {t('trackOrderDateLabel')}: {order.created_at.slice(0, 10)}
+              </p>
+              <h2 className="font-display text-2xl font-normal text-[#111111] mt-1">
+                {getOrderStatusLabel(order.order_status, lang)}
+              </h2>
+            </div>
+
+            <div className="text-end tabular-nums">
+              <p className="text-xs text-neutral-500">{t('totalShortLabel')}</p>
+              <p className="font-editorial text-xl font-medium text-[#111111]">
+                {order.total_amount.toLocaleString()} {t('currency')}
+              </p>
+            </div>
+          </div>
+
+          {isCancelled ? (
+            <div className="p-4 bg-red-50 border border-red-200 flex items-center gap-3 text-red-800">
+              <XCircle className="w-5 h-5 shrink-0" />
+              <span className="text-sm font-semibold">{getOrderStatusLabel(order.order_status, lang)}</span>
+            </div>
+          ) : (
+            <div className="py-2">
+              <div className="grid grid-cols-5 gap-1 sm:gap-2 relative">
+                {steps.map((step) => {
+                  const Icon = step.icon;
+                  const reached = stepIndex >= step.idx;
+                  const isCurrent = stepIndex === step.idx;
+                  return (
+                    <div key={step.idx} className="flex flex-col items-center text-center gap-2">
+                      <div
+                        className={`w-9 h-9 sm:w-11 sm:h-11 rounded-none flex items-center justify-center border transition-all ${
+                          isCurrent
+                            ? 'bg-[var(--brand-accent)] border-[var(--brand-accent)] text-white'
+                            : reached
+                            ? 'bg-[#111111] border-[#111111] text-white'
+                            : 'bg-[#F7F8FA] border-neutral-300 text-neutral-400'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={1.5} />
+                      </div>
+                      <span
+                        className={`text-[10px] sm:text-xs font-medium leading-tight ${
+                          reached ? 'text-[#111111]' : 'text-neutral-400'
+                        }`}
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {(order.shipping_carrier || order.tracking_code || order.tracking_note) && (
+            <div className="p-4 bg-[#F7F8FA] border border-neutral-200 space-y-3">
+              <div className="grid sm:grid-cols-2 gap-4">
+                {order.shipping_carrier && (
+                  <div>
+                    <p className="text-[11px] text-neutral-500">{t('trackCarrierLabel')}</p>
+                    <p className="text-sm font-medium text-[#111111] mt-0.5 flex items-center gap-1.5">
+                      <Truck className="w-4 h-4" />
+                      <span>{order.shipping_carrier}</span>
+                    </p>
+                  </div>
+                )}
+
+                {order.tracking_code && (
+                  <div>
+                    <p className="text-[11px] text-neutral-500">{t('trackWaybillLabel')}</p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="text-sm font-mono font-medium text-[#111111]">{order.tracking_code}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyTrackingCode(order.tracking_code)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-none border border-neutral-300 bg-white text-[11px] font-medium text-[#111111] hover:border-[#111111] cursor-pointer"
+                      >
+                        {copiedCode ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        <span>{t('trackCopyCode')}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {order.tracking_note && (
+                <div className="pt-2 border-t border-neutral-200">
+                  <p className="text-[11px] text-neutral-500">{t('trackUpdateNoteLabel')}</p>
+                  <p className="text-sm text-[#111111] mt-0.5">{order.tracking_note}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid sm:grid-cols-2 gap-6">
+            <div className="space-y-3">
+              <h3 className="text-xs uppercase tracking-[0.16em] font-semibold text-[#111111]">{t('trackTimelineTitle')}</h3>
+              <div className="space-y-3 border-s border-neutral-300 ps-4">
+                {order.tracking_events && order.tracking_events.length > 0 ? (
+                  order.tracking_events.map((ev, idx) => (
+                    <div key={ev.id} className="relative">
+                      <span
+                        className={`w-2 h-2 absolute -start-[21px] top-1.5 ${
+                          idx === 0 ? 'bg-[var(--brand-accent)]' : 'bg-neutral-400'
+                        }`}
+                      />
+                      <p className="text-xs font-semibold text-[#111111]">{getOrderStatusLabel(ev.status, lang)}</p>
+                      {ev.note && <p className="text-xs text-neutral-600 mt-0.5">{ev.note}</p>}
+                      <p className="text-[11px] font-mono text-neutral-400 mt-0.5">{ev.created_at.slice(0, 16)}</p>
+                    </div>
+                  ))
+                ) : (
+                  <div className="relative">
+                    <span className="w-2 h-2 absolute -start-[21px] top-1.5 bg-[var(--brand-accent)]" />
+                    <p className="text-xs font-semibold text-[#111111]">{getOrderStatusLabel(order.order_status, lang)}</p>
+                    <p className="text-[11px] font-mono text-neutral-400 mt-0.5">{order.updated_at.slice(0, 16)}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="p-4 bg-[#F7F8FA] border border-neutral-200 space-y-2.5">
+                <div>
+                  <p className="text-neutral-500">{t('deliveryAddressLabel')}</p>
+                  <p className="font-semibold text-[#111111] mt-0.5">{order.customer_name}</p>
+                  <p className="text-neutral-600 mt-0.5">
+                    {order.address}, {order.city}, {getGovernorateLabel(order.governorate, lang)}
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-neutral-200 grid grid-cols-2 gap-2 tabular-nums">
+                  <div>
+                    <span className="text-neutral-500 block">{t('phonePlaceholder')}</span>
+                    <a href={`tel:${order.phone}`} className="font-mono font-medium text-[#111111] hover:underline">
+                      {order.phone}
+                    </a>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500 block">WhatsApp</span>
+                    <span className="font-mono font-medium text-[#111111]">{order.whatsapp || order.phone}</span>
+                  </div>
+                </div>
+
+                {order.notes && (
+                  <div className="pt-2 border-t border-neutral-200">
+                    <span className="text-neutral-500 block">{t('notesLabel')}</span>
+                    <p className="text-amber-800 font-medium mt-0.5">{order.notes}</p>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-neutral-200 flex items-center justify-between">
+                  <span className="text-neutral-500">{t('paymentMethodLabel')}</span>
+                  <span className="font-medium text-[#111111] uppercase">
+                    {order.payment_method} ({getPaymentStatusLabel(order.payment_status, lang)})
+                  </span>
+                </div>
+
+                {order.transaction_ref && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500">{t('transactionRefLabel')}</span>
+                    <span className="font-mono font-medium text-[#111111]">{order.transaction_ref}</span>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  openWhatsappNotice({
+                    url: buildWhatsAppLink(
+                      whatsappClean,
+                      buildCustomerFollowUpWhatsAppMessage(
+                        order.order_number,
+                        order.customer_name,
+                        settings?.general.storeName,
+                        'tracking'
+                      )
+                    ),
+                    totalAmount: order.total_amount,
+                  })
+                }
+                className="w-full h-10 px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{t('trackNeedHelp')}</span>
+              </button>
+            </div>
+          </div>
+
+          {order.items && order.items.length > 0 && (
+            <div className="border border-neutral-200">
+              <div className="px-4 py-2.5 bg-[#F7F8FA] border-b border-neutral-200 text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500 flex items-center gap-1.5">
+                <Package className="w-3.5 h-3.5" />
+                <span>{t('itemsOrderedTitle')}</span>
+              </div>
+              <div className="divide-y divide-neutral-200/80">
+                {order.items.map((item) => (
+                  <div key={item.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 p-1 bg-[#F4F5F7] border border-black/[0.05] overflow-hidden shrink-0">
+                        <ResilientImage src={item.product_image} alt={item.product_name} seamless className="w-full h-full object-contain" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-medium text-[#111111] truncate">{item.product_name}</p>
+                        <p className="text-[11px] text-neutral-500 tabular-nums">
+                          {item.product_sku}, {item.unit_price.toLocaleString()} {t('currency')} × {item.quantity}
+                          {item.variant_label ? `, ${item.variant_label}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-semibold text-[#111111] tabular-nums shrink-0">
+                      {item.line_total.toLocaleString()} {t('currency')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(() => {
+            const isFull = order.payment_plan === 'full_100';
+            const dueNow =
+              typeof order.amount_due_now === 'number' && order.amount_due_now >= 0
+                ? Math.min(order.total_amount, order.amount_due_now)
+                : isFull
+                ? order.total_amount
+                : Math.round(order.total_amount * 0.5);
+            const remaining = Math.max(0, order.total_amount - dueNow);
+
+            return (
+              <div className="grid sm:grid-cols-2 gap-4 text-xs tabular-nums">
+                <div className="p-4 bg-[#F7F8FA] border border-neutral-200 text-[#111111] space-y-2.5 flex flex-col justify-between">
+                  <p className="text-[11px] font-semibold text-[var(--brand-accent)]">
+                    {isFull ? t('paymentPlanFullTitle') : t('paymentPlanDepositTitle')}
+                  </p>
+                  <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-neutral-200">
+                    <div>
+                      <span className="text-[11px] text-neutral-500 block">
+                        {isFull ? t('paymentPlanFullTitle') : t('customNoticeDepositLabel')}
+                      </span>
+                      <span className="text-base font-semibold text-[#111111]">
+                        {dueNow.toLocaleString()} {t('currency')}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-neutral-500 block">{t('customNoticeRemainingLabel')}</span>
+                      <span className="text-base font-semibold text-[#111111]">
+                        {remaining === 0 ? t('remainingOnDeliveryZero') : `${remaining.toLocaleString()} ${t('currency')}`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-[#F7F8FA] border border-neutral-200 space-y-2">
+                  <div className="flex justify-between text-neutral-600">
+                    <span>{t('productsSubtotal')}</span>
+                    <span className="font-medium text-[#111111]">
+                      {order.subtotal.toLocaleString()} {t('currency')}
+                    </span>
+                  </div>
+                  {order.discount_amount > 0 && (
+                    <div className="flex justify-between text-emerald-700 font-medium">
+                      <span>
+                        {t('couponDiscount')} {order.coupon_code ? `(${order.coupon_code})` : ''}
+                      </span>
+                      <span>
+                        -{order.discount_amount.toLocaleString()} {t('currency')}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-neutral-600">
+                    <span>{t('shippingLabel')}</span>
+                    <span className="font-medium text-[#111111]">
+                      {order.shipping_cost === 0 ? t('freeLabel') : `${order.shipping_cost.toLocaleString()} ${t('currency')}`}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-neutral-200 flex justify-between text-sm font-semibold text-[#111111]">
+                    <span>{t('totalAmountLabel')}</span>
+                    <span>
+                      {order.total_amount.toLocaleString()} {t('currency')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function WishlistPage() {
+  const { products, wishlist, navigate, lang, t } = useStore();
+  const saved = products.filter((p) => wishlist.includes(p.id));
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14">
+      <div className="pb-6 border-b border-neutral-200 mb-8">
+        <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
+          {lang === 'ar' ? 'المحفوظات' : 'SAVED PIECES'}
+        </p>
+        <h1 className="font-display text-2xl sm:text-4xl font-normal text-[#111111] mt-1">{t('wishlistTitle')}</h1>
+        <p className="text-xs text-neutral-500 mt-1 tabular-nums">
+          {saved.length} {t('savedItemsCount')}
+        </p>
+      </div>
+
+      {saved.length === 0 ? (
+        <div className="py-16 px-4 text-center border border-neutral-200 bg-[#F7F8FA]">
+          <h2 className="font-display text-xl font-medium text-[#111111]">{t('wishlistEmptyTitle')}</h2>
+          <p className="text-sm text-neutral-500 mt-1.5">{t('wishlistEmptySub')}</p>
+          <button
+            type="button"
+            onClick={() => navigate('/shop')}
+            className="mt-6 px-7 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
+          >
+            {t('browseCatalogBtn')}
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-10">
+          {saved.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const cmsPageCache = new Map<string, CmsPage>();
+
+export function clearCmsPageCache(slug?: string) {
+  if (slug) {
+    cmsPageCache.delete(slug);
+  } else {
+    cmsPageCache.clear();
+  }
+}
+
+export function CmsPageView({ slug }: { slug: string }) {
+  const { navigate, lang, t, storeVersion, settings } = useStore();
+  const [page, setPage] = useState<CmsPage | null>(() => cmsPageCache.get(slug) || null);
+  const [loading, setLoading] = useState(!cmsPageCache.has(slug));
+
+  useEffect(() => {
+    const cached = cmsPageCache.get(slug);
+    if (cached) {
+      setPage(cached);
+      setLoading(false);
+    }
+
+    let active = true;
+    const load = async () => {
+      if (!cached) setLoading(true);
+      try {
+        const res = await apiFetch(`/api/store/pages/${encodeURIComponent(slug)}`);
+        if (res.ok && active) {
+          const data: CmsPage = await res.json();
+          cmsPageCache.set(slug, data);
+          setPage(data);
+        } else if (active) {
+          cmsPageCache.delete(slug);
+          setPage(null);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [slug, storeVersion]);
+
+  if (loading) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 animate-pulse space-y-4">
+        <div className="h-8 w-1/2 bg-neutral-200" />
+        <div className="h-4 w-3/4 bg-neutral-100" />
+        <div className="h-48 w-full bg-[#F4F5F7] mt-6" />
+      </div>
+    );
+  }
+
+  if (!page) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-24 text-center">
+        <h1 className="font-display text-2xl font-medium text-[#111111]">{t('pageNotFound')}</h1>
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="mt-6 px-7 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
+        >
+          {t('backHome')}
+        </button>
+      </div>
+    );
+  }
+
+  const localizedPage = getLocalizedCmsPage(page, lang);
+  const faqItems = getPolicyFaqItems(page.slug, lang, settings);
+
+  const renderMarkdownBlocks = (markdown: string) => {
+    const paragraphs = markdown
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    return paragraphs.map((block, idx) => {
+      if (block.startsWith('### ')) {
+        return (
+          <h3 key={idx} className="font-display text-lg font-medium text-[#111111] pt-3">
+            {block.slice(4).trim()}
+          </h3>
+        );
+      }
+      if (block.startsWith('## ') || block.startsWith('# ')) {
+        const text = block.startsWith('## ') ? block.slice(3).trim() : block.slice(2).trim();
+        return (
+          <h2 key={idx} className="font-display text-xl sm:text-2xl font-normal text-[#111111] pt-4">
+            {text}
+          </h2>
+        );
+      }
+      const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 0 && lines.every((l) => l.startsWith('- ') || l.startsWith('* '))) {
+        return (
+          <ul key={idx} className="list-disc ps-5 space-y-2 text-neutral-600 text-sm sm:text-base">
+            {lines.map((l, liIdx) => (
+              <li key={liIdx}>{l.slice(2).trim()}</li>
+            ))}
+          </ul>
+        );
+      }
+      return (
+        <p key={idx} className="text-sm sm:text-base text-neutral-600 leading-relaxed whitespace-pre-line">
+          {block}
+        </p>
+      );
+    });
+  };
+
+  const spaLink = (to: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    navigate(to);
+  };
+
+  return (
+    <article className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-8">
+      <header className="space-y-3 border-b border-neutral-200 pb-6">
+        <nav aria-label="Breadcrumb" className="text-[11px] text-neutral-500 flex items-center gap-2">
+          <a href="/" onClick={spaLink('/')} className="hover:text-[#111111] transition-colors">
+            {t('navHome')}
+          </a>
+          <span aria-hidden="true" className="text-neutral-300">/</span>
+          <span className="text-[#111111] font-medium">{localizedPage.title}</span>
+        </nav>
+        <h1 className="font-display text-3xl sm:text-4xl font-normal text-[#111111] tracking-tight">
+          {localizedPage.title}
+        </h1>
+        {localizedPage.subtitle && <p className="text-sm sm:text-base text-neutral-600">{localizedPage.subtitle}</p>}
+      </header>
+
+      {page.hero_image_url && (
+        <div className="aspect-[16/9] max-h-[380px] w-full rounded-none overflow-hidden bg-[#F4F5F7] border border-black/[0.05] p-4 flex items-center justify-center">
+          <ResilientImage
+            src={page.hero_image_url}
+            alt={`${localizedPage.title}, bimmypo`}
+            loading="eager"
+            fetchPriority="high"
+            seamless
+            className="w-full h-full object-contain"
+          />
+        </div>
+      )}
+
+      <section className="space-y-5">{renderMarkdownBlocks(localizedPage.body_markdown)}</section>
+
+      {faqItems.length > 0 && (
+        <section className="pt-8 border-t border-neutral-200 space-y-5">
+          <h2 className="font-display text-2xl font-normal text-[#111111]">
+            {lang === 'ar' ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}
+          </h2>
+          <div className="divide-y divide-neutral-200 border-y border-neutral-200">
+            {faqItems.map((faq, idx) => (
+              <div key={idx} className="py-5 space-y-2">
+                <h3 className="text-sm sm:text-base font-semibold text-[#111111]">{faq.question}</h3>
+                <p className="text-sm text-neutral-600 leading-relaxed">{faq.answer}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </article>
+  );
+}
