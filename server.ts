@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,21 +17,58 @@ import {
   DEFAULT_STORE_SETTINGS,
 } from './src/lib/localStoreSeed.ts';
 import { getLocalizedProductText } from './src/i18n.ts';
+import { isValidReviewAvatarId } from './src/lib/reviewAvatars.ts';
+import {
+  computeBusinessIntelligence,
+  computeFinanceSummary,
+  computeOrderFinancialBreakdown,
+} from './src/lib/businessIntelligence.ts';
 import {
   getLifecycleStageForOrderStatus,
   LIFECYCLE_STAGE_RANK,
   type LifecycleStageKey,
 } from './src/utils/whatsappMessaging.ts';
+import {
+  ALL_PERMISSION_KEYS,
+  BUILTIN_ROLE_PRESETS,
+  CRITICAL_PERMISSION_KEYS,
+  diffPermissions,
+  hasAnyPermission,
+  hasPermission,
+  isValidAdminRole,
+  PERMISSION_CATALOG,
+  PERMISSION_CATEGORIES,
+  redactBusinessIntelligenceForPermissions,
+  redactCustomerForPermissions,
+  redactFinanceSummaryForPermissions,
+  redactInventoryForPermissions,
+  redactOrderForPermissions,
+  redactOverviewForPermissions,
+  redactProductForPermissions,
+  redactReportsForPermissions,
+  resolveEffectivePermissions,
+  sanitizePermissionList,
+  sanitizePermissionOverrides,
+  SENSITIVE_PERMISSION_KEYS,
+} from './src/lib/rbac.ts';
 import type {
   ActivityLog,
   AdminRole,
   AdminUser,
+  BankReconciliationMatch,
+  BankStatementSnapshot,
   Category,
   CmsPage,
   Coupon,
   Customer,
   CustomerSegment,
+  CustomRoleDefinition,
   Expense,
+  FinanceIncome,
+  FinanceIncomeCategory,
+  FinanceIncomeStatus,
+  JournalEntry,
+  JournalSourceModule,
   ExpenseCategory,
   HomepageSection,
   InventoryLog,
@@ -40,10 +78,17 @@ import type {
   OrderSource,
   OrderStatus,
   OrderTrackingEvent,
+  PaymentMethod,
   PaymentStatus,
+  PermissionKey,
+  PermissionOverrides,
   Product,
   ProductImage,
+  ProductReview,
   ProductVariant,
+  RefundStatus,
+  ReviewStatus,
+  SecurityAuditLog,
   StoreSettings,
   VoiceStatus,
   WhatsAppMessageLog,
@@ -55,10 +100,15 @@ const __dirname = path.dirname(__filename);
 
 const DATA_DIR = path.resolve(__dirname, '.data');
 const DB_FILE = path.join(DATA_DIR, 'bimmypo-db.json');
+const SANDBOX_DB_FILE = path.join(DATA_DIR, 'bimmypo-sandbox-db.json');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const PROOFS_DIR = path.join(UPLOADS_DIR, 'proofs');
 const MEDIA_DIR = path.join(UPLOADS_DIR, 'media');
 const PDFS_DIR = path.join(DATA_DIR, 'pdfs');
+
+type DbEnv = 'production' | 'sandbox';
+const requestEnvStore = new AsyncLocalStorage<DbEnv>();
+const dbEnvMap = new WeakMap<StoreDatabase, DbEnv>();
 
 for (const dir of [DATA_DIR, UPLOADS_DIR, PROOFS_DIR, MEDIA_DIR, PDFS_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
@@ -74,15 +124,44 @@ interface StoredSession {
   email: string;
   name: string;
   role: AdminRole;
+  customRoleId?: string | null;
+  permissionOverrides?: PermissionOverrides;
+  permissions?: PermissionKey[];
   exp: number;
+}
+
+interface AuthenticatedSession extends StoredSession {
+  permissions: PermissionKey[];
+  customRoleId: string | null;
+  permissionOverrides: PermissionOverrides;
 }
 
 interface StoredOrder extends Order {
   idempotency_key?: string | null;
 }
 
+interface StoredExpense extends Expense {
+  idempotency_key?: string | null;
+}
+
+interface StoredFinanceIncome extends FinanceIncome {
+  idempotency_key?: string | null;
+}
+
+interface StoredReview extends ProductReview {
+  idempotency_key?: string | null;
+}
+
 interface StoreDatabase {
   seedVersion?: number;
+  proofSecret?: string;
+  sandboxMeta?: {
+    generatedAt: string;
+    costAssumptionNote: string;
+    ordersTarget: number;
+    windowStart: string;
+    windowEnd: string;
+  };
   nextIds: {
     user: number;
     category: number;
@@ -99,6 +178,8 @@ interface StoreDatabase {
     notification: number;
     activityLog: number;
     expense?: number;
+    income?: number;
+    review?: number;
   };
   users: StoredUser[];
   sessions: Record<string, StoredSession>;
@@ -110,58 +191,66 @@ interface StoreDatabase {
   coupons: Coupon[];
   customers: Customer[];
   orders: StoredOrder[];
-  expenses?: Expense[];
+  expenses?: StoredExpense[];
+  otherIncomes?: StoredFinanceIncome[];
+  reviews?: StoredReview[];
   inventoryLogs: InventoryLog[];
   newsletter: Array<{ id: number; email: string; created_at: string }>;
   notifications: NotificationItem[];
   activityLogs: ActivityLog[];
+  customRoles?: CustomRoleDefinition[];
+  securityAuditLogs?: SecurityAuditLog[];
+  accounting?: {
+    manualEntries: JournalEntry[];
+    reconciliationMatches: BankReconciliationMatch[];
+    bankStatements: Record<string, BankStatementSnapshot>;
+    nextJournalSeq?: number;
+  };
 }
 
-type Permission =
-  | 'overview:read'
-  | 'products:manage'
-  | 'categories:manage'
-  | 'orders:manage'
-  | 'customers:read'
-  | 'inventory:manage'
-  | 'homepage:manage'
-  | 'cms:manage'
-  | 'coupons:manage'
-  | 'settings:manage'
-  | 'users:manage'
-  | 'reports:read';
+function logSecurityAudit(
+  db: StoreDatabase,
+  userId: number | null | undefined,
+  userName: string,
+  action: string,
+  entityType: string,
+  entityId: string,
+  details: string,
+  severity: 'info' | 'warning' | 'critical' = 'info',
+  metadata?: SecurityAuditLog['metadata']
+): void {
+  const prodDb = loadDb('production');
+  prodDb.securityAuditLogs = prodDb.securityAuditLogs || [];
+  const nextId = (prodDb.securityAuditLogs[0]?.id || 0) + 1;
+  prodDb.securityAuditLogs.unshift({
+    id: nextId,
+    user_id: userId ?? null,
+    user_name: userName,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    details,
+    severity,
+    metadata,
+    created_at: nowIso(),
+  });
+  if (prodDb.securityAuditLogs.length > 500) {
+    prodDb.securityAuditLogs = prodDb.securityAuditLogs.slice(0, 500);
+  }
+  saveDb(prodDb, 'production');
+  if (db === prodDb) {
+    db.securityAuditLogs = prodDb.securityAuditLogs;
+  }
+}
 
-const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
-  super_admin: [
-    'overview:read',
-    'products:manage',
-    'categories:manage',
-    'orders:manage',
-    'customers:read',
-    'inventory:manage',
-    'homepage:manage',
-    'cms:manage',
-    'coupons:manage',
-    'settings:manage',
-    'users:manage',
-    'reports:read',
-  ],
-  admin: [
-    'overview:read',
-    'products:manage',
-    'categories:manage',
-    'orders:manage',
-    'customers:read',
-    'inventory:manage',
-    'homepage:manage',
-    'cms:manage',
-    'coupons:manage',
-    'settings:manage',
-    'reports:read',
-  ],
-  order_manager: ['overview:read', 'orders:manage', 'customers:read', 'reports:read'],
-  product_manager: ['overview:read', 'products:manage', 'categories:manage', 'inventory:manage', 'homepage:manage'],
-};
+function getEffectiveSessionPermissions(authDb: StoreDatabase, user: { role: AdminRole; custom_role_id?: string | null; permission_overrides?: PermissionOverrides }): PermissionKey[] {
+  return resolveEffectivePermissions(
+    user.role,
+    user.custom_role_id || null,
+    user.permission_overrides || null,
+    authDb.customRoles || []
+  );
+}
 
 const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
   'new',
@@ -187,15 +276,160 @@ const ALLOWED_WHATSAPP_STAGES: WhatsAppMessageStage[] = [
   'cancelled',
   'voice_request',
   'address_confirmation',
+  'payment_rejected',
 ];
 
 const ALLOWED_PAYMENT_STATUSES: PaymentStatus[] = ['pending', 'pending_verification', 'paid', 'rejected', 'refunded'];
+const ALLOWED_REFUND_STATUSES: RefundStatus[] = ['none', 'requested', 'approved', 'executed'];
 const ALLOWED_VOICE_STATUSES: VoiceStatus[] = ['not_needed', 'awaiting_audio', 'audio_received', 'installed_tested'];
 const ALLOWED_ORDER_SOURCES: OrderSource[] = ['website', 'whatsapp', 'instagram', 'tiktok', 'phone', 'manual'];
 const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_PDF_DATA_URL_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i;
 const SAFE_PROOF_UPLOAD_PATH_RE = /^\/uploads\/proofs\/[a-zA-Z0-9._-]+$/;
 const SAFE_HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const MAX_INLINE_IMAGE_DATA_URL_LEN = 2_000_000;
+const MAX_MONEY_AMOUNT = 100_000_000;
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function isValidCalendarDate(raw: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const [yStr, mStr, dStr] = raw.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+}
+
+function stripProofQuery(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/uploads/proofs/')) return trimmed;
+  const qIdx = trimmed.indexOf('?');
+  return qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+}
+
+function getProofSecret(db: StoreDatabase): string {
+  const envSecret = String(process.env.SESSION_SECRET || '').trim();
+  if (envSecret) return envSecret;
+  if (!db.proofSecret) {
+    db.proofSecret = crypto.randomBytes(32).toString('hex');
+    saveDb(db);
+  }
+  return db.proofSecret;
+}
+
+function signProofUrl(rawUrl: string | null | undefined, db: StoreDatabase, ttlSeconds = 86400): string | null {
+  if (!rawUrl) return null;
+  const clean = stripProofQuery(rawUrl);
+  const match = clean.match(/^\/uploads\/proofs\/([a-zA-Z0-9._-]+)$/);
+  if (!match) return rawUrl;
+  const filename = match[1];
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const sig = crypto
+    .createHmac('sha256', getProofSecret(db))
+    .update(`proof:${filename}:${exp}`)
+    .digest('hex')
+    .slice(0, 32);
+  return `/uploads/proofs/${filename}?exp=${exp}&sig=${sig}`;
+}
+
+function verifyProofToken(filename: string, expRaw: unknown, sigRaw: unknown, db: StoreDatabase): boolean {
+  const expStr = typeof expRaw === 'string' ? expRaw.trim() : '';
+  const sigStr = typeof sigRaw === 'string' ? sigRaw.trim() : '';
+  if (!expStr || !sigStr) return false;
+  const exp = Number(expStr);
+  if (!Number.isInteger(exp) || Math.floor(Date.now() / 1000) > exp) return false;
+  const expected = crypto
+    .createHmac('sha256', getProofSecret(db))
+    .update(`proof:${filename}:${exp}`)
+    .digest('hex')
+    .slice(0, 32);
+  return timingSafeTextEqual(sigStr, expected);
+}
+
+function computeProofSha256(canonicalProofUrl: string | null): string | null {
+  if (!canonicalProofUrl) return null;
+  if (canonicalProofUrl.startsWith('/uploads/proofs/')) {
+    const safeName = path.basename(canonicalProofUrl);
+    const resolved = path.resolve(PROOFS_DIR, safeName);
+    if (resolved.startsWith(PROOFS_DIR + path.sep) && fs.existsSync(resolved)) {
+      const buf = fs.readFileSync(resolved);
+      return crypto.createHash('sha256').update(buf).digest('hex');
+    }
+    return null;
+  }
+  if (canonicalProofUrl.startsWith('data:')) {
+    const commaIdx = canonicalProofUrl.indexOf(',');
+    if (commaIdx > 0) {
+      const buf = Buffer.from(canonicalProofUrl.slice(commaIdx + 1), 'base64');
+      return crypto.createHash('sha256').update(buf).digest('hex');
+    }
+  }
+  return null;
+}
+
+function computeOrderFinancials(o: Order) {
+  const total = roundMoney(Math.max(0, Number(o.total_amount || 0)));
+  const dueNow =
+    o.amount_due_now !== undefined &&
+    o.amount_due_now !== null &&
+    Number.isFinite(Number(o.amount_due_now)) &&
+    Number(o.amount_due_now) >= 0
+      ? Math.min(total, roundMoney(Number(o.amount_due_now)))
+      : o.payment_plan === 'full_100'
+      ? total
+      : Math.round(total * 0.5);
+  const remainingCod = roundMoney(Math.max(0, total - dueNow));
+  const isCancelled = o.order_status === 'cancelled';
+  const isFullRefunded = o.order_status === 'refunded';
+  const isActive = !isCancelled && !isFullRefunded;
+  const codSettled = Boolean(o.cod_settled) && isActive;
+  const depositCollected = isActive && o.payment_status === 'paid' ? dueNow : 0;
+  const codCollected = isActive && remainingCod > 0 && codSettled ? remainingCod : 0;
+  const confirmedPaidGross = roundMoney(depositCollected + codCollected);
+
+  let executedRefund = 0;
+  if (isFullRefunded) {
+    const recorded = Number(o.refunded_amount || 0);
+    if (Number.isFinite(recorded) && recorded > 0) {
+      executedRefund = roundMoney(Math.min(total, recorded));
+    } else if (o.payment_status === 'refunded') {
+      executedRefund = dueNow;
+    }
+  } else if (isActive && o.refund_status === 'executed') {
+    const recorded = Number(o.refunded_amount || 0);
+    if (Number.isFinite(recorded) && recorded > 0) {
+      executedRefund = roundMoney(Math.min(confirmedPaidGross, recorded));
+    }
+  }
+
+  const netOrderSales = isActive ? roundMoney(Math.max(0, total - executedRefund)) : 0;
+  const collectedCash = isActive ? roundMoney(Math.max(0, confirmedPaidGross - executedRefund)) : 0;
+  const pendingPrepayment = isActive && o.payment_status !== 'paid' ? dueNow : 0;
+  const pendingCod = isActive && remainingCod > 0 && !codSettled ? remainingCod : 0;
+
+  return {
+    total,
+    dueNow,
+    remainingCod,
+    isActive,
+    isCancelled,
+    isFullRefunded,
+    codSettled,
+    depositCollected,
+    codCollected,
+    confirmedPaidGross,
+    executedRefund,
+    netOrderSales,
+    collectedCash,
+    pendingPrepayment,
+    pendingCod,
+  };
+}
 
 function safeDecodeParam(raw: string): string | null {
   try {
@@ -250,11 +484,21 @@ function isSafeImageUrl(raw: string): boolean {
 }
 
 function isSafePaymentProofUrl(raw: string): boolean {
-  const val = raw.trim();
+  const val = stripProofQuery(raw);
   if (SAFE_PROOF_UPLOAD_PATH_RE.test(val) && !val.includes('..')) {
     return true;
   }
-  return val.length <= MAX_INLINE_IMAGE_DATA_URL_LEN && SAFE_RASTER_DATA_IMAGE_RE.test(val);
+  if (val.length > MAX_INLINE_IMAGE_DATA_URL_LEN) return false;
+  const match = val.match(/^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) return false;
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const sampleB64 = match[2].slice(0, 32);
+  try {
+    const sampleBuf = Buffer.from(sampleB64, 'base64');
+    return hasValidImageSignature(sampleBuf, mime);
+  } catch {
+    return false;
+  }
 }
 
 function generateUniqueOrderNumber(db: StoreDatabase): string {
@@ -262,12 +506,12 @@ function generateUniqueOrderNumber(db: StoreDatabase): string {
   for (let attempt = 0; attempt < 10; attempt++) {
     const timePart = String(Date.now()).slice(-5);
     const randPart = crypto.randomBytes(2).toString('hex').toUpperCase().slice(0, 3);
-    const candidate = `13PX-${yearPrefix}${timePart}${randPart}`;
+    const candidate = `2BS-${yearPrefix}${timePart}${randPart}`;
     if (!db.orders.some((o) => o.order_number === candidate)) {
       return candidate;
     }
   }
-  return `13PX-${yearPrefix}${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  return `2BS-${yearPrefix}${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
 function pruneExpiredSessions(db: StoreDatabase): void {
@@ -371,6 +615,7 @@ function createSeedDatabase(): StoreDatabase {
       notification: 1,
       activityLog: 1,
       expense: 1,
+      review: 1,
     },
     users: [],
     sessions: {},
@@ -383,6 +628,7 @@ function createSeedDatabase(): StoreDatabase {
     customers: [],
     orders: [],
     expenses: [],
+    reviews: [],
     inventoryLogs: [],
     newsletter: [],
     notifications: [],
@@ -391,33 +637,185 @@ function createSeedDatabase(): StoreDatabase {
 }
 
 let cachedDb: StoreDatabase | null = null;
+let cachedSandboxDb: StoreDatabase | null = null;
 
-function loadDb(): StoreDatabase {
+function createEmptySandboxClone(prod: StoreDatabase): StoreDatabase {
+  const clone: StoreDatabase = {
+    seedVersion: prod.seedVersion,
+    proofSecret: prod.proofSecret,
+    nextIds: {
+      user: 10,
+      category: prod.categories.reduce((m, c) => Math.max(m, c.id), 0) + 1,
+      product: prod.products.reduce((m, p) => Math.max(m, p.id), 0) + 1,
+      productImage: 200,
+      productVariant: 200,
+      customer: 1,
+      order: 1,
+      orderItem: 1,
+      trackingEvent: 1,
+      coupon: prod.coupons.reduce((m, c) => Math.max(m, c.id), 0) + 1,
+      inventoryLog: 1,
+      newsletter: 1,
+      notification: 1,
+      activityLog: 1,
+      expense: 1,
+      review: 1,
+    },
+    users: [],
+    sessions: {},
+    settings: JSON.parse(JSON.stringify(prod.settings)),
+    categories: JSON.parse(JSON.stringify(prod.categories)),
+    products: JSON.parse(JSON.stringify(prod.products)),
+    homepageSections: JSON.parse(JSON.stringify(prod.homepageSections || [])),
+    cmsPages: JSON.parse(JSON.stringify(prod.cmsPages || [])),
+    coupons: JSON.parse(JSON.stringify(prod.coupons || [])),
+    customers: [],
+    orders: [],
+    expenses: [],
+    reviews: [],
+    inventoryLogs: [],
+    newsletter: [],
+    notifications: [],
+    activityLogs: [],
+  };
+  dbEnvMap.set(clone, 'sandbox');
+  return clone;
+}
+
+function loadDb(explicitEnv?: DbEnv): StoreDatabase {
+  const env: DbEnv = explicitEnv || requestEnvStore.getStore() || 'production';
+  if (env === 'sandbox') {
+    if (cachedSandboxDb) return cachedSandboxDb;
+    try {
+      if (fs.existsSync(SANDBOX_DB_FILE)) {
+        const raw = fs.readFileSync(SANDBOX_DB_FILE, 'utf8');
+        const parsed = JSON.parse(raw) as StoreDatabase;
+        if (parsed && Array.isArray(parsed.products) && Array.isArray(parsed.orders)) {
+          dbEnvMap.set(parsed, 'sandbox');
+          cachedSandboxDb = parsed;
+          return parsed;
+        }
+      }
+    } catch {
+      // fall through to clean empty sandbox clone
+    }
+    const emptyClone = createEmptySandboxClone(loadDb('production'));
+    cachedSandboxDb = emptyClone;
+    return emptyClone;
+  }
+
   if (cachedDb) return cachedDb;
   try {
     if (fs.existsSync(DB_FILE)) {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as StoreDatabase;
       if (parsed && Array.isArray(parsed.products) && Array.isArray(parsed.categories)) {
-        if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
-        if (!parsed.nextIds.expense) parsed.nextIds.expense = 1;
-        cachedDb = parsed;
-        return cachedDb;
+        let dirty = false;
+        if (!Array.isArray(parsed.expenses)) {
+          parsed.expenses = [];
+          dirty = true;
+        }
+        if (!parsed.nextIds.expense) {
+          parsed.nextIds.expense = 1;
+          dirty = true;
+        }
+        if (parsed.settings?.general) {
+          const g = parsed.settings.general;
+          if (!g.storeName || /^(13playx|bimmypo)$/i.test(g.storeName.trim())) {
+            g.storeName = '2b SAYS';
+            dirty = true;
+          }
+          if (!g.logoUrl || g.logoUrl.includes('photo_2026-12-07') || g.logoUrl.includes('image_f3d125c1')) {
+            g.logoUrl = DEFAULT_STORE_SETTINGS.general.logoUrl;
+            dirty = true;
+          }
+          if (!g.email || /@(13playx|bimmypo)\.com$/i.test(g.email.trim())) {
+            g.email = 'support@2bsays.com';
+            dirty = true;
+          }
+          if (g.description && /(13PlayX|bimmypo)/i.test(g.description)) {
+            g.description = g.description.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+            dirty = true;
+          }
+        }
+        if (parsed.settings?.seo) {
+          const seo = parsed.settings.seo;
+          if (seo.metaTitle && /(13PlayX|bimmypo)/i.test(seo.metaTitle)) {
+            seo.metaTitle = seo.metaTitle.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+            dirty = true;
+          }
+          if (seo.metaDescription && /(13PlayX|bimmypo)/i.test(seo.metaDescription)) {
+            seo.metaDescription = seo.metaDescription.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+            dirty = true;
+          }
+          if (!seo.ogImage || seo.ogImage.includes('photo_2026-12-07') || seo.ogImage.includes('image_f3d125c1')) {
+            seo.ogImage = DEFAULT_STORE_SETTINGS.seo.ogImage;
+            dirty = true;
+          }
+        }
+        if (Array.isArray(parsed.cmsPages)) {
+          for (const page of parsed.cmsPages) {
+            if (page.body_markdown && /(13PlayX|13playx|bimmypo)/i.test(page.body_markdown)) {
+              page.body_markdown = page.body_markdown
+                .replace(/support@(13playx|bimmypo)\.com/gi, 'support@2bsays.com')
+                .replace(/13PlayX|bimmypo/gi, '2b SAYS');
+              dirty = true;
+            }
+          }
+        }
+        if (Array.isArray(parsed.homepageSections)) {
+          for (const sec of parsed.homepageSections) {
+            if (sec.title && /(13PlayX|bimmypo)/i.test(sec.title)) {
+              sec.title = sec.title.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+              dirty = true;
+            }
+            if (sec.subtitle && /(13PlayX|bimmypo)/i.test(sec.subtitle)) {
+              sec.subtitle = sec.subtitle.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+              dirty = true;
+            }
+          }
+        }
+        if (!Array.isArray(parsed.reviews)) {
+          parsed.reviews = [];
+          dirty = true;
+        }
+        if (parsed.nextIds && typeof parsed.nextIds.review !== 'number') {
+          const maxRevId = (parsed.reviews || []).reduce((m, r) => Math.max(m, Number(r.id || 0)), 0);
+          parsed.nextIds.review = maxRevId + 1;
+          dirty = true;
+        }
+        dbEnvMap.set(parsed, 'production');
+        if (dirty) {
+          saveDb(parsed, 'production');
+        } else {
+          cachedDb = parsed;
+        }
+        return parsed;
       }
     }
   } catch {
     // fall through to seed
   }
   const seeded = createSeedDatabase();
-  saveDb(seeded);
+  dbEnvMap.set(seeded, 'production');
+  saveDb(seeded, 'production');
   return seeded;
 }
 
-function saveDb(db: StoreDatabase): void {
-  cachedDb = db;
-  const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmpFile, DB_FILE);
+function saveDb(db: StoreDatabase, explicitEnv?: DbEnv): void {
+  const env: DbEnv = explicitEnv || dbEnvMap.get(db) || 'production';
+  dbEnvMap.set(db, env);
+  const targetFile = env === 'sandbox' ? SANDBOX_DB_FILE : DB_FILE;
+  if (env === 'sandbox') {
+    cachedSandboxDb = db;
+  } else {
+    cachedDb = db;
+  }
+  const tmpFile = `${targetFile}.${process.pid}.${Date.now()}.tmp`;
+  // Compact serialization for large datasets (>100 orders) doubles write speed & halves disk footprint
+  const payload = db.orders.length > 100 ? JSON.stringify(db) : JSON.stringify(db, null, 2);
+  fs.writeFileSync(tmpFile, payload, 'utf8');
+  fs.renameSync(tmpFile, targetFile);
 }
 
 function getMergedSettings(db: StoreDatabase): StoreSettings {
@@ -457,18 +855,28 @@ function recalculateCustomerStats(db: StoreDatabase, customerId: number | null |
   if (!customer) return;
   const allCustomerOrders = db.orders.filter((o) => o.customer_id === customerId);
   const activeOrders = allCustomerOrders.filter((o) => !['cancelled', 'refunded'].includes(o.order_status));
-  const returnedOrders = allCustomerOrders.filter((o) => ['cancelled', 'refunded'].includes(o.order_status));
+  const returnedOrders = allCustomerOrders.filter((o) => o.order_status === 'refunded');
   customer.orders_count = activeOrders.length;
   customer.returned_orders_count = returnedOrders.length;
-  customer.total_spent = activeOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+  customer.total_spent = roundMoney(
+    activeOrders.reduce((sum, o) => sum + computeOrderFinancials(o).netOrderSales, 0)
+  );
 }
 
 function hydrateProduct(db: StoreDatabase, p: Product): Product {
   const cat = p.category_id ? db.categories.find((c) => c.id === p.category_id) : undefined;
+  const approvedReviews = (db.reviews || []).filter((r) => r.product_id === p.id && r.status === 'approved');
+  const reviewsCount = approvedReviews.length;
+  const averageRating =
+    reviewsCount > 0
+      ? Math.round((approvedReviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviewsCount) * 10) / 10
+      : 0;
   return {
     ...p,
     category_name: cat?.name,
     category_slug: cat?.slug,
+    average_rating: averageRating,
+    reviews_count: reviewsCount,
     images: [...(p.images || [])].sort((a, b) => b.is_primary - a.is_primary || a.sort_order - b.sort_order || a.id - b.id),
     variants: [...(p.variants || [])],
     specifications: [...(p.specifications || [])],
@@ -476,10 +884,43 @@ function hydrateProduct(db: StoreDatabase, p: Product): Product {
   };
 }
 
-function hydrateOrder(o: StoredOrder): Order {
-  const { idempotency_key: _ignored, ...rest } = o;
+function hydrateReview(db: StoreDatabase, r: StoredReview): ProductReview {
+  const prod = db.products.find((p) => p.id === r.product_id);
+  const { idempotency_key: _ignored, ...rest } = r;
   return {
     ...rest,
+    avatar_id: isValidReviewAvatarId(rest.avatar_id) ? rest.avatar_id : 'avatar_leo',
+    product_name: prod?.name || rest.product_name || 'Deleted Product',
+    product_slug: prod?.slug || rest.product_slug || '',
+    product_image: prod?.main_image || rest.product_image || '',
+  };
+}
+
+function computeReviewSummary(reviews: ProductReview[]) {
+  const breakdown: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let sum = 0;
+  for (const r of reviews) {
+    const star = Math.min(5, Math.max(1, Math.round(Number(r.rating || 5)))) as 1 | 2 | 3 | 4 | 5;
+    breakdown[star] += 1;
+    sum += star;
+  }
+  const totalReviews = reviews.length;
+  const averageRating = totalReviews > 0 ? Math.round((sum / totalReviews) * 10) / 10 : 0;
+  return { averageRating, totalReviews, breakdown };
+}
+
+function hydrateOrder(o: StoredOrder, db?: StoreDatabase): Order {
+  const { idempotency_key: _ignored, ...rest } = o;
+  const activeDb = db || loadDb();
+  const signedProofUrl = o.payment_proof_url ? signProofUrl(o.payment_proof_url, activeDb) : null;
+  const refundedAmt = Number(o.refunded_amount || 0);
+  return {
+    ...rest,
+    payment_proof_url: signedProofUrl,
+    refunded_amount: Number.isFinite(refundedAmt) && refundedAmt > 0 ? roundMoney(refundedAmt) : 0,
+    refund_status: o.refund_status || (o.order_status === 'refunded' ? 'executed' : 'none'),
+    refund_reason: o.refund_reason || '',
+    refunded_at: o.refunded_at || null,
     amount_due_now:
       o.amount_due_now !== undefined &&
       o.amount_due_now !== null &&
@@ -496,6 +937,17 @@ function hydrateOrder(o: StoredOrder): Order {
     whatsapp_logs: [...(o.whatsapp_logs || [])].sort(
       (a, b) => b.sent_at.localeCompare(a.sent_at) || b.id - a.id
     ),
+  };
+}
+
+function sanitizePublicOrder(order: Order): Order {
+  return {
+    ...order,
+    internal_notes: '',
+    whatsapp_logs: [],
+    duplicate_proof_warning: null,
+    payment_proof_hash: null,
+    refund_reason: '',
   };
 }
 
@@ -672,41 +1124,85 @@ function parseCouponInput(db: StoreDatabase, b: Record<string, unknown>, fallbac
 function requireAdmin(
   req: Request,
   res: Response,
-  db: StoreDatabase,
-  permission?: Permission
-): StoredSession | null {
+  _db: StoreDatabase,
+  requiredPermission?: PermissionKey | PermissionKey[]
+): AuthenticatedSession | null {
+  // Always authenticate sessions & active user records against the Production auth store
+  const authDb = loadDb('production');
   const auth = String(req.headers.authorization || '');
   if (!auth.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentication required' });
     return null;
   }
   const token = auth.slice(7).trim();
-  const session = db.sessions[token];
+  const session = authDb.sessions[token];
   if (!session || Date.now() > session.exp) {
     if (session) {
-      delete db.sessions[token];
-      saveDb(db);
+      delete authDb.sessions[token];
+      saveDb(authDb, 'production');
     }
     res.status(401).json({ error: 'Invalid or expired session' });
     return null;
   }
+
+  let effectivePermissions: PermissionKey[];
+  let customRoleId: string | null = null;
+  let permissionOverrides: PermissionOverrides = { granted: [], revoked: [] };
+
   if (session.userId > 0) {
-    const userRow = db.users.find((u) => u.id === session.userId);
+    const userRow = authDb.users.find((u) => u.id === session.userId);
     if (!userRow || !userRow.is_active) {
-      delete db.sessions[token];
-      saveDb(db);
+      delete authDb.sessions[token];
+      saveDb(authDb, 'production');
       res.status(401).json({ error: 'Account disabled or removed' });
       return null;
     }
-    // Sync role and display name live so demotions take effect immediately
+    // Sync role, custom role, overrides, and display name live so changes take effect immediately
     session.role = userRow.role;
     session.name = userRow.name;
+    customRoleId = userRow.custom_role_id || null;
+    permissionOverrides = sanitizePermissionOverrides(userRow.permission_overrides);
+    effectivePermissions = getEffectiveSessionPermissions(authDb, userRow);
+  } else {
+    // Master env passcode owner session
+    effectivePermissions = [...ALL_PERMISSION_KEYS];
   }
-  if (permission && !ROLE_PERMISSIONS[session.role]?.includes(permission)) {
-    res.status(403).json({ error: 'Insufficient permissions for this action' });
+
+  const requiredList = requiredPermission
+    ? Array.isArray(requiredPermission)
+      ? requiredPermission
+      : [requiredPermission]
+    : [];
+
+  if (requiredList.length > 0 && !hasAnyPermission(effectivePermissions, requiredList)) {
+    logSecurityAudit(
+      authDb,
+      session.userId,
+      session.name,
+      'access_denied',
+      'permission',
+      requiredList.join('|'),
+      `Blocked ${req.method} ${req.path} (missing ${requiredList.join(' or ')})`,
+      'warning',
+      {
+        required_permission: requiredList.join(' | '),
+        path: `${req.method} ${req.path}`,
+      }
+    );
+    res.status(403).json({
+      error: 'Insufficient permissions for this action',
+      code: 'PERMISSION_DENIED',
+      required: requiredList,
+    });
     return null;
   }
-  return session;
+
+  return {
+    ...session,
+    customRoleId,
+    permissionOverrides,
+    permissions: effectivePermissions,
+  };
 }
 
 async function parseMultipartRequest(req: Request, maxBytes: number): Promise<FormData> {
@@ -737,7 +1233,15 @@ const IMAGE_MIME_EXT: Record<string, string> = {
   'image/webp': '.webp',
 };
 
+const PROOF_MIME_EXT: Record<string, string> = {
+  ...IMAGE_MIME_EXT,
+  'application/pdf': '.pdf',
+};
+
 function hasValidImageSignature(buf: Buffer, mime: string): boolean {
+  if (mime === 'application/pdf') {
+    return buf.length >= 4 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46;
+  }
   if (buf.length < 12) return false;
   if (mime === 'image/jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
   if (mime === 'image/png') {
@@ -750,16 +1254,25 @@ function hasValidImageSignature(buf: Buffer, mime: string): boolean {
 }
 
 async function saveUploadedImage(file: File, folder: 'proofs' | 'media'): Promise<string> {
-  const ext = IMAGE_MIME_EXT[file.type];
+  const allowedMap = folder === 'proofs' ? PROOF_MIME_EXT : IMAGE_MIME_EXT;
+  const ext = allowedMap[file.type];
   if (!ext) {
-    throw new Error('Only JPG, PNG, and WEBP images are allowed.');
+    throw new Error(
+      folder === 'proofs'
+        ? 'Only JPG, PNG, WEBP, and PDF receipts are allowed.'
+        : 'Only JPG, PNG, and WEBP images are allowed.'
+    );
   }
   if (file.size > 5 * 1024 * 1024) {
-    throw new Error('Image exceeds 5MB limit.');
+    throw new Error('File exceeds 5MB limit.');
   }
   const buffer = Buffer.from(await file.arrayBuffer());
   if (!hasValidImageSignature(buffer, file.type)) {
-    throw new Error('Uploaded file content does not match an allowed image format.');
+    throw new Error(
+      folder === 'proofs'
+        ? 'Uploaded file content does not match an allowed receipt format (JPG, PNG, WEBP, or PDF).'
+        : 'Uploaded file content does not match an allowed image format.'
+    );
   }
   const filename = `${crypto.randomBytes(16).toString('hex')}${ext}`;
   const targetDir = folder === 'proofs' ? PROOFS_DIR : MEDIA_DIR;
@@ -788,8 +1301,14 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    const rawUrl = req.originalUrl || req.url || '';
+    if (/(^|[\\/]|%2f|%5c)\.\.([\\/]|%2f|%5c|$)|%2e%2e|%00/i.test(rawUrl)) {
+      res.status(400).json({ error: 'Invalid path.' });
+      return;
+    }
+    let decodedPath = '';
     try {
-      decodeURIComponent(req.path);
+      decodedPath = decodeURIComponent(req.path);
     } catch {
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/pdfs/')) {
         res.status(400).json({ error: 'Malformed URL path.' });
@@ -798,13 +1317,37 @@ async function startServer() {
       res.redirect(302, '/');
       return;
     }
+    const lowerPath = decodedPath.toLowerCase();
+    if (
+      lowerPath.startsWith('/.data') ||
+      lowerPath.startsWith('/.env') ||
+      lowerPath.startsWith('/.git') ||
+      lowerPath.startsWith('/functions/') ||
+      lowerPath === '/server.ts' ||
+      lowerPath === '/package.json' ||
+      lowerPath === '/package-lock.json' ||
+      lowerPath === '/schema.sql' ||
+      lowerPath.startsWith('/wrangler')
+    ) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
     next();
   });
 
   app.use('/api', express.json({ limit: '2mb' }));
-  app.use('/api/admin', (_req: Request, res: Response, next: NextFunction) => {
+  app.use('/api/admin', (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
-    next();
+    const isAuthOrUsers =
+      req.path.startsWith('/auth') ||
+      req.path.startsWith('/users') ||
+      req.path.startsWith('/roles') ||
+      req.path.startsWith('/permissions') ||
+      req.path.startsWith('/audit-logs');
+    const requestedEnv = String(req.headers['x-admin-env'] || req.query.env || '').toLowerCase();
+    const env: DbEnv = !isAuthOrUsers && requestedEnv === 'sandbox' ? 'sandbox' : 'production';
+    res.setHeader('X-Admin-Env', env);
+    requestEnvStore.run(env, () => next());
   });
 
   const authRateLimit = createRateLimiter(20, 15 * 60 * 1000);
@@ -816,7 +1359,7 @@ async function startServer() {
   // ==========================================
 
   app.get('/api/health', (_req, res) => {
-    res.setHeader('X-Bimmypo-Runtime', 'express-node');
+    res.setHeader('X-App-Runtime', 'express-node');
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, runtime: 'express-node' });
   });
@@ -833,6 +1376,37 @@ async function startServer() {
       res.status(400).end();
       return;
     }
+    if (folder === 'proofs') {
+      const prodDb = loadDb('production');
+      let validSigned = verifyProofToken(safeName, req.query.exp, req.query.sig, prodDb);
+      if (!validSigned && fs.existsSync(SANDBOX_DB_FILE)) {
+        validSigned = verifyProofToken(safeName, req.query.exp, req.query.sig, loadDb('sandbox'));
+      }
+      if (!validSigned) {
+        const auth = String(req.headers.authorization || '');
+        const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+        const session = token ? prodDb.sessions[token] : undefined;
+        let hasAdminAccess = false;
+        if (session && Date.now() <= session.exp) {
+          if (session.userId === 0) {
+            hasAdminAccess = true;
+          } else {
+            const userRow = prodDb.users.find((u) => u.id === session.userId && u.is_active);
+            if (userRow) {
+              const perms = getEffectiveSessionPermissions(prodDb, userRow);
+              hasAdminAccess = hasAnyPermission(perms, ['orders.payment_details', 'orders.approve_payment']);
+            }
+          }
+        }
+        if (!hasAdminAccess) {
+          res.setHeader('Cache-Control', 'private, no-store');
+          res.status(401).json({
+            error: 'Authentication or valid signed token required to access payment receipts.',
+          });
+          return;
+        }
+      }
+    }
     const resolved = path.resolve(baseDir, safeName);
     if (!resolved.startsWith(baseDir + path.sep) || !fs.existsSync(resolved)) {
       res.status(404).end();
@@ -840,13 +1414,24 @@ async function startServer() {
     }
     const ext = path.extname(safeName).toLowerCase();
     const contentType =
-      ext === '.webp' ? 'image/webp' : ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : undefined;
-    if (contentType) {
-      res.setHeader('Content-Type', contentType);
+      ext === '.webp'
+        ? 'image/webp'
+        : ext === '.png'
+        ? 'image/png'
+        : ext === '.jpg' || ext === '.jpeg'
+        ? 'image/jpeg'
+        : ext === '.pdf' && folder === 'proofs'
+        ? 'application/pdf'
+        : undefined;
+    if (!contentType) {
+      res.status(404).end();
+      return;
     }
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     if (folder === 'proofs') {
-      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Content-Disposition', 'inline');
     } else {
       res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -857,6 +1442,11 @@ async function startServer() {
   // ==========================================
   // STOREFRONT PUBLIC API
   // ==========================================
+
+  const stripPublicProductCost = <T extends Record<string, unknown>>(p: T): Omit<T, 'cost_price'> => {
+    const { cost_price: _hiddenCost, ...publicProduct } = p;
+    return publicProduct;
+  };
 
   app.get('/api/store/bootstrap', (_req, res) => {
     const db = loadDb();
@@ -874,7 +1464,7 @@ async function startServer() {
     const products = db.products
       .filter((p) => p.status === 'published')
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
-      .map((p) => hydrateProduct(db, p));
+      .map((p) => stripPublicProductCost(hydrateProduct(db, p) as unknown as Record<string, unknown>));
     const cmsPages = db.cmsPages
       .map((p) => ({ slug: p.slug, title: p.title, subtitle: p.subtitle }))
       .sort((a, b) => a.slug.localeCompare(b.slug));
@@ -947,7 +1537,7 @@ async function startServer() {
     });
 
     res.setHeader('Cache-Control', 'no-store');
-    res.json(list);
+    res.json(list.map((p) => stripPublicProductCost(p as unknown as Record<string, unknown>)));
   });
 
   app.get('/api/store/products/:slug', (req, res) => {
@@ -974,8 +1564,152 @@ async function startServer() {
         return sameA - sameB || b.sales_count - a.sales_count;
       })
       .slice(0, 4)
-      .map((p) => hydrateProduct(db, p));
-    res.json({ product, related });
+      .map((p) => stripPublicProductCost(hydrateProduct(db, p) as unknown as Record<string, unknown>));
+    res.json({
+      product: stripPublicProductCost(product as unknown as Record<string, unknown>),
+      related,
+    });
+  });
+
+  app.get('/api/store/products/:slug/reviews', (req, res) => {
+    const db = loadDb();
+    const slug = safeDecodeParam(req.params.slug || '');
+    if (!slug) {
+      res.status(400).json({ error: 'Invalid product slug.' });
+      return;
+    }
+    const found = db.products.find((p) => p.slug === slug && p.status === 'published');
+    if (!found) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    const approved = (db.reviews || [])
+      .filter((r) => r.product_id === found.id && r.status === 'approved')
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+      .map((r) => hydrateReview(db, r));
+    const summary = computeReviewSummary(approved);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      reviews: approved,
+      ...summary,
+    });
+  });
+
+  app.post('/api/store/products/:slug/reviews', publicWriteRateLimit, (req, res) => {
+    const db = loadDb();
+    const slug = safeDecodeParam(req.params.slug || '');
+    if (!slug) {
+      res.status(400).json({ error: 'Invalid product slug.' });
+      return;
+    }
+    const found = db.products.find((p) => p.slug === slug && p.status === 'published');
+    if (!found) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+
+    const b = (req.body || {}) as Record<string, unknown>;
+    const customerName = String(b.customer_name ?? b.customerName ?? '').trim();
+    const avatarIdRaw = String(b.avatar_id ?? b.avatarId ?? '').trim();
+    const message = String(b.message ?? '').trim();
+    const ratingNum = Number(b.rating);
+    const idempotencyKeyRaw = String(req.headers['x-idempotency-key'] || b.idempotency_key || '').trim().slice(0, 120);
+    const idempotencyKey = idempotencyKeyRaw || null;
+
+    if (customerName.length < 2 || customerName.length > 80) {
+      res.status(400).json({ error: 'Please enter your name (2–80 characters).' });
+      return;
+    }
+    if (!isValidReviewAvatarId(avatarIdRaw)) {
+      res.status(400).json({ error: 'Please select an avatar character.' });
+      return;
+    }
+    if (!Number.isInteger(ratingNum) || ratingNum < 1 || ratingNum > 5) {
+      res.status(400).json({ error: 'Please select a star rating between 1 and 5.' });
+      return;
+    }
+    if (message.length < 5 || message.length > 1500) {
+      res.status(400).json({ error: 'Please write your review (5–1500 characters).' });
+      return;
+    }
+
+    db.reviews = db.reviews || [];
+    db.nextIds.review = db.nextIds.review || 1;
+
+    if (idempotencyKey) {
+      const existingDup = db.reviews.find((r) => r.idempotency_key === idempotencyKey);
+      if (existingDup) {
+        res.status(200).json({
+          success: true,
+          duplicate: true,
+          review: hydrateReview(db, existingDup),
+        });
+        return;
+      }
+    }
+
+    const twoMinAgoMs = Date.now() - 120_000;
+    const recentExactDup = db.reviews.find((r) => {
+      if (r.product_id !== found.id) return false;
+      const createdMs = Date.parse(r.created_at.replace(' ', 'T') + 'Z');
+      return (
+        Number.isFinite(createdMs) &&
+        createdMs >= twoMinAgoMs &&
+        r.customer_name.toLowerCase() === customerName.toLowerCase() &&
+        r.avatar_id === avatarIdRaw &&
+        r.rating === ratingNum &&
+        r.message === message
+      );
+    });
+    if (recentExactDup) {
+      res.status(200).json({
+        success: true,
+        duplicate: true,
+        review: hydrateReview(db, recentExactDup),
+      });
+      return;
+    }
+
+    const now = nowIso();
+    const created: StoredReview = {
+      id: db.nextIds.review++,
+      product_id: found.id,
+      product_name: found.name,
+      product_slug: found.slug,
+      product_image: found.main_image,
+      customer_name: customerName,
+      avatar_id: avatarIdRaw,
+      rating: ratingNum,
+      message,
+      status: 'pending',
+      idempotency_key: idempotencyKey,
+      created_at: now,
+      updated_at: now,
+    };
+
+    db.reviews.unshift(created);
+    createNotification(
+      db,
+      'new_review',
+      `تقييم جديد بانتظار المراجعة — ${found.name}`,
+      `${customerName} أضاف تقييم ${ratingNum}/5 نجوم لمنتج ${found.name}.`,
+      '/admin/reviews'
+    );
+    logActivity(
+      db,
+      null,
+      customerName,
+      'review_submitted',
+      'review',
+      String(created.id),
+      `${found.name} (${ratingNum}/5)`
+    );
+    saveDb(db);
+
+    res.status(201).json({
+      success: true,
+      review: hydrateReview(db, created),
+    });
   });
 
   app.get('/api/store/pages/:slug', (req, res) => {
@@ -1001,7 +1735,7 @@ async function startServer() {
       db.newsletter.unshift({ id: db.nextIds.newsletter++, email, created_at: nowIso() });
       saveDb(db);
     }
-    res.json({ success: true, message: 'Subscribed to bimmypo drop notifications.' });
+    res.json({ success: true, message: 'Subscribed to 2b SAYS drop notifications.' });
   });
 
   app.post('/api/store/coupons/validate', publicLookupRateLimit, (req, res) => {
@@ -1051,11 +1785,14 @@ async function startServer() {
       const fd = await parseMultipartRequest(req, 6 * 1024 * 1024);
       const file = fd.get('file');
       if (!(file instanceof File)) {
-        res.status(400).json({ error: 'No valid image uploaded (JPG, PNG, WEBP up to 5MB).' });
+        res.status(400).json({ error: 'No valid receipt uploaded (JPG, PNG, WEBP, or PDF up to 5MB).' });
         return;
       }
-      const url = await saveUploadedImage(file, 'proofs');
-      res.json({ url, sizeBytes: file.size, mimeType: file.type });
+      const canonicalUrl = await saveUploadedImage(file, 'proofs');
+      const db = loadDb();
+      const signedUrl = signProofUrl(canonicalUrl, db) || canonicalUrl;
+      const sha256 = computeProofSha256(canonicalUrl);
+      res.json({ url: signedUrl, canonicalUrl, sha256, sizeBytes: file.size, mimeType: file.type });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Upload failed.' });
     }
@@ -1076,7 +1813,8 @@ async function startServer() {
         body.paymentMethod === 'instapay' ? 'instapay' : body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
       const paymentPlan = body.paymentPlan === 'full_100' ? 'full_100' : 'deposit_50';
       const transactionRef = body.transactionRef ? String(body.transactionRef).trim().slice(0, 120) : null;
-      const paymentProofUrl = body.paymentProofUrl ? String(body.paymentProofUrl).trim() : null;
+      const rawPaymentProofUrl = body.paymentProofUrl ? String(body.paymentProofUrl).trim() : null;
+      const paymentProofUrl = rawPaymentProofUrl ? stripProofQuery(rawPaymentProofUrl) : null;
       const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase().slice(0, 64) : null;
       const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).trim().slice(0, 128) : null;
       const itemsInput = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
@@ -1105,10 +1843,46 @@ async function startServer() {
       if (idempotencyKey) {
         const existing = db.orders.find((o) => o.idempotency_key === idempotencyKey);
         if (existing) {
-          res.json({ order: hydrateOrder(existing), duplicate: true });
+          res.json({ order: sanitizePublicOrder(hydrateOrder(existing, db)), duplicate: true });
           return;
         }
       }
+
+      // Block cross-order receipt URL hijacking
+      if (paymentProofUrl && paymentProofUrl.startsWith('/uploads/proofs/')) {
+        const stolenFrom = db.orders.find(
+          (o) => o.payment_proof_url && stripProofQuery(o.payment_proof_url) === paymentProofUrl
+        );
+        if (stolenFrom) {
+          res.status(400).json({
+            error: 'This payment receipt file is already linked to another order. Please upload your own transfer receipt.',
+          });
+          return;
+        }
+      }
+
+      const paymentProofHash = computeProofSha256(paymentProofUrl);
+      const duplicateMatches: string[] = [];
+      if (paymentProofHash) {
+        const hashDup = db.orders.find(
+          (o) => !['cancelled'].includes(o.order_status) && o.payment_proof_hash === paymentProofHash
+        );
+        if (hashDup) duplicateMatches.push(`matching receipt image (${hashDup.order_number})`);
+      }
+      if (transactionRef && transactionRef.length >= 4) {
+        const refLower = transactionRef.toLowerCase();
+        const refDup = db.orders.find(
+          (o) =>
+            !['cancelled'].includes(o.order_status) &&
+            o.transaction_ref &&
+            o.transaction_ref.trim().toLowerCase() === refLower
+        );
+        if (refDup) duplicateMatches.push(`matching transfer reference (${refDup.order_number})`);
+      }
+      const duplicateProofWarning =
+        duplicateMatches.length > 0
+          ? `Potential duplicate payment proof: ${duplicateMatches.join(' & ')}. Verify carefully before approving.`
+          : null;
 
       const settings = getMergedSettings(db);
       if (paymentMethod === 'instapay' && !settings.payment.instapayEnabled) {
@@ -1282,7 +2056,7 @@ async function startServer() {
         order_id: orderId,
         status: orderStatus,
         note: '',
-        actor_name: 'bimmypo System',
+        actor_name: '2b SAYS System',
         created_at: now,
       };
 
@@ -1309,11 +2083,19 @@ async function startServer() {
         order_status: orderStatus,
         transaction_ref: transactionRef,
         payment_proof_url: paymentProofUrl,
+        payment_proof_hash: paymentProofHash,
+        duplicate_proof_warning: duplicateProofWarning,
+        refunded_amount: 0,
+        refund_status: 'none',
+        refund_reason: '',
+        refunded_at: null,
         internal_notes: '',
         shipping_carrier: '',
         tracking_code: '',
         tracking_note: '',
         pdf_report_url: '',
+        cod_settled: false,
+        cod_settled_at: null,
         stock_deducted: 1,
         idempotency_key: idempotencyKey,
         items: orderItems,
@@ -1342,7 +2124,7 @@ async function startServer() {
       );
       saveDb(db);
 
-      res.status(201).json({ order: hydrateOrder(newOrder) });
+      res.status(201).json({ order: sanitizePublicOrder(hydrateOrder(newOrder, db)) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to place order.' });
     }
@@ -1413,7 +2195,131 @@ async function startServer() {
       res.status(404).json({ error: 'No matching order found. Verify your order number and phone.' });
       return;
     }
-    res.json({ ...hydrateOrder(row), internal_notes: '', whatsapp_logs: [] });
+    res.json(sanitizePublicOrder(hydrateOrder(row, db)));
+  });
+
+  app.post('/api/store/orders/:orderNumber/payment-proof', publicWriteRateLimit, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const db = loadDb();
+    const decodedOrder = safeDecodeParam(req.params.orderNumber || '');
+    const orderNumber = (decodedOrder || '').trim();
+    const b = (req.body || {}) as Record<string, unknown>;
+    const phone = String(b.phone || '').trim();
+    const rawPaymentProofUrl = b.paymentProofUrl ? String(b.paymentProofUrl).trim() : null;
+    const paymentProofUrl = rawPaymentProofUrl ? stripProofQuery(rawPaymentProofUrl) : null;
+    const transactionRef = b.transactionRef ? String(b.transactionRef).trim().slice(0, 120) : null;
+
+    if (!orderNumber || !phone) {
+      res.status(400).json({ error: 'Order number and phone number are required.' });
+      return;
+    }
+    if (!paymentProofUrl && !transactionRef) {
+      res.status(400).json({ error: 'Please upload a payment receipt or enter a transaction reference.' });
+      return;
+    }
+    if (paymentProofUrl && !isSafePaymentProofUrl(paymentProofUrl)) {
+      res.status(400).json({ error: 'Invalid payment proof file.' });
+      return;
+    }
+
+    const queryDigits = normalizePhoneDigits(phone);
+    const existing = db.orders.find((o) => {
+      if (o.order_number.toUpperCase() !== orderNumber.toUpperCase()) return false;
+      if (o.phone === phone) return true;
+      if (queryDigits.length >= 8) {
+        return normalizePhoneDigits(o.phone) === queryDigits;
+      }
+      return false;
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'No matching order found. Verify your order number and phone.' });
+      return;
+    }
+    if (['cancelled', 'refunded', 'delivered'].includes(existing.order_status)) {
+      res.status(400).json({ error: 'Payment proof cannot be updated for closed or delivered orders.' });
+      return;
+    }
+    if (!['pending', 'rejected'].includes(existing.payment_status)) {
+      res.status(400).json({ error: 'A payment proof is already verified or pending review for this order.' });
+      return;
+    }
+    if (paymentProofUrl && paymentProofUrl.startsWith('/uploads/proofs/')) {
+      const stolenFrom = db.orders.find(
+        (o) => o.id !== existing.id && o.payment_proof_url && stripProofQuery(o.payment_proof_url) === paymentProofUrl
+      );
+      if (stolenFrom) {
+        res.status(400).json({
+          error: 'This payment receipt file is already linked to another order. Please upload your own transfer receipt.',
+        });
+        return;
+      }
+    }
+
+    const now = nowIso();
+    if (paymentProofUrl) {
+      existing.payment_proof_url = paymentProofUrl;
+      existing.payment_proof_hash = computeProofSha256(paymentProofUrl);
+    }
+    if (transactionRef) {
+      existing.transaction_ref = transactionRef;
+    }
+    const dupMatches: string[] = [];
+    if (existing.payment_proof_hash) {
+      const hashDup = db.orders.find(
+        (o) => o.id !== existing.id && !['cancelled'].includes(o.order_status) && o.payment_proof_hash === existing.payment_proof_hash
+      );
+      if (hashDup) dupMatches.push(`matching receipt image (${hashDup.order_number})`);
+    }
+    if (existing.transaction_ref && existing.transaction_ref.length >= 4) {
+      const refLower = existing.transaction_ref.trim().toLowerCase();
+      const refDup = db.orders.find(
+        (o) =>
+          o.id !== existing.id &&
+          !['cancelled'].includes(o.order_status) &&
+          o.transaction_ref &&
+          o.transaction_ref.trim().toLowerCase() === refLower
+      );
+      if (refDup) dupMatches.push(`matching transfer reference (${refDup.order_number})`);
+    }
+    existing.duplicate_proof_warning =
+      dupMatches.length > 0
+        ? `Potential duplicate payment proof: ${dupMatches.join(' & ')}. Verify carefully before approving.`
+        : null;
+    existing.payment_status = 'pending_verification';
+    if (['new', 'pending_payment'].includes(existing.order_status)) {
+      existing.order_status = 'payment_pending_verification';
+    }
+    existing.updated_at = now;
+    existing.tracking_events = existing.tracking_events || [];
+    existing.tracking_events.unshift({
+      id: db.nextIds.trackingEvent++,
+      order_id: existing.id,
+      status: existing.order_status,
+      note: transactionRef
+        ? `إعادة رفع إيصال التحويل للمراجعة (مرجع: ${transactionRef})`
+        : 'إعادة رفع إيصال التحويل للمراجعة',
+      actor_name: existing.customer_name,
+      created_at: now,
+    });
+
+    createNotification(
+      db,
+      'payment_proof_resubmitted',
+      `Payment Proof Resubmitted (${existing.order_number})`,
+      `${existing.customer_name} uploaded a replacement payment proof for review.`,
+      '/admin/orders'
+    );
+    logActivity(
+      db,
+      null,
+      existing.customer_name,
+      'payment_proof_resubmitted',
+      'order',
+      existing.order_number,
+      `Customer resubmitted payment proof${transactionRef ? ` (Ref: ${transactionRef})` : ''}`
+    );
+    saveDb(db);
+    res.json({ order: sanitizePublicOrder(hydrateOrder(existing, db)) });
   });
 
   // ==========================================
@@ -1479,7 +2385,15 @@ async function startServer() {
     saveDb(db);
     res.status(201).json({
       token,
-      user: { id, email: userRecord.email, name: userRecord.name, role: userRecord.role },
+      user: {
+        id,
+        email: userRecord.email,
+        name: userRecord.name,
+        role: userRecord.role,
+        custom_role_id: null,
+        permission_overrides: { granted: [], revoked: [] },
+        permissions: [...ALL_PERMISSION_KEYS],
+      },
     });
   });
 
@@ -1495,7 +2409,7 @@ async function startServer() {
       const existingOwner = db.users.find((u) => u.role === 'super_admin' && u.is_active === 1);
       const token = randomToken();
       const userId = existingOwner ? existingOwner.id : 0;
-      const userEmail = existingOwner ? existingOwner.email : email || 'owner@bimmypo.com';
+      const userEmail = existingOwner ? existingOwner.email : email || 'owner@2bsays.com';
       const userName = existingOwner ? existingOwner.name : 'Store Owner';
       if (existingOwner) existingOwner.last_login_at = nowIso();
       db.sessions[token] = {
@@ -1507,38 +2421,71 @@ async function startServer() {
         exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
       };
       logActivity(db, userId || null, userName, 'admin_login', 'user', String(userId), 'Signed in with owner passcode');
+      logSecurityAudit(db, userId || null, userName, 'admin_login', 'user', String(userId), 'Signed in with owner passcode', 'info');
       saveDb(db);
       res.json({
         token,
-        user: { id: userId, email: userEmail, name: userName, role: 'super_admin' as AdminRole },
+        user: {
+          id: userId,
+          email: userEmail,
+          name: userName,
+          role: 'super_admin' as AdminRole,
+          custom_role_id: null,
+          permission_overrides: { granted: [], revoked: [] },
+          permissions: [...ALL_PERMISSION_KEYS],
+        },
       });
       return;
     }
 
     const userRow = db.users.find((u) => u.email.toLowerCase() === email);
     if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+      logSecurityAudit(db, null, email || 'unknown', 'login_failed', 'auth', email || 'unknown', 'Failed admin login attempt', 'warning');
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
     if (!userRow.is_active) {
+      logSecurityAudit(db, userRow.id, userRow.name, 'login_blocked_disabled', 'user', String(userRow.id), 'Disabled staff account attempted login', 'warning');
       res.status(403).json({ error: 'This staff account has been disabled.' });
       return;
     }
     userRow.last_login_at = nowIso();
     const token = randomToken();
+    const effectivePermissions = getEffectiveSessionPermissions(db, userRow);
     db.sessions[token] = {
       token,
       userId: userRow.id,
       email: userRow.email,
       name: userRow.name,
       role: userRow.role,
+      customRoleId: userRow.custom_role_id || null,
+      permissionOverrides: sanitizePermissionOverrides(userRow.permission_overrides),
+      permissions: effectivePermissions,
       exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
     };
     logActivity(db, userRow.id, userRow.name, 'admin_login', 'user', String(userRow.id), 'Signed in to Admin Dashboard');
+    logSecurityAudit(
+      db,
+      userRow.id,
+      userRow.name,
+      'admin_login',
+      'user',
+      String(userRow.id),
+      `Signed in (${userRow.role}${userRow.custom_role_id ? ` / ${userRow.custom_role_id}` : ''}, ${effectivePermissions.length} permissions)`,
+      'info'
+    );
     saveDb(db);
     res.json({
       token,
-      user: { id: userRow.id, email: userRow.email, name: userRow.name, role: userRow.role },
+      user: {
+        id: userRow.id,
+        email: userRow.email,
+        name: userRow.name,
+        role: userRow.role,
+        custom_role_id: userRow.custom_role_id || null,
+        permission_overrides: sanitizePermissionOverrides(userRow.permission_overrides),
+        permissions: effectivePermissions,
+      },
     });
   });
 
@@ -1565,6 +2512,9 @@ async function startServer() {
         email: session.email,
         name: session.name,
         role: session.role,
+        custom_role_id: session.customRoleId,
+        permission_overrides: session.permissionOverrides,
+        permissions: session.permissions,
       },
     });
   });
@@ -1575,7 +2525,7 @@ async function startServer() {
 
   app.get('/api/admin/overview', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'overview:read');
+    const session = requireAdmin(req, res, db, 'overview.view');
     if (!session) return;
 
     const totalOrders = db.orders.length;
@@ -1590,11 +2540,14 @@ async function startServer() {
     const dayMap = new Map<string, { day: string; orders: number; revenue: number }>();
 
     for (const o of db.orders) {
-      const isCancelledOrRefunded = ['cancelled', 'refunded'].includes(o.order_status);
-      if (!isCancelledOrRefunded) totalSales += o.total_amount;
-      if (o.payment_status === 'paid' && !isCancelledOrRefunded) paidRevenue += o.total_amount;
+      const fin = computeOrderFinancials(o);
+      if (fin.isActive) {
+        totalSales = roundMoney(totalSales + fin.netOrderSales);
+        paidRevenue = roundMoney(paidRevenue + fin.collectedCash);
+      }
       if (['new', 'pending_payment', 'payment_pending_verification'].includes(o.order_status)) newOrders++;
-      else if (['paid', 'processing', 'ready_for_shipping', 'shipped'].includes(o.order_status)) processingOrders++;
+      else if (['paid', 'processing', 'ready_for_shipping', 'shipped', 'out_for_delivery'].includes(o.order_status))
+        processingOrders++;
       else if (o.order_status === 'delivered') completedOrders++;
       else if (['cancelled', 'refunded'].includes(o.order_status)) cancelledOrders++;
 
@@ -1602,7 +2555,7 @@ async function startServer() {
       if (day >= fourteenDaysAgo) {
         const entry = dayMap.get(day) || { day, orders: 0, revenue: 0 };
         entry.orders += 1;
-        if (!['cancelled', 'refunded'].includes(o.order_status)) entry.revenue += o.total_amount;
+        if (fin.isActive) entry.revenue = roundMoney(entry.revenue + fin.netOrderSales);
         dayMap.set(day, entry);
       }
     }
@@ -1614,12 +2567,12 @@ async function startServer() {
     ).length;
 
     const chartSeries = Array.from(dayMap.values()).sort((a, b) => a.day.localeCompare(b.day));
-    const canViewOrders = ROLE_PERMISSIONS[session.role]?.includes('orders:manage');
+    const canViewOrders = hasPermission(session.permissions, 'orders.view');
     const recentOrders = canViewOrders
       ? [...db.orders]
           .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
           .slice(0, 6)
-          .map(hydrateOrder)
+          .map((o) => hydrateOrder(o, db))
       : [];
 
     const bestSellingProducts = [...db.products]
@@ -1650,32 +2603,38 @@ async function startServer() {
       }));
 
     res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      kpis: {
-        totalSales,
-        paidRevenue,
-        totalOrders,
-        newOrders,
-        processingOrders,
-        completedOrders,
-        cancelledOrders,
-        totalProducts,
-        outOfStockProducts,
-        lowStockProducts,
-        totalCustomers: db.customers.length,
-      },
-      chartSeries,
-      recentOrders,
-      bestSellingProducts,
-      lowStockAlerts,
-      recentActivities: db.activityLogs.slice(0, 10),
-      notifications: db.notifications.slice(0, 15),
-    });
+    res.json(
+      redactOverviewForPermissions(
+        {
+          kpis: {
+            totalSales,
+            paidRevenue,
+            totalOrders,
+            newOrders,
+            processingOrders,
+            completedOrders,
+            cancelledOrders,
+            totalProducts,
+            outOfStockProducts,
+            lowStockProducts,
+            totalCustomers: db.customers.length,
+            pendingReviews: (db.reviews || []).filter((r) => r.status === 'pending').length,
+          },
+          chartSeries,
+          recentOrders,
+          bestSellingProducts,
+          lowStockAlerts,
+          recentActivities: db.activityLogs.slice(0, 10),
+          notifications: db.notifications.slice(0, 15),
+        },
+        session.permissions
+      )
+    );
   });
 
   app.post('/api/admin/notifications/read', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db);
+    const session = requireAdmin(req, res, db, 'overview.notifications');
     if (!session) return;
     db.notifications.forEach((n) => {
       n.is_read = 1;
@@ -1690,12 +2649,18 @@ async function startServer() {
 
   app.post('/api/admin/upload', async (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db);
+    const session = requireAdmin(req, res, db, [
+      'products.media_upload',
+      'categories.create',
+      'categories.edit',
+      'homepage.edit',
+      'cms.edit',
+      'settings.edit',
+      'settings.payment_config',
+      'finance.expenses.create',
+      'finance.expenses.edit',
+    ]);
     if (!session) return;
-    if (!['super_admin', 'admin', 'product_manager'].includes(session.role)) {
-      res.status(403).json({ error: 'Insufficient permissions to upload store media.' });
-      return;
-    }
     try {
       const fd = await parseMultipartRequest(req, 6 * 1024 * 1024);
       const file = fd.get('file');
@@ -1716,18 +2681,13 @@ async function startServer() {
 
   app.get('/api/admin/products', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db);
+    const session = requireAdmin(req, res, db, ['products.view', 'orders.create', 'orders.view', 'inventory.view']);
     if (!session) return;
-    const perms = ROLE_PERMISSIONS[session.role] || [];
-    if (!perms.includes('products:manage') && !perms.includes('orders:manage')) {
-      res.status(403).json({ error: 'Insufficient permissions for reading product catalog.' });
-      return;
-    }
     const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
     const categoryId = typeof req.query.categoryId === 'string' ? req.query.categoryId : '';
     const status = typeof req.query.status === 'string' ? req.query.status : '';
 
-    let list = db.products.map((p) => hydrateProduct(db, p));
+    let list = db.products.map((p) => redactProductForPermissions(hydrateProduct(db, p), session.permissions));
     if (search) {
       list = list.filter((p) => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search));
     }
@@ -1743,11 +2703,12 @@ async function startServer() {
 
   app.post('/api/admin/products/bulk', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'products:manage');
-    if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
-    const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter(Boolean) : [];
     const action = String(b.action || '');
+    const reqPerm: PermissionKey = action === 'delete' ? 'products.delete' : 'products.edit';
+    const session = requireAdmin(req, res, db, reqPerm);
+    if (!session) return;
+    const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter(Boolean) : [];
     if (ids.length === 0) {
       res.status(400).json({ error: 'No products selected.' });
       return;
@@ -1790,7 +2751,7 @@ async function startServer() {
 
   app.post('/api/admin/products', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'products:manage');
+    const session = requireAdmin(req, res, db, 'products.create');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
     const name = String(b.name || '').trim();
@@ -1864,7 +2825,13 @@ async function startServer() {
       full_description: String(b.full_description || ''),
       regular_price: regularPrice,
       sale_price: salePrice,
-      cost_price: b.cost_price !== undefined && b.cost_price !== '' && b.cost_price !== null ? Math.max(0, Number(b.cost_price) || 0) : 0,
+      cost_price:
+        hasPermission(session.permissions, 'products.edit_cost') &&
+        b.cost_price !== undefined &&
+        b.cost_price !== '' &&
+        b.cost_price !== null
+          ? Math.max(0, Number(b.cost_price) || 0)
+          : 0,
       stock_quantity: Math.max(0, Math.floor(Number(b.stock_quantity) || 0)),
       low_stock_threshold: Math.max(0, Math.floor(Number(b.low_stock_threshold) || 5)),
       status: ['published', 'draft', 'hidden'].includes(String(b.status))
@@ -1890,12 +2857,12 @@ async function startServer() {
     db.products.unshift(created);
     logActivity(db, session.userId, session.name, 'product_created', 'product', String(productId), `${name} (${sku})`);
     saveDb(db);
-    res.status(201).json(hydrateProduct(db, created));
+    res.status(201).json(redactProductForPermissions(hydrateProduct(db, created), session.permissions));
   });
 
   app.post('/api/admin/products/:id/duplicate', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'products:manage');
+    const session = requireAdmin(req, res, db, 'products.create');
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.products.find((p) => p.id === id);
@@ -1934,12 +2901,12 @@ async function startServer() {
     db.products.unshift(copy);
     logActivity(db, session.userId, session.name, 'product_duplicated', 'product', String(newId), `Duplicated from #${id}`);
     saveDb(db);
-    res.status(201).json(hydrateProduct(db, copy));
+    res.status(201).json(redactProductForPermissions(hydrateProduct(db, copy), session.permissions));
   });
 
   app.put('/api/admin/products/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'products:manage');
+    const session = requireAdmin(req, res, db, ['products.edit', 'products.edit_cost']);
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.products.find((p) => p.id === id);
@@ -2002,7 +2969,7 @@ async function startServer() {
     existing.full_description = String(b.full_description ?? existing.full_description);
     existing.regular_price = regularPrice;
     existing.sale_price = salePrice;
-    if (b.cost_price !== undefined) {
+    if (b.cost_price !== undefined && hasPermission(session.permissions, 'products.edit_cost')) {
       existing.cost_price = b.cost_price !== '' && b.cost_price !== null ? Math.max(0, Number(b.cost_price) || 0) : 0;
     }
     existing.stock_quantity = stockQty;
@@ -2066,12 +3033,12 @@ async function startServer() {
 
     logActivity(db, session.userId, session.name, 'product_updated', 'product', String(id), `${name} (${sku})`);
     saveDb(db);
-    res.json(hydrateProduct(db, existing));
+    res.json(redactProductForPermissions(hydrateProduct(db, existing), session.permissions));
   });
 
   app.delete('/api/admin/products/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'products:manage');
+    const session = requireAdmin(req, res, db, 'products.delete');
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.products.find((p) => p.id === id);
@@ -2091,7 +3058,7 @@ async function startServer() {
 
   app.get('/api/admin/categories', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db);
+    const session = requireAdmin(req, res, db, ['categories.view', 'products.view', 'coupons.view']);
     if (!session) return;
     const rows = [...db.categories]
       .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
@@ -2104,7 +3071,7 @@ async function startServer() {
 
   app.post('/api/admin/categories', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'categories:manage');
+    const session = requireAdmin(req, res, db, 'categories.create');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
     const name = String(b.name || '').trim();
@@ -2140,7 +3107,7 @@ async function startServer() {
 
   app.put('/api/admin/categories/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'categories:manage');
+    const session = requireAdmin(req, res, db, 'categories.edit');
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.categories.find((c) => c.id === id);
@@ -2186,7 +3153,7 @@ async function startServer() {
 
   app.delete('/api/admin/categories/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'categories:manage');
+    const session = requireAdmin(req, res, db, 'categories.delete');
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.categories.find((c) => c.id === id);
@@ -2209,14 +3176,21 @@ async function startServer() {
 
   app.get('/api/admin/orders', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, ['orders.view', 'finance.metrics.cod']);
     if (!session) return;
 
+    const canPii = hasPermission(session.permissions, 'orders.customer_pii');
     const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
     const status = typeof req.query.status === 'string' ? req.query.status : '';
+    const paymentStatus = typeof req.query.paymentStatus === 'string' ? req.query.paymentStatus : '';
     const paymentMethod = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod : '';
+    const refundStatus = typeof req.query.refundStatus === 'string' ? req.query.refundStatus : '';
+    const codOnly = req.query.codOnly === '1';
+    const codSettledFilter = typeof req.query.codSettled === 'string' ? req.query.codSettled : '';
     const dateFrom = typeof req.query.dateFrom === 'string' ? req.query.dateFrom : '';
     const dateTo = typeof req.query.dateTo === 'string' ? req.query.dateTo : '';
+    const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
+    const paginated = req.query.paginated === '1';
 
     let list = [...db.orders];
     if (search) {
@@ -2224,7 +3198,10 @@ async function startServer() {
         (o) =>
           o.order_number.toLowerCase().includes(search) ||
           o.customer_name.toLowerCase().includes(search) ||
-          o.phone.toLowerCase().includes(search)
+          (canPii && o.phone.toLowerCase().includes(search)) ||
+          (o.tracking_code || '').toLowerCase().includes(search) ||
+          (o.governorate || '').toLowerCase().includes(search) ||
+          (o.shipping_carrier || '').toLowerCase().includes(search)
       );
     }
     if (status === 'incomplete') {
@@ -2236,21 +3213,72 @@ async function startServer() {
     } else if (status && status !== 'all') {
       list = list.filter((o) => o.order_status === status);
     }
+    if (paymentStatus && paymentStatus !== 'all') {
+      list = list.filter((o) => o.payment_status === paymentStatus);
+    }
     if (paymentMethod && paymentMethod !== 'all') {
       list = list.filter((o) => o.payment_method === paymentMethod);
+    }
+    if (refundStatus && refundStatus !== 'all') {
+      list = list.filter((o) => (o.refund_status || 'none') === refundStatus);
+    }
+    if (codOnly) {
+      list = list.filter((o) => {
+        const fin = computeOrderFinancialBreakdown(o);
+        if (!fin.isActive || fin.remainingCod <= 0) return false;
+        if (codSettledFilter === 'pending') return !fin.codSettled;
+        if (codSettledFilter === 'settled') return fin.codSettled;
+        return true;
+      });
     }
     if (dateFrom) list = list.filter((o) => o.created_at.slice(0, 10) >= dateFrom);
     if (dateTo) list = list.filter((o) => o.created_at.slice(0, 10) <= dateTo);
 
-    list.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    if (sort === 'oldest') {
+      list.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    } else if (sort === 'highest') {
+      list.sort((a, b) => b.total_amount - a.total_amount || b.id - a.id);
+    } else if (sort === 'lowest') {
+      list.sort((a, b) => a.total_amount - b.total_amount || a.id - b.id);
+    } else {
+      list.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    }
+
     res.setHeader('Cache-Control', 'no-store');
-    res.json(list.map(hydrateOrder));
+    if (paginated) {
+      const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 25));
+      const total = list.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const page = Math.min(totalPages, Math.max(1, Number(req.query.page) || 1));
+      const start = (page - 1) * limit;
+      const pageItems = list.slice(start, start + limit).map((o) => redactOrderForPermissions(hydrateOrder(o, db), session.permissions));
+      res.json({ items: pageItems, total, page, limit, totalPages });
+      return;
+    }
+    const maxLimit = Number(req.query.limit);
+    const sliced = Number.isFinite(maxLimit) && maxLimit > 0 ? list.slice(0, maxLimit) : list;
+    res.json(sliced.map((o) => redactOrderForPermissions(hydrateOrder(o, db), session.permissions)));
   });
 
   app.get('/api/admin/orders/:id/pdf', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, 'orders.export');
     if (!session) return;
+    if (!hasPermission(session.permissions, 'orders.customer_pii')) {
+      logSecurityAudit(
+        db,
+        session.userId,
+        session.name,
+        'PERMISSION_DENIED',
+        'order_pdf',
+        String(req.params.id || ''),
+        'Missing orders.customer_pii permission to export full order PDF',
+        'warning'
+      );
+      saveDb(db);
+      res.status(403).json({ error: 'Customer contact (PII) and export permissions are required to download order PDFs.' });
+      return;
+    }
     const id = Number(req.params.id);
     const row = db.orders.find((o) => o.id === id);
     if (!row) {
@@ -2263,13 +3291,13 @@ async function startServer() {
       return;
     }
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="bimmypo-Order-${row.order_number}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="2b-SAYS-Order-${row.order_number}.pdf"`);
     res.sendFile(pdfPath);
   });
 
   app.post('/api/admin/orders', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, 'orders.create');
     if (!session) return;
 
     const b = (req.body || {}) as Record<string, unknown>;
@@ -2299,15 +3327,23 @@ async function startServer() {
     const orderItems: NonNullable<Order['items']> = [];
 
     for (const rawItem of rawItems) {
-      const qty = Math.max(1, Math.floor(Number(rawItem.quantity) || 1));
+      const rawQty = Number(rawItem.quantity ?? 1);
+      if (!Number.isFinite(rawQty) || rawQty < 1 || rawQty > 1000) {
+        res.status(400).json({ error: 'Item quantity must be between 1 and 1,000.' });
+        return;
+      }
+      const qty = Math.floor(rawQty);
       const prodId = rawItem.product_id ? Number(rawItem.product_id) : null;
       const prod = prodId ? db.products.find((p) => p.id === prodId) : undefined;
-      const unitPrice = Math.max(
-        0,
-        Number(rawItem.unit_price ?? (prod ? (prod.sale_price ?? prod.regular_price) : 0)) || 0
-      );
-      const lineTotal = unitPrice * qty;
-      subtotal += lineTotal;
+      const rawPrice = rawItem.unit_price ?? (prod ? (prod.sale_price ?? prod.regular_price) : 0);
+      const parsedPrice = Number(rawPrice);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > MAX_MONEY_AMOUNT) {
+        res.status(400).json({ error: 'Item unit price must be a valid non-negative number.' });
+        return;
+      }
+      const unitPrice = roundMoney(parsedPrice);
+      const lineTotal = roundMoney(unitPrice * qty);
+      subtotal = roundMoney(subtotal + lineTotal);
 
       orderItems.push({
         id: db.nextIds.orderItem++,
@@ -2341,13 +3377,23 @@ async function startServer() {
       }
     }
 
-    const shippingCost = Math.max(0, Number(b.shipping_cost) || 0);
-    const discountAmount = Math.max(0, Math.min(subtotal, Number(b.discount_amount) || 0));
-    const totalAmount = Math.max(0, subtotal - discountAmount + shippingCost);
+    const rawShipping = b.shipping_cost !== undefined && b.shipping_cost !== '' ? Number(b.shipping_cost) : 0;
+    const rawDiscount = b.discount_amount !== undefined && b.discount_amount !== '' ? Number(b.discount_amount) : 0;
+    if (!Number.isFinite(rawShipping) || rawShipping < 0 || rawShipping > MAX_MONEY_AMOUNT) {
+      res.status(400).json({ error: 'Shipping cost must be a valid non-negative number.' });
+      return;
+    }
+    if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || rawDiscount > MAX_MONEY_AMOUNT) {
+      res.status(400).json({ error: 'Discount amount must be a valid non-negative number.' });
+      return;
+    }
+    const shippingCost = roundMoney(rawShipping);
+    const discountAmount = roundMoney(Math.min(subtotal, rawDiscount));
+    const totalAmount = roundMoney(Math.max(0, subtotal - discountAmount + shippingCost));
     const paymentPlan = b.payment_plan === 'full_100' ? 'full_100' : 'deposit_50';
     const amountDueNow =
       b.amount_due_now !== undefined && b.amount_due_now !== '' && Number.isFinite(Number(b.amount_due_now))
-        ? Math.max(0, Math.min(totalAmount, Math.round(Number(b.amount_due_now))))
+        ? Math.max(0, Math.min(totalAmount, roundMoney(Number(b.amount_due_now))))
         : paymentPlan === 'full_100'
         ? totalAmount
         : Math.round(totalAmount * 0.5);
@@ -2391,6 +3437,9 @@ async function startServer() {
       customer.last_order_at = now;
     }
 
+    const isClosedManual = ['cancelled', 'refunded'].includes(orderStatus);
+    const initialCodSettled = !isClosedManual && paymentStatus === 'paid' && amountDueNow >= totalAmount;
+
     const created: StoredOrder = {
       id: orderId,
       order_number: orderNumber,
@@ -2415,14 +3464,20 @@ async function startServer() {
       order_status: orderStatus,
       transaction_ref: b.transaction_ref ? String(b.transaction_ref).trim() : null,
       payment_proof_url: null,
+      payment_proof_hash: null,
+      duplicate_proof_warning: null,
+      refunded_amount: 0,
+      refund_status: 'none',
+      refund_reason: '',
+      refunded_at: null,
       internal_notes: String(b.internal_notes || '').trim(),
       shipping_carrier: String(b.shipping_carrier || '').trim(),
       tracking_code: String(b.tracking_code || '').trim(),
       tracking_note: String(b.tracking_note || '').trim(),
       voice_status: voiceStatus,
       voice_note: voiceNote,
-      cod_settled: amountDueNow >= totalAmount,
-      cod_settled_at: amountDueNow >= totalAmount ? now : null,
+      cod_settled: initialCodSettled,
+      cod_settled_at: initialCodSettled ? now : null,
       order_source: orderSource,
       stock_deducted: 1,
       items: orderItems,
@@ -2444,12 +3499,18 @@ async function startServer() {
     recalculateCustomerStats(db, customer.id);
     logActivity(db, session.userId, session.name, 'order_created_manual', 'order', orderNumber, `Manual order (${orderSource}) - ${totalAmount} EGP`);
     saveDb(db);
-    res.status(201).json(hydrateOrder(created));
+    res.status(201).json(redactOrderForPermissions(hydrateOrder(created, db), session.permissions));
   });
 
   app.put('/api/admin/orders/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, [
+      'orders.edit',
+      'orders.approve_payment',
+      'orders.refunds',
+      'finance.cod_settle',
+      'orders.internal_notes',
+    ]);
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.orders.find((o) => o.id === id);
@@ -2459,13 +3520,302 @@ async function startServer() {
     }
 
     const b = (req.body || {}) as Record<string, unknown>;
+
+    // Granular action-level authorization guards on order mutations
+    const reqPaymentAction = b.paymentAction as 'approve' | 'reject' | undefined;
+    const changingPaymentStatus =
+      reqPaymentAction !== undefined ||
+      (b.payment_status !== undefined && String(b.payment_status) !== String(existing.payment_status));
+    if (changingPaymentStatus && !hasPermission(session.permissions, 'orders.approve_payment') && String(b.payment_status) !== 'refunded') {
+      res.status(403).json({ error: 'Permission denied: orders.approve_payment is required to approve or change payment status.' });
+      return;
+    }
+
+    const reqRefundInput =
+      b.refund_amount !== undefined ||
+      b.refunded_amount !== undefined ||
+      b.refund_status !== undefined ||
+      b.refund_reason !== undefined ||
+      String(b.order_status ?? existing.order_status) === 'refunded';
+    if (reqRefundInput && !hasPermission(session.permissions, 'orders.refunds')) {
+      res.status(403).json({ error: 'Permission denied: orders.refunds is required to process refunds or financial adjustments.' });
+      return;
+    }
+
+    if (b.cod_settled !== undefined && Boolean(b.cod_settled) !== Boolean(existing.cod_settled)) {
+      if (!hasPermission(session.permissions, 'finance.cod_settle')) {
+        res.status(403).json({ error: 'Permission denied: finance.cod_settle is required to settle COD cash.' });
+        return;
+      }
+    }
+
+    const changingOrderCore =
+      (b.order_status !== undefined && String(b.order_status) !== String(existing.order_status) && String(b.order_status) !== 'refunded') ||
+      b.shipping_carrier !== undefined ||
+      b.tracking_code !== undefined ||
+      b.tracking_note !== undefined ||
+      b.voice_status !== undefined ||
+      b.shipping_cost !== undefined ||
+      b.discount_amount !== undefined;
+    if (changingOrderCore && !hasPermission(session.permissions, 'orders.edit') && !reqPaymentAction) {
+      res.status(403).json({ error: 'Permission denied: orders.edit is required to modify order status or shipping.' });
+      return;
+    }
+
+    if (b.internal_notes !== undefined && !hasAnyPermission(session.permissions, ['orders.internal_notes', 'orders.edit'])) {
+      res.status(403).json({ error: 'Permission denied: orders.internal_notes is required to edit internal notes.' });
+      return;
+    }
+
+    // Optimistic concurrency check if client supplied expected_updated_at
+    if (b.expected_updated_at !== undefined && b.expected_updated_at !== null && String(b.expected_updated_at).trim()) {
+      if (String(b.expected_updated_at).trim() !== String(existing.updated_at || '').trim()) {
+        res.status(409).json({
+          error: 'This order was modified by another administrator. Please refresh and try again.',
+          code: 'CONFLICT_STALE_ORDER',
+          currentUpdatedAt: existing.updated_at,
+        });
+        return;
+      }
+    }
+
     const rawStatus = String(b.order_status ?? existing.order_status) as OrderStatus;
     if (!ALLOWED_ORDER_STATUSES.includes(rawStatus)) {
       res.status(400).json({ error: 'Invalid order status.' });
       return;
     }
 
+    const paymentAction = b.paymentAction as 'approve' | 'reject' | undefined;
+    if (paymentAction === 'approve' || paymentAction === 'reject') {
+      if (['cancelled', 'refunded'].includes(existing.order_status)) {
+        res.status(400).json({
+          error: 'Cannot approve or reject payment on a cancelled or refunded order.',
+        });
+        return;
+      }
+      if (paymentAction === 'approve' && existing.payment_status === 'paid') {
+        res.status(409).json({
+          error: 'Payment for this order has already been approved.',
+        });
+        return;
+      }
+      if (paymentAction === 'reject' && existing.payment_status === 'rejected') {
+        res.status(409).json({
+          error: 'Payment for this order has already been rejected.',
+        });
+        return;
+      }
+      if (paymentAction === 'reject' && existing.payment_status === 'paid' && existing.order_status === 'delivered') {
+        res.status(400).json({
+          error: 'Cannot reject payment on a delivered order. Issue a refund instead.',
+        });
+        return;
+      }
+    }
+
+    // Validate numeric inputs before mutating state
+    if (b.shipping_cost !== undefined && b.shipping_cost !== '') {
+      const sc = Number(b.shipping_cost);
+      if (!Number.isFinite(sc) || sc < 0 || sc > MAX_MONEY_AMOUNT) {
+        res.status(400).json({ error: 'Shipping cost must be a valid non-negative number.' });
+        return;
+      }
+    }
+    if (b.discount_amount !== undefined && b.discount_amount !== '') {
+      const da = Number(b.discount_amount);
+      if (!Number.isFinite(da) || da < 0 || da > MAX_MONEY_AMOUNT) {
+        res.status(400).json({ error: 'Discount amount must be a valid non-negative number.' });
+        return;
+      }
+    }
+
     const now = nowIso();
+    const preFin = computeOrderFinancials(existing);
+
+    // Validate refund requests before mutating anything
+    const rawRefundAmountInput = b.refund_amount !== undefined ? b.refund_amount : b.refunded_amount;
+    const hasRefundInput =
+      rawRefundAmountInput !== undefined ||
+      b.refund_status !== undefined ||
+      b.refund_reason !== undefined ||
+      rawStatus === 'refunded';
+
+    let nextRefundAmount = Number(existing.refunded_amount || 0);
+    let nextRefundStatus: RefundStatus =
+      existing.refund_status || (existing.order_status === 'refunded' ? 'executed' : 'none');
+    let nextRefundReason = existing.refund_reason || '';
+    let nextRefundedAt = existing.refunded_at || null;
+    let refundEventNote = '';
+
+    if (hasRefundInput) {
+      const candidateRefundStatus =
+        b.refund_status !== undefined ? (String(b.refund_status) as RefundStatus) : undefined;
+      if (candidateRefundStatus && !ALLOWED_REFUND_STATUSES.includes(candidateRefundStatus)) {
+        res.status(400).json({ error: 'Invalid refund status.' });
+        return;
+      }
+      if (b.refund_reason !== undefined) {
+        nextRefundReason = String(b.refund_reason || '').trim().slice(0, 300);
+      }
+
+      if (rawRefundAmountInput !== undefined && rawRefundAmountInput !== '') {
+        const parsedRefund = Number(rawRefundAmountInput);
+        if (!Number.isFinite(parsedRefund) || parsedRefund < 0 || parsedRefund > MAX_MONEY_AMOUNT) {
+          res.status(400).json({ error: 'Refund amount must be a valid non-negative number.' });
+          return;
+        }
+        const roundedRefund = roundMoney(parsedRefund);
+        if (roundedRefund > 0) {
+          if (preFin.confirmedPaidGross <= 0 && existing.order_status !== 'refunded') {
+            res.status(400).json({
+              error: 'Cannot refund an order with no confirmed payment. Cancel the order instead.',
+            });
+            return;
+          }
+          const maxRefundable =
+            existing.order_status === 'refunded' ? Math.max(preFin.executedRefund, preFin.total) : preFin.confirmedPaidGross;
+          if (roundedRefund > maxRefundable) {
+            res.status(400).json({
+              error: `Refund amount (${roundedRefund} EGP) cannot exceed confirmed paid amount (${maxRefundable} EGP).`,
+            });
+            return;
+          }
+          const targetStatus: RefundStatus = candidateRefundStatus || 'executed';
+          if (existing.refund_status === 'executed' && targetStatus !== 'executed') {
+            res.status(409).json({
+              error: 'Cannot revert an already-executed refund back to an unexecuted state.',
+            });
+            return;
+          }
+          if (
+            targetStatus === 'executed' &&
+            existing.refund_status === 'executed' &&
+            roundedRefund <= Number(existing.refunded_amount || 0)
+          ) {
+            res.status(409).json({
+              error: `A refund of ${existing.refunded_amount} EGP has already been executed for this order.`,
+            });
+            return;
+          }
+          nextRefundAmount = roundedRefund;
+          nextRefundStatus = targetStatus;
+          if (targetStatus === 'executed') {
+            nextRefundedAt = now;
+            refundEventNote = `تم تنفيذ استرداد مبلغ ${roundedRefund.toLocaleString()} ج.م${nextRefundReason ? ` — ${nextRefundReason}` : ''}`;
+          } else {
+            refundEventNote = `حالة الاسترداد: ${targetStatus} (${roundedRefund.toLocaleString()} ج.م)`;
+          }
+        } else {
+          nextRefundAmount = 0;
+          nextRefundStatus = candidateRefundStatus || 'none';
+          if (nextRefundStatus === 'none') {
+            nextRefundedAt = null;
+          }
+        }
+      } else if (rawStatus === 'refunded') {
+        if (existing.order_status === 'refunded' && existing.refund_status === 'executed') {
+          res.status(409).json({ error: 'This order has already been fully refunded.' });
+          return;
+        }
+        if (preFin.confirmedPaidGross <= 0) {
+          res.status(400).json({
+            error: 'Cannot mark an unpaid order as Refunded. Cancel the order instead.',
+          });
+          return;
+        }
+        nextRefundAmount = preFin.confirmedPaidGross;
+        nextRefundStatus = 'executed';
+        nextRefundedAt = now;
+        refundEventNote = `تم تنفيذ استرداد كامل بمبلغ ${nextRefundAmount.toLocaleString()} ج.م${nextRefundReason ? ` — ${nextRefundReason}` : ''}`;
+      } else if (candidateRefundStatus) {
+        if (candidateRefundStatus === 'executed') {
+          if (existing.refund_status === 'executed') {
+            res.status(409).json({
+              error: `A refund of ${existing.refunded_amount} EGP has already been executed for this order.`,
+            });
+            return;
+          }
+          const pendingAmount = roundMoney(Number(existing.refunded_amount || 0));
+          if (pendingAmount <= 0) {
+            res.status(400).json({
+              error: 'Refund amount must be greater than 0 to execute a refund.',
+            });
+            return;
+          }
+          const maxRefundable =
+            existing.order_status === 'refunded' ? Math.max(preFin.executedRefund, preFin.total) : preFin.confirmedPaidGross;
+          if (maxRefundable <= 0 || pendingAmount > maxRefundable) {
+            res.status(400).json({
+              error: `Refund amount (${pendingAmount} EGP) cannot exceed confirmed paid amount (${maxRefundable} EGP).`,
+            });
+            return;
+          }
+          nextRefundAmount = pendingAmount;
+          nextRefundStatus = 'executed';
+          nextRefundedAt = now;
+          refundEventNote = `تم تنفيذ استرداد مبلغ ${pendingAmount.toLocaleString()} ج.م${nextRefundReason ? ` — ${nextRefundReason}` : ''}`;
+        } else if (existing.refund_status === 'executed') {
+          res.status(409).json({
+            error: 'Cannot revert an already-executed refund back to an unexecuted state.',
+          });
+          return;
+        } else {
+          nextRefundStatus = candidateRefundStatus;
+          if (candidateRefundStatus === 'none') {
+            nextRefundAmount = 0;
+            nextRefundedAt = null;
+          }
+        }
+      }
+    }
+
+    // Determine final order/payment statuses before mutating items/stock
+    let finalOrderStatus = rawStatus;
+    const requestedPaymentStatus = String(b.payment_status ?? existing.payment_status) as PaymentStatus;
+    let finalPaymentStatus: PaymentStatus = ALLOWED_PAYMENT_STATUSES.includes(requestedPaymentStatus)
+      ? requestedPaymentStatus
+      : existing.payment_status;
+
+    if (paymentAction === 'approve') {
+      finalPaymentStatus = 'paid';
+      if (['new', 'pending_payment', 'payment_pending_verification'].includes(finalOrderStatus)) {
+        finalOrderStatus = 'paid';
+      }
+    } else if (paymentAction === 'reject') {
+      finalPaymentStatus = 'rejected';
+      finalOrderStatus = 'pending_payment';
+    }
+
+    // If a full refund is executed covering the entire confirmed paid total & order total, mark order refunded
+    if (
+      nextRefundStatus === 'executed' &&
+      nextRefundAmount > 0 &&
+      nextRefundAmount >= preFin.confirmedPaidGross &&
+      nextRefundAmount >= preFin.total &&
+      preFin.confirmedPaidGross > 0
+    ) {
+      finalOrderStatus = 'refunded';
+      finalPaymentStatus = 'refunded';
+    }
+
+    // Delivered order state lock: prevent accidental rollback of completed orders unless Super Admin explicitly overrides
+    if (
+      existing.order_status === 'delivered' &&
+      finalOrderStatus !== 'delivered' &&
+      finalOrderStatus !== 'refunded' &&
+      !(b.allowDeliveredOverride === true && session.role === 'super_admin')
+    ) {
+      res.status(400).json({
+        error: 'Delivered orders are locked and can only transition to Refunded (or be overridden by Super Admin).',
+      });
+      return;
+    }
+
+    // Guard COD settlement on cancelled/refunded orders
+    if (b.cod_settled === true && ['cancelled', 'refunded'].includes(finalOrderStatus)) {
+      res.status(400).json({ error: 'Cannot mark COD as settled on a cancelled or refunded order.' });
+      return;
+    }
 
     // Optional customer & address edits
     if (b.customer_name !== undefined && String(b.customer_name).trim()) {
@@ -2509,6 +3859,14 @@ async function startServer() {
         res.status(400).json({ error: 'Order must have at least one item.' });
         return;
       }
+      for (const rawItem of incomingItems) {
+        const rq = Number(rawItem.quantity ?? 1);
+        const rp = Number(rawItem.unit_price ?? 0);
+        if (!Number.isFinite(rq) || rq < 1 || rq > 1000 || !Number.isFinite(rp) || rp < 0 || rp > MAX_MONEY_AMOUNT) {
+          res.status(400).json({ error: 'Invalid item quantity or unit price.' });
+          return;
+        }
+      }
 
       const prevStockSnapshot = new Map<number, number>();
       if (existing.stock_deducted === 1) {
@@ -2533,9 +3891,9 @@ async function startServer() {
         const qty = Math.max(1, Math.floor(Number(rawItem.quantity) || 1));
         const prodId = rawItem.product_id ? Number(rawItem.product_id) : null;
         const prod = prodId ? db.products.find((p) => p.id === prodId) : undefined;
-        const unitPrice = Math.max(0, Number(rawItem.unit_price) || 0);
-        const lineTotal = unitPrice * qty;
-        newSubtotal += lineTotal;
+        const unitPrice = roundMoney(Math.max(0, Number(rawItem.unit_price) || 0));
+        const lineTotal = roundMoney(unitPrice * qty);
+        newSubtotal = roundMoney(newSubtotal + lineTotal);
 
         rebuiltItems.push({
           id: rawItem.id ? Number(rawItem.id) : db.nextIds.orderItem++,
@@ -2583,19 +3941,14 @@ async function startServer() {
       existing.subtotal = newSubtotal;
     }
 
-    if (b.shipping_cost !== undefined && Number.isFinite(Number(b.shipping_cost))) {
-      existing.shipping_cost = Math.max(0, Number(b.shipping_cost));
+    if (b.shipping_cost !== undefined && b.shipping_cost !== '' && Number.isFinite(Number(b.shipping_cost))) {
+      existing.shipping_cost = roundMoney(Math.max(0, Number(b.shipping_cost)));
     }
-    if (b.discount_amount !== undefined && Number.isFinite(Number(b.discount_amount))) {
-      existing.discount_amount = Math.max(0, Math.min(existing.subtotal, Number(b.discount_amount)));
+    if (b.discount_amount !== undefined && b.discount_amount !== '' && Number.isFinite(Number(b.discount_amount))) {
+      existing.discount_amount = roundMoney(Math.max(0, Math.min(existing.subtotal, Number(b.discount_amount))));
     }
-    existing.total_amount = Math.max(0, existing.subtotal - existing.discount_amount + existing.shipping_cost);
+    existing.total_amount = roundMoney(Math.max(0, existing.subtotal - existing.discount_amount + existing.shipping_cost));
 
-    let finalOrderStatus = rawStatus;
-    const requestedPaymentStatus = String(b.payment_status ?? existing.payment_status) as PaymentStatus;
-    let finalPaymentStatus: PaymentStatus = ALLOWED_PAYMENT_STATUSES.includes(requestedPaymentStatus)
-      ? requestedPaymentStatus
-      : existing.payment_status;
     const finalPaymentMethod =
       b.payment_method !== undefined && String(b.payment_method).trim()
         ? (String(b.payment_method).trim() as Order['payment_method'])
@@ -2610,7 +3963,7 @@ async function startServer() {
         : existing.payment_plan;
     const finalAmountDueNow =
       b.amount_due_now !== undefined && b.amount_due_now !== '' && Number.isFinite(Number(b.amount_due_now))
-        ? Math.max(0, Math.min(existing.total_amount, Math.round(Number(b.amount_due_now))))
+        ? Math.max(0, Math.min(existing.total_amount, roundMoney(Number(b.amount_due_now))))
         : b.payment_plan === 'full_100'
         ? existing.total_amount
         : b.payment_plan === 'deposit_50'
@@ -2626,20 +3979,33 @@ async function startServer() {
     const shippingCarrier = String(b.shipping_carrier ?? existing.shipping_carrier ?? '').trim();
     const trackingCode = String(b.tracking_code ?? existing.tracking_code ?? '').trim();
     const trackingNote = String(b.tracking_note ?? existing.tracking_note ?? '').trim();
-    const paymentAction = b.paymentAction as 'approve' | 'reject' | undefined;
 
-    if (paymentAction === 'approve') {
-      finalPaymentStatus = 'paid';
-      if (['new', 'pending_payment', 'payment_pending_verification'].includes(finalOrderStatus)) {
-        finalOrderStatus = 'paid';
-      }
-    } else if (paymentAction === 'reject') {
-      finalPaymentStatus = 'rejected';
-      finalOrderStatus = 'pending_payment';
+    // Automatically synchronize payment status & COD flag when order is cancelled or refunded
+    if (finalOrderStatus === 'refunded' && finalPaymentStatus === 'paid') {
+      finalPaymentStatus = 'refunded';
+    }
+    if (['cancelled', 'refunded'].includes(finalOrderStatus)) {
+      existing.cod_settled = false;
+      existing.cod_settled_at = null;
     }
 
     const isCancelling = ['cancelled', 'refunded'].includes(finalOrderStatus);
-    if (isCancelling && existing.stock_deducted === 1) {
+    const wasPhysicallyDispatched = ['shipped', 'out_for_delivery', 'delivered'].includes(existing.order_status);
+    const inventoryReturnedConfirmed =
+      b.inventory_returned !== undefined ? Boolean(b.inventory_returned) : Boolean(existing.inventory_returned);
+    if (b.inventory_returned !== undefined) {
+      existing.inventory_returned = inventoryReturnedConfirmed;
+    }
+
+    // Internal control: Never auto-restore inventory on a shipped/delivered refund unless physical return is explicitly confirmed
+    const shouldRestoreStock =
+      finalOrderStatus === 'cancelled'
+        ? true
+        : finalOrderStatus === 'refunded'
+        ? !wasPhysicallyDispatched || inventoryReturnedConfirmed
+        : false;
+
+    if (isCancelling && shouldRestoreStock && existing.stock_deducted === 1) {
       for (const item of existing.items || []) {
         if (item.product_id) {
           const prod = db.products.find((p) => p.id === item.product_id);
@@ -2655,7 +4021,7 @@ async function startServer() {
               change_amount: item.quantity,
               previous_stock: prevStock,
               new_stock: newStock,
-              reason: `Order ${finalOrderStatus}`,
+              reason: finalOrderStatus === 'refunded' ? 'Order refunded (inventory returned)' : `Order ${finalOrderStatus}`,
               reference_id: existing.order_number,
               actor_id: session.userId || null,
               created_at: now,
@@ -2702,6 +4068,10 @@ async function startServer() {
     existing.payment_plan = finalPaymentPlan;
     existing.amount_due_now = finalAmountDueNow;
     existing.payment_status = finalPaymentStatus;
+    existing.refunded_amount = nextRefundAmount;
+    existing.refund_status = nextRefundStatus;
+    existing.refund_reason = nextRefundReason;
+    existing.refunded_at = nextRefundedAt;
     existing.internal_notes = internalNotes;
     existing.shipping_carrier = shippingCarrier;
     existing.tracking_code = trackingCode;
@@ -2710,8 +4080,11 @@ async function startServer() {
 
     recalculateCustomerStats(db, existing.customer_id);
 
-    if (statusChanged || noteChanged || carrierChanged) {
+    if (statusChanged || noteChanged || carrierChanged || paymentAction || refundEventNote) {
       const autoParts: string[] = [];
+      if (paymentAction === 'approve') autoParts.push('تم اعتماد إيصال الدفع');
+      if (paymentAction === 'reject') autoParts.push('تم رفض إيصال الدفع — يرجى إعادة رفع إيصال واضح');
+      if (refundEventNote) autoParts.push(refundEventNote);
       if (shippingCarrier) autoParts.push(shippingCarrier);
       if (trackingCode) autoParts.push(`#${trackingCode}`);
       const eventNote = trackingNote || autoParts.join(' / ');
@@ -2736,12 +4109,12 @@ async function startServer() {
       `Status: ${finalOrderStatus}, Payment: ${finalPaymentStatus}${trackingCode ? `, Tracking: ${trackingCode}` : ''}`
     );
     saveDb(db);
-    res.json(hydrateOrder(existing));
+    res.json(redactOrderForPermissions(hydrateOrder(existing, db), session.permissions));
   });
 
   app.post('/api/admin/orders/:id/whatsapp-log', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, ['orders.internal_notes', 'orders.edit']);
     if (!session) return;
 
     const id = Number(req.params.id);
@@ -2780,7 +4153,15 @@ async function startServer() {
     }
 
     const existingLogs: WhatsAppMessageLog[] = Array.isArray(existing.whatsapp_logs) ? existing.whatsapp_logs : [];
-    const isUtilityStage = stage === 'voice_request' || stage === 'address_confirmation';
+    const isUtilityStage =
+      stage === 'voice_request' || stage === 'address_confirmation' || stage === 'payment_rejected';
+
+    if (stage === 'payment_rejected' && existing.payment_status !== 'rejected') {
+      res.status(400).json({
+        error: 'Payment rejection notification can only be sent when payment status is Rejected.',
+      });
+      return;
+    }
 
     if (!isUtilityStage) {
       const actualStage = getLifecycleStageForOrderStatus(existing.order_status);
@@ -2857,17 +4238,13 @@ async function startServer() {
       `WhatsApp stage "${stage}" sent to ${existing.customer_name}${includedTrackingLink ? ` (with tracking ${currentTrackingCode})` : ''}`
     );
     saveDb(db);
-    res.status(201).json(hydrateOrder(existing));
+    res.status(201).json(redactOrderForPermissions(hydrateOrder(existing, db), session.permissions));
   });
 
   app.delete('/api/admin/orders/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db);
+    const session = requireAdmin(req, res, db, 'orders.delete');
     if (!session) return;
-    if (session.role !== 'super_admin') {
-      res.status(403).json({ error: 'Only the store owner (Super Admin) can delete incomplete or test orders.' });
-      return;
-    }
     const id = Number(req.params.id);
     const existing = db.orders.find((o) => o.id === id);
     if (!existing) {
@@ -2950,25 +4327,32 @@ async function startServer() {
 
   app.get('/api/admin/customers', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'customers:read');
+    const session = requireAdmin(req, res, db, 'customers.view');
     if (!session) return;
+    const canViewPii = hasPermission(session.permissions, 'customers.pii');
     const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
     let list = [...db.customers];
     if (search) {
-      list = list.filter(
-        (c) =>
-          c.full_name.toLowerCase().includes(search) ||
-          c.phone.toLowerCase().includes(search) ||
-          c.whatsapp.toLowerCase().includes(search)
-      );
+      list = list.filter((c) => {
+        if (c.full_name.toLowerCase().includes(search)) return true;
+        if (c.governorate.toLowerCase().includes(search)) return true;
+        if (canViewPii) {
+          return (
+            c.phone.toLowerCase().includes(search) ||
+            c.whatsapp.toLowerCase().includes(search) ||
+            (c.address || '').toLowerCase().includes(search)
+          );
+        }
+        return false;
+      });
     }
     list.sort((a, b) => (b.last_order_at || '').localeCompare(a.last_order_at || '') || b.id - a.id);
-    res.json(list);
+    res.json(list.map((c) => redactCustomerForPermissions(c, session.permissions)));
   });
 
   app.get('/api/admin/customers/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'customers:read');
+    const session = requireAdmin(req, res, db, 'customers.view');
     if (!session) return;
     const id = Number(req.params.id);
     const customer = db.customers.find((c) => c.id === id);
@@ -2976,16 +4360,18 @@ async function startServer() {
       res.status(404).json({ error: 'Customer not found.' });
       return;
     }
-    const orders = db.orders
-      .filter((o) => o.customer_id === id)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .map(hydrateOrder);
-    res.json({ ...customer, orders });
+    const orders = hasPermission(session.permissions, 'orders.view')
+      ? db.orders
+          .filter((o) => o.customer_id === id)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .map((o) => redactOrderForPermissions(hydrateOrder(o, db), session.permissions))
+      : [];
+    res.json({ ...redactCustomerForPermissions(customer, session.permissions), orders });
   });
 
   app.put('/api/admin/customers/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, 'customers.edit');
     if (!session) return;
     const id = Number(req.params.id);
     const customer = db.customers.find((c) => c.id === id);
@@ -3001,66 +4387,146 @@ async function startServer() {
       customer.customer_note = String(b.customer_note).trim();
     }
     recalculateCustomerStats(db, customer.id);
-    logActivity(db, session.userId, session.name, 'customer_updated', 'customer', customer.phone, `Segment: ${customer.segment || 'normal'}`);
+    logActivity(db, session.userId, session.name, 'customer_updated', 'customer', String(customer.id), `Segment: ${customer.segment || 'normal'}`);
     saveDb(db);
-    const orders = db.orders
-      .filter((o) => o.customer_id === id)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .map(hydrateOrder);
-    res.json({ ...customer, orders });
+    const orders = hasPermission(session.permissions, 'orders.view')
+      ? db.orders
+          .filter((o) => o.customer_id === id)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .map((o) => redactOrderForPermissions(hydrateOrder(o, db), session.permissions))
+      : [];
+    res.json({ ...redactCustomerForPermissions(customer, session.permissions), orders });
   });
 
   // ==========================================
   // ADMIN FINANCE, COD TREASURY & EXPENSES
   // ==========================================
 
+  const sanitizeFinanceReceiptUrl = (raw: unknown): string => {
+    const v = String(raw || '').trim().slice(0, 300);
+    if (!v) return '';
+    if (v.startsWith('/uploads/') || v.startsWith('/api/media/') || v.startsWith('/assets/')) return v;
+    return '';
+  };
+
+  const ALLOWED_EXPENSE_CATS: ExpenseCategory[] = [
+    'ads',
+    'inventory_purchase',
+    'materials',
+    'packaging',
+    'shipping',
+    'salaries',
+    'operations',
+    'software',
+    'admin',
+    'maintenance',
+    'other',
+  ];
+
+  const ALLOWED_FINANCE_PAYMENT_METHODS = [
+    'cash',
+    'instapay',
+    'vodafone_cash',
+    'bank_transfer',
+    'card',
+    'cod',
+    'whatsapp',
+  ];
+
+  const ALLOWED_INCOME_CATS: FinanceIncomeCategory[] = [
+    'custom_order',
+    'wholesale',
+    'event_sales',
+    'refund_received',
+    'other_income',
+  ];
+
   app.get('/api/admin/expenses', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, ['finance.expenses.view_all', 'finance.expenses.view_own']);
     if (!session) return;
     db.expenses = db.expenses || [];
-    const sorted = [...db.expenses].sort(
-      (a, b) => b.expense_date.localeCompare(a.expense_date) || b.id - a.id
-    );
+    const canViewAll = hasPermission(session.permissions, 'finance.expenses.view_all');
+    const visible = canViewAll
+      ? db.expenses
+      : db.expenses.filter((e) => e.created_by_user_id === session.userId);
+    const sorted = [...visible]
+      .sort((a, b) => b.expense_date.localeCompare(a.expense_date) || b.id - a.id)
+      .map(({ idempotency_key: _k, ...pub }) => pub);
     res.json(sorted);
   });
 
   app.post('/api/admin/expenses', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, 'finance.expenses.create');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
-    const title = String(b.title || '').trim();
-    const amount = Math.max(0, Number(b.amount) || 0);
-    if (!title || amount <= 0) {
-      res.status(400).json({ error: 'Expense title and positive amount are required.' });
+    const title = String(b.title || '').trim().slice(0, 180);
+    const rawAmount = Number(b.amount);
+    if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+      res.status(400).json({ error: 'Expense title and a valid positive amount are required.' });
       return;
     }
-    const allowedCats: ExpenseCategory[] = ['ads', 'materials', 'packaging', 'shipping', 'salaries', 'other'];
-    const category = allowedCats.includes(String(b.category) as ExpenseCategory)
+    const amount = roundMoney(rawAmount);
+    const category = ALLOWED_EXPENSE_CATS.includes(String(b.category) as ExpenseCategory)
       ? (String(b.category) as ExpenseCategory)
       : 'other';
+    const paymentStatus: 'paid' | 'pending' = b.payment_status === 'pending' ? 'pending' : 'paid';
+    const paymentMethod: PaymentMethod = ALLOWED_FINANCE_PAYMENT_METHODS.includes(String(b.payment_method || 'cash'))
+      ? (String(b.payment_method || 'cash') as PaymentMethod)
+      : 'cash';
+    const receiptUrl = sanitizeFinanceReceiptUrl(b.receipt_url);
+    const relatedOrderId = String(b.related_order_id || '').trim().slice(0, 80);
+    const supportingDocRef = String(b.supporting_doc_ref || '').trim().slice(0, 120);
+    const transactionRef = String(b.transaction_ref || '').trim().slice(0, 120);
     const now = nowIso();
+    const expenseDate = String(b.expense_date || now.slice(0, 10)).trim().slice(0, 10);
+    if (!isValidCalendarDate(expenseDate)) {
+      res.status(400).json({ error: 'Please provide a valid expense date (YYYY-MM-DD).' });
+      return;
+    }
+    const idempotencyKey =
+      String(req.headers['x-idempotency-key'] || b.idempotencyKey || '').trim().slice(0, 128) || null;
     db.expenses = db.expenses || [];
+    if (idempotencyKey) {
+      const dup = db.expenses.find((e) => e.idempotency_key === idempotencyKey);
+      if (dup) {
+        const { idempotency_key: _k, ...publicExp } = dup;
+        res.json({ ...publicExp, duplicate: true });
+        return;
+      }
+    }
     db.nextIds.expense = db.nextIds.expense || 1;
-    const created: Expense = {
+    const isSandbox = dbEnvMap.get(db) === 'sandbox';
+    const created: StoredExpense = {
       id: db.nextIds.expense++,
       title,
       category,
       amount,
-      expense_date: String(b.expense_date || now.slice(0, 10)).slice(0, 10),
-      notes: String(b.notes || '').trim(),
+      expense_date: expenseDate,
+      payment_status: paymentStatus,
+      payment_method: paymentMethod,
+      receipt_url: receiptUrl,
+      related_order_id: relatedOrderId,
+      supporting_doc_ref: supportingDocRef,
+      transaction_ref: transactionRef,
+      notes: String(b.notes || '').trim().slice(0, 1000),
+      is_test: isSandbox,
+      created_by_user_id: session.userId,
+      created_by_name: session.name,
+      idempotency_key: idempotencyKey,
       created_at: now,
     };
     db.expenses.unshift(created);
     logActivity(db, session.userId, session.name, 'expense_created', 'expense', String(created.id), `${title} (${amount} EGP)`);
     saveDb(db);
-    res.status(201).json(created);
+    const { idempotency_key: _k, ...publicCreated } = created;
+    res.status(201).json(publicCreated);
   });
 
   app.put('/api/admin/expenses/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, 'finance.expenses.edit');
     if (!session) return;
     const id = Number(req.params.id);
     db.expenses = db.expenses || [];
@@ -3069,33 +4535,61 @@ async function startServer() {
       res.status(404).json({ error: 'Expense not found.' });
       return;
     }
-    const b = (req.body || {}) as Record<string, unknown>;
-    const title = b.title !== undefined ? String(b.title).trim() : existing.title;
-    const amount = b.amount !== undefined ? Math.max(0, Number(b.amount) || 0) : existing.amount;
-    if (!title || amount <= 0) {
-      res.status(400).json({ error: 'Expense title and positive amount are required.' });
+    if (!hasPermission(session.permissions, 'finance.expenses.view_all') && existing.created_by_user_id !== session.userId) {
+      res.status(403).json({ error: 'You can only edit expenses that you created.' });
       return;
     }
-    const allowedCats: ExpenseCategory[] = ['ads', 'materials', 'packaging', 'shipping', 'salaries', 'other'];
-    if (b.category !== undefined && allowedCats.includes(String(b.category) as ExpenseCategory)) {
+    const b = (req.body || {}) as Record<string, unknown>;
+    const title = b.title !== undefined ? String(b.title).trim().slice(0, 180) : existing.title;
+    const rawAmount = b.amount !== undefined ? Number(b.amount) : existing.amount;
+    if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+      res.status(400).json({ error: 'Expense title and a valid positive amount are required.' });
+      return;
+    }
+    const amount = roundMoney(rawAmount);
+    if (b.expense_date !== undefined && String(b.expense_date).trim()) {
+      const nextDate = String(b.expense_date).trim().slice(0, 10);
+      if (!isValidCalendarDate(nextDate)) {
+        res.status(400).json({ error: 'Please provide a valid expense date (YYYY-MM-DD).' });
+        return;
+      }
+      existing.expense_date = nextDate;
+    }
+    if (b.category !== undefined && ALLOWED_EXPENSE_CATS.includes(String(b.category) as ExpenseCategory)) {
       existing.category = String(b.category) as ExpenseCategory;
+    }
+    if (b.payment_status === 'paid' || b.payment_status === 'pending') {
+      existing.payment_status = b.payment_status;
+    }
+    if (b.payment_method !== undefined && ALLOWED_FINANCE_PAYMENT_METHODS.includes(String(b.payment_method))) {
+      existing.payment_method = String(b.payment_method) as PaymentMethod;
+    }
+    if (b.receipt_url !== undefined) {
+      existing.receipt_url = sanitizeFinanceReceiptUrl(b.receipt_url);
+    }
+    if (b.related_order_id !== undefined) {
+      existing.related_order_id = String(b.related_order_id).trim().slice(0, 80);
+    }
+    if (b.supporting_doc_ref !== undefined) {
+      existing.supporting_doc_ref = String(b.supporting_doc_ref).trim().slice(0, 120);
+    }
+    if (b.transaction_ref !== undefined) {
+      existing.transaction_ref = String(b.transaction_ref).trim().slice(0, 120);
     }
     existing.title = title;
     existing.amount = amount;
-    if (b.expense_date !== undefined && String(b.expense_date).trim()) {
-      existing.expense_date = String(b.expense_date).trim().slice(0, 10);
-    }
     if (b.notes !== undefined) {
-      existing.notes = String(b.notes).trim();
+      existing.notes = String(b.notes).trim().slice(0, 1000);
     }
     logActivity(db, session.userId, session.name, 'expense_updated', 'expense', String(existing.id), `${existing.title} (${existing.amount} EGP)`);
     saveDb(db);
-    res.json(existing);
+    const { idempotency_key: _k, ...publicUpdated } = existing;
+    res.json(publicUpdated);
   });
 
   app.delete('/api/admin/expenses/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, 'finance.expenses.delete');
     if (!session) return;
     const id = Number(req.params.id);
     db.expenses = db.expenses || [];
@@ -3104,77 +4598,197 @@ async function startServer() {
       res.status(404).json({ error: 'Expense not found.' });
       return;
     }
+    if (!hasPermission(session.permissions, 'finance.expenses.view_all') && db.expenses[idx].created_by_user_id !== session.userId) {
+      res.status(403).json({ error: 'You can only delete expenses that you created.' });
+      return;
+    }
     const [removed] = db.expenses.splice(idx, 1);
     logActivity(db, session.userId, session.name, 'expense_deleted', 'expense', String(id), removed.title);
     saveDb(db);
     res.json({ success: true });
   });
 
+  // Other Business Income (Money In outside direct e-commerce orders)
+  app.get('/api/admin/finance/incomes', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, ['finance.metrics.revenue']);
+    if (!session) return;
+    db.otherIncomes = db.otherIncomes || [];
+    const sorted = [...db.otherIncomes]
+      .sort((a, b) => b.income_date.localeCompare(a.income_date) || b.id - a.id)
+      .map(({ idempotency_key: _k, ...pub }) => pub);
+    res.json(sorted);
+  });
+
+  app.post('/api/admin/finance/incomes', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'finance.expenses.create');
+    if (!session) return;
+    if (!hasPermission(session.permissions, 'finance.metrics.revenue')) {
+      res.status(403).json({ error: 'You do not have permission to record business income.' });
+      return;
+    }
+    const b = (req.body || {}) as Record<string, unknown>;
+    const title = String(b.title || '').trim().slice(0, 180);
+    const rawAmount = Number(b.amount);
+    if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+      res.status(400).json({ error: 'Income title and a valid positive amount are required.' });
+      return;
+    }
+    const amount = roundMoney(rawAmount);
+    const category: FinanceIncomeCategory = ALLOWED_INCOME_CATS.includes(String(b.category) as FinanceIncomeCategory)
+      ? (String(b.category) as FinanceIncomeCategory)
+      : 'other_income';
+    const paymentMethod: PaymentMethod = ALLOWED_FINANCE_PAYMENT_METHODS.includes(String(b.payment_method || 'cash'))
+      ? (String(b.payment_method || 'cash') as PaymentMethod)
+      : 'cash';
+    const status: FinanceIncomeStatus = b.status === 'pending' ? 'pending' : 'confirmed';
+    const now = nowIso();
+    const incomeDate = String(b.income_date || now.slice(0, 10)).trim().slice(0, 10);
+    if (!isValidCalendarDate(incomeDate)) {
+      res.status(400).json({ error: 'Please provide a valid date (YYYY-MM-DD).' });
+      return;
+    }
+    const receiptUrl = sanitizeFinanceReceiptUrl(b.receipt_url);
+    const relatedOrderId = String(b.related_order_id || '').trim().slice(0, 80);
+    const notes = String(b.notes || '').trim().slice(0, 1000);
+    const idempotencyKey =
+      String(req.headers['x-idempotency-key'] || b.idempotencyKey || '').trim().slice(0, 128) || null;
+    db.otherIncomes = db.otherIncomes || [];
+    if (idempotencyKey) {
+      const dup = db.otherIncomes.find((inc) => inc.idempotency_key === idempotencyKey);
+      if (dup) {
+        const { idempotency_key: _k, ...pub } = dup;
+        res.json({ ...pub, duplicate: true });
+        return;
+      }
+    }
+    db.nextIds.income = db.nextIds.income || 1;
+    const created: StoredFinanceIncome = {
+      id: db.nextIds.income++,
+      title,
+      category,
+      amount,
+      income_date: incomeDate,
+      payment_method: paymentMethod,
+      status,
+      related_order_id: relatedOrderId,
+      receipt_url: receiptUrl,
+      notes,
+      created_by_user_id: session.userId,
+      created_by_name: session.name,
+      idempotency_key: idempotencyKey,
+      created_at: now,
+    };
+    db.otherIncomes.unshift(created);
+    logActivity(db, session.userId, session.name, 'income_created', 'income', String(created.id), `${title} (${amount} EGP - ${status})`);
+    saveDb(db);
+    const { idempotency_key: _k, ...pubCreated } = created;
+    res.status(201).json(pubCreated);
+  });
+
+  app.put('/api/admin/finance/incomes/:id', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'finance.expenses.edit');
+    if (!session) return;
+    if (!hasPermission(session.permissions, 'finance.metrics.revenue')) {
+      res.status(403).json({ error: 'You do not have permission to edit business income.' });
+      return;
+    }
+    const id = Number(req.params.id);
+    db.otherIncomes = db.otherIncomes || [];
+    const existing = db.otherIncomes.find((inc) => inc.id === id);
+    if (!existing) {
+      res.status(404).json({ error: 'Income record not found.' });
+      return;
+    }
+    const b = (req.body || {}) as Record<string, unknown>;
+    const title = b.title !== undefined ? String(b.title).trim().slice(0, 180) : existing.title;
+    const rawAmount = b.amount !== undefined ? Number(b.amount) : existing.amount;
+    if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+      res.status(400).json({ error: 'Income title and a valid positive amount are required.' });
+      return;
+    }
+    if (b.income_date !== undefined && String(b.income_date).trim()) {
+      const nextDate = String(b.income_date).trim().slice(0, 10);
+      if (!isValidCalendarDate(nextDate)) {
+        res.status(400).json({ error: 'Please provide a valid date (YYYY-MM-DD).' });
+        return;
+      }
+      existing.income_date = nextDate;
+    }
+    if (b.category !== undefined && ALLOWED_INCOME_CATS.includes(String(b.category) as FinanceIncomeCategory)) {
+      existing.category = String(b.category) as FinanceIncomeCategory;
+    }
+    if (b.payment_method !== undefined && ALLOWED_FINANCE_PAYMENT_METHODS.includes(String(b.payment_method))) {
+      existing.payment_method = String(b.payment_method) as PaymentMethod;
+    }
+    if (b.status === 'confirmed' || b.status === 'pending') {
+      existing.status = b.status;
+    }
+    if (b.receipt_url !== undefined) {
+      existing.receipt_url = sanitizeFinanceReceiptUrl(b.receipt_url);
+    }
+    if (b.related_order_id !== undefined) {
+      existing.related_order_id = String(b.related_order_id).trim().slice(0, 80);
+    }
+    if (b.notes !== undefined) {
+      existing.notes = String(b.notes).trim().slice(0, 1000);
+    }
+    existing.title = title;
+    existing.amount = roundMoney(rawAmount);
+    logActivity(db, session.userId, session.name, 'income_updated', 'income', String(existing.id), `${existing.title} (${existing.amount} EGP - ${existing.status})`);
+    saveDb(db);
+    const { idempotency_key: _k, ...pubUpdated } = existing;
+    res.json(pubUpdated);
+  });
+
+  app.delete('/api/admin/finance/incomes/:id', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'finance.expenses.delete');
+    if (!session) return;
+    if (!hasPermission(session.permissions, 'finance.metrics.revenue')) {
+      res.status(403).json({ error: 'You do not have permission to delete business income.' });
+      return;
+    }
+    const id = Number(req.params.id);
+    db.otherIncomes = db.otherIncomes || [];
+    const idx = db.otherIncomes.findIndex((inc) => inc.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Income record not found.' });
+      return;
+    }
+    const [removed] = db.otherIncomes.splice(idx, 1);
+    logActivity(db, session.userId, session.name, 'income_deleted', 'income', String(id), removed.title);
+    saveDb(db);
+    res.json({ success: true });
+  });
+
   app.get('/api/admin/finance/summary', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'orders:manage');
+    const session = requireAdmin(req, res, db, [
+      'finance.view',
+      'finance.metrics.revenue',
+      'finance.metrics.profit',
+      'finance.metrics.cod',
+    ]);
     if (!session) return;
     db.expenses = db.expenses || [];
-
-    const activeOrders = db.orders.filter((o) => !['cancelled', 'refunded'].includes(o.order_status));
-    const productCostMap = new Map<number, number>();
-    for (const p of db.products) {
-      productCostMap.set(p.id, Number(p.cost_price || 0));
-    }
-
-    let grossSales = 0;
-    let cashInHand = 0;
-    let pendingCodWithCouriers = 0;
-    let totalCogs = 0;
-    let settledCodTotal = 0;
-
-    for (const raw of activeOrders) {
-      const o = hydrateOrder(raw);
-      grossSales += o.total_amount;
-      const dueNow = Number(o.amount_due_now || 0);
-      const remaining = Math.max(0, o.total_amount - dueNow);
-
-      const depositCollected = o.payment_status === 'paid' || o.order_status === 'delivered' || o.cod_settled;
-      if (depositCollected) {
-        cashInHand += dueNow;
-      }
-
-      if (remaining > 0) {
-        if (o.cod_settled) {
-          cashInHand += remaining;
-          settledCodTotal += remaining;
-        } else {
-          pendingCodWithCouriers += remaining;
-        }
-      }
-
-      for (const item of o.items || []) {
-        const unitCost = item.product_id ? (productCostMap.get(item.product_id) ?? 0) : 0;
-        totalCogs += unitCost * item.quantity;
-      }
-    }
-
-    const totalExpenses = db.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-    const expensesByCategory: Record<string, number> = {};
-    for (const e of db.expenses) {
-      expensesByCategory[e.category] = (expensesByCategory[e.category] || 0) + Number(e.amount || 0);
-    }
-
-    const netProfit = grossSales - totalCogs - totalExpenses;
-    const realizedNetProfit = cashInHand - totalCogs - totalExpenses;
-
-    res.json({
-      activeOrdersCount: activeOrders.length,
-      grossSales,
-      cashInHand,
-      pendingCodWithCouriers,
-      settledCodTotal,
-      totalCogs,
-      totalExpenses,
-      netProfit,
-      realizedNetProfit,
-      expensesByCategory,
+    db.otherIncomes = db.otherIncomes || [];
+    const from = typeof req.query.from === 'string' ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === 'string' ? req.query.to.trim() : undefined;
+    const isSandbox = dbEnvMap.get(db) === 'sandbox';
+    const summary = computeFinanceSummary({
+      orders: db.orders,
+      products: db.products,
+      expenses: db.expenses,
+      otherIncomes: db.otherIncomes,
+      from,
+      to,
+      isSandbox,
+      costAssumptionNote: db.sandboxMeta?.costAssumptionNote || null,
     });
+    res.json(redactFinanceSummaryForPermissions(summary as unknown as Record<string, unknown>, session.permissions));
   });
 
   // ==========================================
@@ -3183,13 +4797,15 @@ async function startServer() {
 
   app.get('/api/admin/inventory', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'inventory:manage');
+    const session = requireAdmin(req, res, db, 'inventory.view');
     if (!session) return;
+    const canViewValuation = hasAnyPermission(session.permissions, ['inventory.valuation', 'products.view_cost']);
     const products = [...db.products]
       .sort((a, b) => a.stock_quantity - b.stock_quantity || a.id - b.id)
       .map((p) => {
         const cat = p.category_id ? db.categories.find((c) => c.id === p.category_id) : undefined;
-        return {
+        const unitCost = typeof p.cost_price === 'number' ? p.cost_price : 0;
+        const base: Record<string, unknown> = {
           id: p.id,
           name: p.name,
           sku: p.sku,
@@ -3199,6 +4815,11 @@ async function startServer() {
           status: p.status,
           category_name: cat?.name || '',
         };
+        if (canViewValuation) {
+          base.cost_price = p.cost_price ?? null;
+          base.stock_valuation = roundMoney(p.stock_quantity * unitCost);
+        }
+        return base;
       });
     const logs = db.inventoryLogs.slice(0, 50).map((l) => {
       const prod = db.products.find((p) => p.id === l.product_id);
@@ -3210,12 +4831,15 @@ async function startServer() {
         actor_name: actor?.name,
       };
     });
-    res.json({ products, logs });
+    const totalValuation = canViewValuation
+      ? roundMoney(db.products.reduce((sum, p) => sum + p.stock_quantity * (typeof p.cost_price === 'number' ? p.cost_price : 0), 0))
+      : undefined;
+    res.json(redactInventoryForPermissions({ products, logs, ...(canViewValuation ? { totalValuation } : {}) }, session.permissions));
   });
 
   app.post('/api/admin/inventory/adjust', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'inventory:manage');
+    const session = requireAdmin(req, res, db, 'inventory.adjust');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
     const productId = Number(b.productId);
@@ -3284,14 +4908,14 @@ async function startServer() {
 
   app.get('/api/admin/homepage', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'homepage:manage');
+    const session = requireAdmin(req, res, db, 'homepage.view');
     if (!session) return;
     res.json([...db.homepageSections].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id));
   });
 
   app.put('/api/admin/homepage', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'homepage:manage');
+    const session = requireAdmin(req, res, db, 'homepage.edit');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
     const sections = Array.isArray(b.sections) ? (b.sections as Array<Record<string, unknown>>) : [];
@@ -3328,14 +4952,14 @@ async function startServer() {
 
   app.get('/api/admin/cms', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'cms:manage');
+    const session = requireAdmin(req, res, db, 'cms.view');
     if (!session) return;
     res.json([...db.cmsPages].sort((a, b) => a.slug.localeCompare(b.slug)));
   });
 
   app.put('/api/admin/cms/:slug', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'cms:manage');
+    const session = requireAdmin(req, res, db, 'cms.edit');
     if (!session) return;
     const decodedSlug = safeDecodeParam(req.params.slug || '');
     if (!decodedSlug) {
@@ -3375,7 +4999,7 @@ async function startServer() {
 
   app.delete('/api/admin/cms/:slug', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'cms:manage');
+    const session = requireAdmin(req, res, db, 'cms.delete');
     if (!session) return;
     const decodedSlug = safeDecodeParam(req.params.slug || '');
     if (!decodedSlug) {
@@ -3404,14 +5028,14 @@ async function startServer() {
 
   app.get('/api/admin/coupons', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'coupons:manage');
+    const session = requireAdmin(req, res, db, 'coupons.view');
     if (!session) return;
     res.json([...db.coupons].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id));
   });
 
   app.post('/api/admin/coupons', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'coupons:manage');
+    const session = requireAdmin(req, res, db, 'coupons.create');
     if (!session) return;
     try {
       const parsed = parseCouponInput(db, (req.body || {}) as Record<string, unknown>);
@@ -3453,7 +5077,7 @@ async function startServer() {
 
   app.put('/api/admin/coupons/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'coupons:manage');
+    const session = requireAdmin(req, res, db, 'coupons.edit');
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.coupons.find((c) => c.id === id);
@@ -3487,7 +5111,7 @@ async function startServer() {
 
   app.delete('/api/admin/coupons/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'coupons:manage');
+    const session = requireAdmin(req, res, db, 'coupons.delete');
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.coupons.find((c) => c.id === id);
@@ -3502,23 +5126,153 @@ async function startServer() {
   });
 
   // ==========================================
+  // ADMIN PRODUCT REVIEWS MANAGEMENT
+  // ==========================================
+
+  app.get('/api/admin/reviews', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'reviews.view');
+    if (!session) return;
+
+    const statusFilter = String(req.query.status || '').trim().toLowerCase();
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const allReviews = (db.reviews || [])
+      .map((r) => hydrateReview(db, r))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+
+    const counts = {
+      all: allReviews.length,
+      pending: allReviews.filter((r) => r.status === 'pending').length,
+      approved: allReviews.filter((r) => r.status === 'approved').length,
+      rejected: allReviews.filter((r) => r.status === 'rejected').length,
+    };
+
+    let filtered = allReviews;
+    if (statusFilter === 'pending' || statusFilter === 'approved' || statusFilter === 'rejected') {
+      filtered = filtered.filter((r) => r.status === statusFilter);
+    }
+    if (search) {
+      filtered = filtered.filter(
+        (r) =>
+          r.customer_name.toLowerCase().includes(search) ||
+          r.message.toLowerCase().includes(search) ||
+          (r.product_name || '').toLowerCase().includes(search)
+      );
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ reviews: filtered, counts });
+  });
+
+  app.patch('/api/admin/reviews/:id', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'reviews.moderate');
+    if (!session) return;
+
+    const id = Number(req.params.id);
+    db.reviews = db.reviews || [];
+    const existing = db.reviews.find((r) => r.id === id);
+    if (!existing) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
+
+    const b = (req.body || {}) as Record<string, unknown>;
+    const nextStatus = String(b.status || '').trim().toLowerCase() as ReviewStatus;
+    if (!['pending', 'approved', 'rejected'].includes(nextStatus)) {
+      res.status(400).json({ error: 'Invalid review status.' });
+      return;
+    }
+
+    existing.status = nextStatus;
+    existing.updated_at = nowIso();
+    logActivity(
+      db,
+      session.userId,
+      session.name,
+      `review_${nextStatus}`,
+      'review',
+      String(id),
+      `${existing.customer_name} (${existing.rating}/5) -> ${nextStatus}`
+    );
+    saveDb(db);
+
+    const counts = {
+      all: db.reviews.length,
+      pending: db.reviews.filter((r) => r.status === 'pending').length,
+      approved: db.reviews.filter((r) => r.status === 'approved').length,
+      rejected: db.reviews.filter((r) => r.status === 'rejected').length,
+    };
+
+    res.json({ review: hydrateReview(db, existing), counts });
+  });
+
+  app.delete('/api/admin/reviews/:id', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'reviews.delete');
+    if (!session) return;
+
+    const id = Number(req.params.id);
+    db.reviews = db.reviews || [];
+    const existing = db.reviews.find((r) => r.id === id);
+    if (!existing) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
+
+    db.reviews = db.reviews.filter((r) => r.id !== id);
+    logActivity(
+      db,
+      session.userId,
+      session.name,
+      'review_deleted',
+      'review',
+      String(id),
+      `${existing.customer_name} (${existing.rating}/5)`
+    );
+    saveDb(db);
+
+    const counts = {
+      all: db.reviews.length,
+      pending: db.reviews.filter((r) => r.status === 'pending').length,
+      approved: db.reviews.filter((r) => r.status === 'approved').length,
+      rejected: db.reviews.filter((r) => r.status === 'rejected').length,
+    };
+
+    res.json({ success: true, counts });
+  });
+
+  // ==========================================
   // ADMIN SETTINGS & NEWSLETTER
   // ==========================================
 
   app.get('/api/admin/settings', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'settings:manage');
+    const session = requireAdmin(req, res, db, ['settings.view', 'settings.edit', 'settings.payment_config']);
     if (!session) return;
     res.json(getMergedSettings(db));
   });
 
   app.put('/api/admin/settings', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'settings:manage');
+    const session = requireAdmin(req, res, db, ['settings.edit', 'settings.payment_config']);
     if (!session) return;
     const current = getMergedSettings(db);
     const incoming = (req.body || {}) as Partial<StoreSettings>;
-    const rawPayment = { ...current.payment, ...(incoming.payment || {}) };
+    const canEditPaymentConfig = hasPermission(session.permissions, 'settings.payment_config');
+
+    // Enforce settings.payment_config if payment destination fields are being modified
+    if (incoming.payment && !canEditPaymentConfig) {
+      const paymentChanged = JSON.stringify({ ...current.payment, ...incoming.payment }) !== JSON.stringify(current.payment);
+      if (paymentChanged) {
+        res.status(403).json({ error: 'Permission settings.payment_config is required to modify payment accounts and checkout payment settings.' });
+        return;
+      }
+    }
+
+    const rawPayment = canEditPaymentConfig
+      ? { ...current.payment, ...(incoming.payment || {}) }
+      : { ...current.payment };
     if (rawPayment.instapayLink && !isSafeHttpUrl(rawPayment.instapayLink)) {
       res.status(400).json({ error: 'InstaPay payment link must start with https:// or http://' });
       return;
@@ -3553,8 +5307,10 @@ async function startServer() {
     const generalWaChanged =
       incoming.general?.whatsapp !== undefined && incoming.general.whatsapp !== current.general.whatsapp;
     const paymentWaChanged =
-      incoming.payment?.whatsappNumber !== undefined && incoming.payment.whatsappNumber !== current.payment.whatsappNumber;
-    if (generalWaChanged && !paymentWaChanged) {
+      canEditPaymentConfig &&
+      incoming.payment?.whatsappNumber !== undefined &&
+      incoming.payment.whatsappNumber !== current.payment.whatsappNumber;
+    if (generalWaChanged && !paymentWaChanged && canEditPaymentConfig) {
       rawPayment.whatsappNumber = mergedGeneral.whatsapp;
     } else if (paymentWaChanged && !generalWaChanged) {
       mergedGeneral.whatsapp = rawPayment.whatsappNumber;
@@ -3578,14 +5334,14 @@ async function startServer() {
 
   app.get('/api/admin/newsletter', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'settings:manage');
+    const session = requireAdmin(req, res, db, 'newsletter.view');
     if (!session) return;
     res.json(db.newsletter);
   });
 
   app.delete('/api/admin/newsletter/:id', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'settings:manage');
+    const session = requireAdmin(req, res, db, 'newsletter.delete');
     if (!session) return;
     const id = Number(req.params.id);
     db.newsletter = db.newsletter.filter((n) => n.id !== id);
@@ -3594,33 +5350,275 @@ async function startServer() {
   });
 
   // ==========================================
-  // ADMIN USERS & ROLES
+  // ADMIN USERS, CUSTOM ROLES, PERMISSIONS & AUDIT LOGS
   // ==========================================
 
-  app.get('/api/admin/users', (req, res) => {
-    const db = loadDb();
-    const session = requireAdmin(req, res, db, 'users:manage');
+  app.get('/api/admin/permissions/catalog', (req, res) => {
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, ['users.view', 'users.manage', 'roles.manage']);
     if (!session) return;
-    res.json(db.users.map(({ password_hash: _ph, ...u }) => u).sort((a, b) => a.id - b.id));
+    res.json({
+      categories: PERMISSION_CATEGORIES,
+      permissions: PERMISSION_CATALOG,
+      presets: Object.values(BUILTIN_ROLE_PRESETS),
+      sensitiveKeys: Array.from(SENSITIVE_PERMISSION_KEYS),
+      criticalKeys: Array.from(CRITICAL_PERMISSION_KEYS),
+    });
+  });
+
+  app.get('/api/admin/roles', (req, res) => {
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, ['users.view', 'users.manage', 'roles.manage']);
+    if (!session) return;
+    const customRoles = Array.isArray(db.customRoles) ? db.customRoles : [];
+    const roleCounts = new Map<string, number>();
+    for (const u of db.users) {
+      const key = u.custom_role_id ? `custom:${u.custom_role_id}` : `preset:${u.role}`;
+      roleCounts.set(key, (roleCounts.get(key) || 0) + 1);
+    }
+    res.json({
+      presets: Object.values(BUILTIN_ROLE_PRESETS).map((p) => ({
+        ...p,
+        users_count: roleCounts.get(`preset:${p.id}`) || 0,
+      })),
+      customRoles: customRoles.map((r) => ({
+        ...r,
+        users_count: roleCounts.get(`custom:${r.id}`) || 0,
+      })),
+    });
+  });
+
+  app.post('/api/admin/roles', (req, res) => {
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, 'roles.manage');
+    if (!session) return;
+    const b = (req.body || {}) as Record<string, unknown>;
+    const name = String(b.name || '').trim().slice(0, 80);
+    const nameAr = String(b.name_ar || name).trim().slice(0, 80);
+    const description = String(b.description || '').trim().slice(0, 260);
+    const descriptionAr = String(b.description_ar || description).trim().slice(0, 260);
+    const permissions = sanitizePermissionList(b.permissions);
+    if (!name) {
+      res.status(400).json({ error: 'Role name is required.' });
+      return;
+    }
+    if (session.role !== 'super_admin') {
+      const escalating = permissions.filter((p) => !session.permissions.includes(p));
+      if (escalating.length > 0) {
+        res.status(403).json({ error: 'You cannot assign permissions that you do not hold yourself.' });
+        return;
+      }
+    }
+    db.customRoles = db.customRoles || [];
+    if (db.customRoles.some((r) => r.name.toLowerCase() === name.toLowerCase())) {
+      res.status(400).json({ error: `A custom role named "${name}" already exists.` });
+      return;
+    }
+    const now = nowIso();
+    const roleDef: CustomRoleDefinition = {
+      id: `role_${crypto.randomBytes(6).toString('hex')}`,
+      name,
+      name_ar: nameAr,
+      description,
+      description_ar: descriptionAr,
+      permissions,
+      is_system: false,
+      created_at: now,
+      updated_at: now,
+    };
+    db.customRoles.push(roleDef);
+    const sensitiveGranted = permissions.filter((p) => SENSITIVE_PERMISSION_KEYS.has(p));
+    logSecurityAudit(
+      db,
+      session.userId,
+      session.name,
+      'role_created',
+      'custom_role',
+      roleDef.id,
+      `Created custom role "${name}" with ${permissions.length} permissions`,
+      sensitiveGranted.length > 0 ? 'warning' : 'info',
+      { added_permissions: permissions, sensitive_granted: sensitiveGranted, role_after: roleDef.id }
+    );
+    logActivity(db, session.userId, session.name, 'role_created', 'custom_role', roleDef.id, name);
+    saveDb(db, 'production');
+    res.status(201).json(roleDef);
+  });
+
+  app.put('/api/admin/roles/:id', (req, res) => {
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, 'roles.manage');
+    if (!session) return;
+    const roleId = String(req.params.id || '').trim();
+    db.customRoles = db.customRoles || [];
+    const existing = db.customRoles.find((r) => r.id === roleId);
+    if (!existing) {
+      res.status(404).json({ error: 'Custom role not found.' });
+      return;
+    }
+    const b = (req.body || {}) as Record<string, unknown>;
+    const name = b.name !== undefined ? String(b.name).trim().slice(0, 80) : existing.name;
+    if (!name) {
+      res.status(400).json({ error: 'Role name is required.' });
+      return;
+    }
+    if (db.customRoles.some((r) => r.id !== roleId && r.name.toLowerCase() === name.toLowerCase())) {
+      res.status(400).json({ error: `Another custom role is already named "${name}".` });
+      return;
+    }
+    const nextPermissions = b.permissions !== undefined ? sanitizePermissionList(b.permissions) : existing.permissions;
+    if (session.role !== 'super_admin') {
+      const escalating = nextPermissions.filter((p) => !session.permissions.includes(p));
+      if (escalating.length > 0) {
+        res.status(403).json({ error: 'You cannot assign permissions that you do not hold yourself.' });
+        return;
+      }
+    }
+    const diff = diffPermissions(existing.permissions, nextPermissions);
+    existing.name = name;
+    if (b.name_ar !== undefined) existing.name_ar = String(b.name_ar).trim().slice(0, 80) || name;
+    if (b.description !== undefined) existing.description = String(b.description).trim().slice(0, 260);
+    if (b.description_ar !== undefined) existing.description_ar = String(b.description_ar).trim().slice(0, 260);
+    existing.permissions = nextPermissions;
+    existing.updated_at = nowIso();
+
+    // Immediately revoke sessions of any staff member assigned to this role when permissions change
+    if (diff.added.length > 0 || diff.removed.length > 0) {
+      const affectedIds = new Set(db.users.filter((u) => u.custom_role_id === roleId).map((u) => u.id));
+      const callerToken = String(req.headers.authorization || '').startsWith('Bearer ')
+        ? String(req.headers.authorization || '').slice(7).trim()
+        : '';
+      for (const [tok, sess] of Object.entries(db.sessions)) {
+        if (affectedIds.has(sess.userId) && tok !== callerToken) {
+          delete db.sessions[tok];
+        }
+      }
+    }
+
+    logSecurityAudit(
+      db,
+      session.userId,
+      session.name,
+      'role_updated',
+      'custom_role',
+      roleId,
+      `Updated custom role "${existing.name}" (+${diff.added.length} / -${diff.removed.length} perms)`,
+      diff.sensitiveAdded.length > 0 ? 'critical' : 'info',
+      { added_permissions: diff.added, removed_permissions: diff.removed, sensitive_granted: diff.sensitiveAdded }
+    );
+    logActivity(db, session.userId, session.name, 'role_updated', 'custom_role', roleId, existing.name);
+    saveDb(db, 'production');
+    res.json(existing);
+  });
+
+  app.delete('/api/admin/roles/:id', (req, res) => {
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, 'roles.manage');
+    if (!session) return;
+    const roleId = String(req.params.id || '').trim();
+    db.customRoles = db.customRoles || [];
+    const existing = db.customRoles.find((r) => r.id === roleId);
+    if (!existing) {
+      res.status(404).json({ error: 'Custom role not found.' });
+      return;
+    }
+    const assignedCount = db.users.filter((u) => u.custom_role_id === roleId).length;
+    if (assignedCount > 0) {
+      res.status(400).json({ error: `Cannot delete role "${existing.name}" while ${assignedCount} team member(s) are assigned to it.` });
+      return;
+    }
+    db.customRoles = db.customRoles.filter((r) => r.id !== roleId);
+    logSecurityAudit(db, session.userId, session.name, 'role_deleted', 'custom_role', roleId, `Deleted custom role "${existing.name}"`, 'warning');
+    logActivity(db, session.userId, session.name, 'role_deleted', 'custom_role', roleId, existing.name);
+    saveDb(db, 'production');
+    res.json({ success: true });
+  });
+
+  app.get('/api/admin/audit-logs', (req, res) => {
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, 'audit_logs.view');
+    if (!session) return;
+    const actionFilter = String(req.query.action || '').trim().toLowerCase();
+    const severityFilter = String(req.query.severity || '').trim().toLowerCase();
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const limit = Math.min(500, Math.max(10, Number(req.query.limit) || 150));
+
+    let logs = [...(db.securityAuditLogs || [])];
+    if (actionFilter && actionFilter !== 'all') {
+      logs = logs.filter((l) => l.action.toLowerCase() === actionFilter);
+    }
+    if (severityFilter && ['info', 'warning', 'critical'].includes(severityFilter)) {
+      logs = logs.filter((l) => l.severity === severityFilter);
+    }
+    if (search) {
+      logs = logs.filter(
+        (l) =>
+          l.user_name.toLowerCase().includes(search) ||
+          l.entity_id.toLowerCase().includes(search) ||
+          l.details.toLowerCase().includes(search) ||
+          l.action.toLowerCase().includes(search)
+      );
+    }
+    res.json({
+      logs: logs.slice(0, limit),
+      total: logs.length,
+    });
+  });
+
+  app.get('/api/admin/users', (req, res) => {
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, ['users.view', 'users.manage']);
+    if (!session) return;
+    res.json(
+      db.users
+        .map(({ password_hash: _ph, ...u }) => {
+          const customRoleId = u.custom_role_id || null;
+          const overrides = sanitizePermissionOverrides(u.permission_overrides);
+          return {
+            ...u,
+            custom_role_id: customRoleId,
+            permission_overrides: overrides,
+            effective_permissions: getEffectiveSessionPermissions(db, u),
+          };
+        })
+        .sort((a, b) => a.id - b.id)
+    );
   });
 
   app.post('/api/admin/users', (req, res) => {
-    const db = loadDb();
-    const session = requireAdmin(req, res, db, 'users:manage');
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, 'users.manage');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
     const email = String(b.email || '').trim().toLowerCase();
     const name = String(b.name || '').trim();
     const password = String(b.password || '');
-    const role = String(b.role || 'admin') as AdminRole;
+    const role = String(b.role || 'order_manager') as AdminRole;
+    const customRoleId = b.custom_role_id ? String(b.custom_role_id).trim() : null;
+    const permissionOverrides = sanitizePermissionOverrides(b.permission_overrides);
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || password.length < 6) {
       res.status(400).json({ error: 'Name, valid email, and password (6+ chars) are required.' });
       return;
     }
-    if (!['super_admin', 'admin', 'order_manager', 'product_manager'].includes(role)) {
+    if (!isValidAdminRole(role)) {
       res.status(400).json({ error: 'Invalid role selected.' });
       return;
+    }
+    if (customRoleId && !(db.customRoles || []).some((r) => r.id === customRoleId)) {
+      res.status(400).json({ error: 'Selected custom role does not exist.' });
+      return;
+    }
+    if (role === 'super_admin' && session.role !== 'super_admin') {
+      res.status(403).json({ error: 'Only a Super Admin can create another Super Admin account.' });
+      return;
+    }
+    const candidatePerms = resolveEffectivePermissions(role, customRoleId, permissionOverrides, db.customRoles || []);
+    if (session.role !== 'super_admin') {
+      const escalating = candidatePerms.filter((p) => !session.permissions.includes(p));
+      if (escalating.length > 0) {
+        res.status(403).json({ error: 'You cannot grant permissions that you do not possess yourself.' });
+        return;
+      }
     }
     if (db.users.some((u) => u.email.toLowerCase() === email)) {
       res.status(400).json({ error: 'A staff account with this email already exists.' });
@@ -3632,20 +5630,43 @@ async function startServer() {
       name,
       password_hash: hashPassword(password),
       role,
+      custom_role_id: customRoleId,
+      permission_overrides: permissionOverrides,
       is_active: 1,
       created_at: nowIso(),
       last_login_at: null,
     };
     db.users.push(created);
-    logActivity(db, session.userId, session.name, 'staff_created', 'user', String(created.id), `${email} (${role})`);
-    saveDb(db);
+    const sensitiveGranted = candidatePerms.filter((p) => SENSITIVE_PERMISSION_KEYS.has(p));
+    logSecurityAudit(
+      db,
+      session.userId,
+      session.name,
+      sensitiveGranted.length > 0 ? 'sensitive_access_granted' : 'staff_created',
+      'user',
+      `${name} <${email}>`,
+      `Created staff account (${customRoleId || role}) with ${candidatePerms.length} effective permissions`,
+      sensitiveGranted.length > 0 ? 'critical' : 'info',
+      {
+        target_user_id: created.id,
+        target_email: email,
+        role_after: customRoleId || role,
+        added_permissions: candidatePerms,
+        sensitive_granted: sensitiveGranted,
+      }
+    );
+    logActivity(db, session.userId, session.name, 'staff_created', 'user', String(created.id), `${email} (${customRoleId || role})`);
+    saveDb(db, 'production');
     const { password_hash: _ph, ...safeUser } = created;
-    res.status(201).json(safeUser);
+    res.status(201).json({
+      ...safeUser,
+      effective_permissions: candidatePerms,
+    });
   });
 
   app.put('/api/admin/users/:id', (req, res) => {
-    const db = loadDb();
-    const session = requireAdmin(req, res, db, 'users:manage');
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, 'users.manage');
     if (!session) return;
     const id = Number(req.params.id);
     const existing = db.users.find((u) => u.id === id);
@@ -3655,10 +5676,39 @@ async function startServer() {
     }
     const b = (req.body || {}) as Record<string, unknown>;
     const role = String(b.role ?? existing.role) as AdminRole;
-    if (!['super_admin', 'admin', 'order_manager', 'product_manager'].includes(role)) {
+    if (!isValidAdminRole(role)) {
       res.status(400).json({ error: 'Invalid role selected.' });
       return;
     }
+    const customRoleId =
+      b.custom_role_id !== undefined
+        ? b.custom_role_id
+          ? String(b.custom_role_id).trim()
+          : null
+        : existing.custom_role_id || null;
+    if (customRoleId && !(db.customRoles || []).some((r) => r.id === customRoleId)) {
+      res.status(400).json({ error: 'Selected custom role does not exist.' });
+      return;
+    }
+    const permissionOverrides =
+      b.permission_overrides !== undefined
+        ? sanitizePermissionOverrides(b.permission_overrides)
+        : sanitizePermissionOverrides(existing.permission_overrides);
+
+    if ((existing.role === 'super_admin' || role === 'super_admin') && session.role !== 'super_admin') {
+      res.status(403).json({ error: 'Only a Super Admin can modify or assign Super Admin accounts.' });
+      return;
+    }
+    const beforePerms = getEffectiveSessionPermissions(db, existing);
+    const afterPerms = resolveEffectivePermissions(role, customRoleId, permissionOverrides, db.customRoles || []);
+    if (session.role !== 'super_admin') {
+      const escalating = afterPerms.filter((p) => !session.permissions.includes(p));
+      if (escalating.length > 0) {
+        res.status(403).json({ error: 'You cannot grant permissions that you do not possess yourself.' });
+        return;
+      }
+    }
+
     const isActive =
       b.is_active !== undefined ? (b.is_active === false || b.is_active === 0 || b.is_active === '0' ? 0 : 1) : existing.is_active;
     const name = String(b.name ?? existing.name).trim();
@@ -3681,31 +5731,85 @@ async function startServer() {
       }
       existing.password_hash = hashPassword(newPassword);
     }
+
+    const beforeRoleLabel = existing.custom_role_id || existing.role;
+    const afterRoleLabel = customRoleId || role;
+    const permDiff = diffPermissions(beforePerms, afterPerms);
+    const accessChanged =
+      existing.role !== role ||
+      (existing.custom_role_id || null) !== customRoleId ||
+      permDiff.added.length > 0 ||
+      permDiff.removed.length > 0;
+
     existing.name = name;
     existing.role = role;
+    existing.custom_role_id = customRoleId;
+    existing.permission_overrides = permissionOverrides;
     existing.is_active = isActive;
+
     const callerToken = String(req.headers.authorization || '').startsWith('Bearer ')
       ? String(req.headers.authorization || '').slice(7).trim()
       : '';
     for (const [tok, sess] of Object.entries(db.sessions)) {
       if (sess.userId === id) {
-        if (isActive === 0 || (newPassword && tok !== callerToken)) {
+        // Immediately revoke active sessions whenever account is disabled, password changed, or role/permissions changed
+        if (isActive === 0 || (tok !== callerToken && (Boolean(newPassword) || accessChanged))) {
           delete db.sessions[tok];
         } else {
           sess.name = name;
           sess.role = role;
+          sess.customRoleId = customRoleId;
+          sess.permissionOverrides = permissionOverrides;
+          sess.permissions = afterPerms;
         }
       }
     }
-    logActivity(db, session.userId, session.name, 'staff_updated', 'user', String(id), `${name} (${role})`);
-    saveDb(db);
+
+    if (accessChanged) {
+      const actionType = permDiff.sensitiveAdded.length > 0 ? 'sensitive_access_granted' : 'permission_changed';
+      logSecurityAudit(
+        db,
+        session.userId,
+        session.name,
+        actionType,
+        'user',
+        `${name} <${existing.email}>`,
+        `Updated access (${beforeRoleLabel} -> ${afterRoleLabel}): +${permDiff.added.length} / -${permDiff.removed.length} permissions`,
+        permDiff.sensitiveAdded.length > 0 ? 'critical' : 'warning',
+        {
+          target_user_id: id,
+          target_email: existing.email,
+          role_before: beforeRoleLabel,
+          role_after: afterRoleLabel,
+          added_permissions: permDiff.added,
+          removed_permissions: permDiff.removed,
+          sensitive_granted: permDiff.sensitiveAdded,
+        }
+      );
+    } else {
+      logSecurityAudit(
+        db,
+        session.userId,
+        session.name,
+        'staff_updated',
+        'user',
+        `${name} <${existing.email}>`,
+        `Updated profile/status (active=${isActive === 1})`,
+        isActive === 0 ? 'warning' : 'info'
+      );
+    }
+    logActivity(db, session.userId, session.name, 'staff_updated', 'user', String(id), `${name} (${afterRoleLabel})`);
+    saveDb(db, 'production');
     const { password_hash: _ph, ...safeUser } = existing;
-    res.json(safeUser);
+    res.json({
+      ...safeUser,
+      effective_permissions: afterPerms,
+    });
   });
 
   app.delete('/api/admin/users/:id', (req, res) => {
-    const db = loadDb();
-    const session = requireAdmin(req, res, db, 'users:manage');
+    const db = loadDb('production');
+    const session = requireAdmin(req, res, db, 'users.manage');
     if (!session) return;
     const id = Number(req.params.id);
     if (session.userId === id) {
@@ -3715,6 +5819,10 @@ async function startServer() {
     const existing = db.users.find((u) => u.id === id);
     if (!existing) {
       res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    if (existing.role === 'super_admin' && session.role !== 'super_admin') {
+      res.status(403).json({ error: 'Only a Super Admin can delete a Super Admin account.' });
       return;
     }
     if (existing.role === 'super_admin') {
@@ -3728,8 +5836,18 @@ async function startServer() {
     for (const [tok, sess] of Object.entries(db.sessions)) {
       if (sess.userId === id) delete db.sessions[tok];
     }
+    logSecurityAudit(
+      db,
+      session.userId,
+      session.name,
+      'staff_deleted',
+      'user',
+      `${existing.name} <${existing.email}>`,
+      `Deleted staff account (${existing.custom_role_id || existing.role})`,
+      'warning'
+    );
     logActivity(db, session.userId, session.name, 'staff_deleted', 'user', String(id), existing.email);
-    saveDb(db);
+    saveDb(db, 'production');
     res.json({ success: true });
   });
 
@@ -3739,7 +5857,7 @@ async function startServer() {
 
   app.get('/api/admin/reports', (req, res) => {
     const db = loadDb();
-    const session = requireAdmin(req, res, db, 'reports:read');
+    const session = requireAdmin(req, res, db, 'reports.view');
     if (!session) return;
     const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : '2000-01-01';
     const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : '2099-12-31';
@@ -3771,6 +5889,7 @@ async function startServer() {
     >();
 
     for (const o of filteredOrders) {
+      const fin = computeOrderFinancials(o);
       const date = o.created_at.slice(0, 10);
       const sd = salesDayMap.get(date) || {
         date,
@@ -3781,15 +5900,17 @@ async function startServer() {
         net_revenue: 0,
       };
       sd.orders_count += 1;
-      sd.gross_subtotal += o.subtotal;
-      sd.total_discounts += o.discount_amount;
-      sd.total_shipping += o.shipping_cost;
-      if (!['cancelled', 'refunded'].includes(o.order_status)) sd.net_revenue += o.total_amount;
+      if (fin.isActive) {
+        sd.gross_subtotal = roundMoney(sd.gross_subtotal + o.subtotal);
+        sd.total_discounts = roundMoney(sd.total_discounts + o.discount_amount);
+        sd.total_shipping = roundMoney(sd.total_shipping + o.shipping_cost);
+        sd.net_revenue = roundMoney(sd.net_revenue + fin.netOrderSales);
+      }
       salesDayMap.set(date, sd);
 
       const st = statusMap.get(o.order_status) || { order_status: o.order_status, count: 0, amount: 0 };
       st.count += 1;
-      st.amount += o.total_amount;
+      st.amount = roundMoney(st.amount + (fin.isActive ? fin.netOrderSales : o.total_amount));
       statusMap.set(o.order_status, st);
 
       const pKey = `${o.payment_method}::${o.payment_status}`;
@@ -3800,10 +5921,10 @@ async function startServer() {
         amount: 0,
       };
       pm.count += 1;
-      pm.amount += o.total_amount;
+      pm.amount = roundMoney(pm.amount + (fin.isActive ? fin.netOrderSales : o.total_amount));
       paymentMap.set(pKey, pm);
 
-      if (!['cancelled', 'refunded'].includes(o.order_status)) {
+      if (fin.isActive) {
         for (const item of o.items || []) {
           const key = `${item.product_sku}::${item.product_name}`;
           const tp = topProductsMap.get(key) || {
@@ -3813,7 +5934,7 @@ async function startServer() {
             revenue: 0,
           };
           tp.units_sold += item.quantity;
-          tp.revenue += item.line_total;
+          tp.revenue = roundMoney(tp.revenue + item.line_total);
           topProductsMap.set(key, tp);
         }
       }
@@ -3833,6 +5954,7 @@ async function startServer() {
       ? Array.from(
           filteredOrders
             .reduce((acc, o) => {
+              const fin = computeOrderFinancials(o);
               const key = normalizePhoneDigits(o.phone) || o.phone;
               const entry = acc.get(key) || {
                 full_name: o.customer_name,
@@ -3842,9 +5964,9 @@ async function startServer() {
                 total_spent: 0,
                 last_order_at: o.created_at,
               };
-              entry.orders_count += 1;
-              if (!['cancelled', 'refunded'].includes(o.order_status)) {
-                entry.total_spent += o.total_amount;
+              if (fin.isActive) {
+                entry.orders_count += 1;
+                entry.total_spent = roundMoney(entry.total_spent + fin.netOrderSales);
               }
               if (o.created_at > entry.last_order_at) entry.last_order_at = o.created_at;
               acc.set(key, entry);
@@ -3881,14 +6003,51 @@ async function startServer() {
         };
       });
 
-    res.json({
-      salesByDay,
-      ordersSummary,
-      paymentMethods,
-      topProducts,
-      customersReport,
-      inventoryReport,
+    res.json(
+      redactReportsForPermissions(
+        {
+          salesByDay,
+          ordersSummary,
+          paymentMethods,
+          topProducts,
+          customersReport,
+          inventoryReport,
+        },
+        session.permissions
+      )
+    );
+  });
+
+  // ==========================================
+  // ADMIN EXECUTIVE BUSINESS INTELLIGENCE
+  // ==========================================
+
+  app.get('/api/admin/intelligence', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'reports.financial_metrics');
+    if (!session) return;
+    const from = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === 'string' && req.query.to.trim() ? req.query.to.trim() : undefined;
+    const environment: DbEnv = dbEnvMap.get(db) || 'production';
+
+    const report = computeBusinessIntelligence({
+      environment,
+      orders: db.orders,
+      products: db.products,
+      categories: db.categories,
+      customers: db.customers,
+      expenses: db.expenses || [],
+      otherIncomes: db.otherIncomes || [],
+      from,
+      to,
+      costAssumptionNote: db.sandboxMeta?.costAssumptionNote || null,
     });
+    res.json(
+      redactBusinessIntelligenceForPermissions(
+        report as unknown as Record<string, unknown>,
+        session.permissions
+      )
+    );
   });
 
   // Catch-all for unknown /api routes
@@ -3986,7 +6145,7 @@ async function startServer() {
   });
 
   httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`bimmypo server running on http://0.0.0.0:${port}`);
+    console.log(`2b SAYS server running on http://0.0.0.0:${port}`);
   });
 
   let shuttingDown = false;
@@ -4005,6 +6164,6 @@ async function startServer() {
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start bimmypo server:', err);
+  console.error('Failed to start 2b SAYS server:', err);
   process.exit(1);
 });

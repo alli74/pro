@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Heart, MessageCircle, Mic, Minus, Plus, ShoppingBag, Truck, ZoomIn, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
+import { ProductReviewsSection, StarDisplay } from '../components/ProductReviewsSection';
 import { ResilientImage } from '../components/ResilientImage';
 import { getLocalizedCategoryText, getLocalizedProductText } from '../i18n';
 import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
@@ -39,6 +40,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const [zoomOpen, setZoomOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [reviewSummary, setReviewSummary] = useState<{ averageRating: number; totalReviews: number }>({
+    averageRating: 0,
+    totalReviews: 0,
+  });
+
+  const handleReviewSummaryChange = useCallback(
+    (summary: { averageRating: number; totalReviews: number }) => {
+      setReviewSummary(summary);
+    },
+    []
+  );
 
   const product = cachedMatch || fetchedProduct;
   const related = cachedMatch ? cachedRelated : fetchedRelated;
@@ -141,7 +153,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
   const wishlisted = isWishlisted(product.id);
   const whatsappNumber = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
-  const storeBrand = settings?.general.storeName || 'bimmypo';
+  const storeBrand = settings?.general.storeName || '2b SAYS';
   const inquiryMessage = [
     `أهلاً بفريق ${storeBrand}،`,
     ``,
@@ -284,6 +296,32 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             >
               {localizedProduct.name}
             </h1>
+
+            <a
+              href="#product-reviews"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('product-reviews')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-2 text-xs text-neutral-600 hover:text-[#111111] transition-colors"
+            >
+              <StarDisplay rating={reviewSummary.averageRating} size="xs" />
+              <span className="tabular-nums font-medium">
+                {reviewSummary.totalReviews > 0
+                  ? `${reviewSummary.averageRating.toFixed(1)} (${reviewSummary.totalReviews} ${
+                      lang === 'ar'
+                        ? reviewSummary.totalReviews === 1
+                          ? 'تقييم'
+                          : 'تقييمات'
+                        : reviewSummary.totalReviews === 1
+                        ? 'review'
+                        : 'reviews'
+                    })`
+                  : lang === 'ar'
+                  ? 'أضف أول تقييم'
+                  : 'Write the first review'}
+              </span>
+            </a>
 
             {localizedProduct.short_description && (
               <p className="text-sm text-neutral-600 leading-relaxed">{localizedProduct.short_description}</p>
@@ -473,6 +511,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           )}
         </div>
       )}
+
+      {/* Customer Reviews & Ratings */}
+      <ProductReviewsSection
+        productSlug={product.slug}
+        productName={localizedProduct.name}
+        onSummaryChange={handleReviewSummaryChange}
+      />
 
       {/* Related Products */}
       {related.length > 0 && (

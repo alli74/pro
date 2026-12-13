@@ -63,7 +63,7 @@ export function ManualOrderModal({
   const cur = isAr ? 'ج.م' : 'EGP';
 
   const governorates = useMemo(() => {
-    const rates = settings?.shipping?.governorateRates || { Cairo: 60, Giza: 60, Alexandria: 75 };
+    const rates = settings?.shipping?.governorateRates || { Cairo: 97, Giza: 97, Alexandria: 102 };
     return Object.keys(rates);
   }, [settings]);
 

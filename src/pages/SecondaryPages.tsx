@@ -10,6 +10,7 @@ import {
   PackageCheck,
   PackageSearch,
   Truck,
+  Upload,
   XCircle,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -50,6 +51,8 @@ export function TrackOrderPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [replacementRef, setReplacementRef] = useState('');
+  const [resubmittingProof, setResubmittingProof] = useState(false);
 
   const fetchOrder = async (ordNum: string, ph: string) => {
     if (!ordNum.trim() || !ph.trim()) return;
@@ -94,6 +97,43 @@ export function TrackOrderPage() {
       setTimeout(() => setCopiedCode(false), 2200);
     } catch {
       showToast(code, 'info');
+    }
+  };
+
+  const handleReplacementProofUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !order) return;
+    setResubmittingProof(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      const upRes = await apiFetch('/api/store/upload-proof', { method: 'POST', body: fd });
+      const upData = await upRes.json();
+      if (!upRes.ok) throw new Error(upData.error || 'Upload failed.');
+
+      const subRes = await apiFetch(`/api/store/orders/${encodeURIComponent(order.order_number)}/payment-proof`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: phone.trim() || order.phone,
+          paymentProofUrl: upData.url,
+          transactionRef: replacementRef.trim() || undefined,
+        }),
+      });
+      const subData = await subRes.json();
+      if (!subRes.ok) throw new Error(subData.error || 'Unable to submit replacement proof.');
+      setOrder(subData.order || subData);
+      setReplacementRef('');
+      showToast(
+        lang === 'ar'
+          ? 'تم رفع إيصال الدفع البديل وإرساله للمراجعة بنجاح.'
+          : 'Replacement payment proof uploaded and submitted for review.'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to upload proof.', 'error');
+    } finally {
+      setResubmittingProof(false);
+      e.target.value = '';
     }
   };
 
@@ -211,6 +251,58 @@ export function TrackOrderPage() {
               </div>
             </div>
           )}
+
+          {!isCancelled &&
+            order.order_status !== 'delivered' &&
+            (order.payment_status === 'rejected' ||
+              (order.payment_status === 'pending' && order.payment_method === 'instapay')) && (
+              <div className="p-4 border border-amber-300 bg-amber-50/70 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-amber-950">
+                    {order.payment_status === 'rejected'
+                      ? lang === 'ar'
+                        ? 'تم رفض إيصال التحويل السابق — يرجى رفع إيصال بديل واضح'
+                        : 'Previous payment proof was rejected — please upload a replacement receipt'
+                      : lang === 'ar'
+                      ? 'بانتظار إثبات الدفع — ارفع صورة أو ملف PDF لإيصال التحويل'
+                      : 'Awaiting payment proof — upload your transfer receipt (Image or PDF)'}
+                  </p>
+                  <p className="text-xs text-amber-900/80">
+                    {lang === 'ar'
+                      ? 'بمجرد الرفع ستتحول حالة الدفع إلى «قيد المراجعة» ليقوم فريق 2b SAYS بالتحقق والاعتماد.'
+                      : 'Once uploaded, payment status moves to Under Review for 2b SAYS verification.'}
+                  </p>
+                </div>
+                <div className="grid sm:grid-cols-12 gap-2.5">
+                  <input
+                    type="text"
+                    value={replacementRef}
+                    onChange={(e) => setReplacementRef(e.target.value)}
+                    placeholder={lang === 'ar' ? 'رقم مرجع التحويل الجديد (اختياري)' : 'New transfer reference (optional)'}
+                    className="sm:col-span-6 h-10 px-3 bg-white border border-amber-300 text-xs font-mono text-[#111111]"
+                  />
+                  <label className="sm:col-span-6 h-10 px-3 bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {resubmittingProof
+                        ? lang === 'ar'
+                          ? 'جاري الرفع...'
+                          : 'Uploading...'
+                        : lang === 'ar'
+                        ? 'رفع إيصال بديل (JPG/PNG/PDF)'
+                        : 'Upload Replacement Proof'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                      disabled={resubmittingProof}
+                      className="hidden"
+                      onChange={handleReplacementProofUpload}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
 
           {(order.shipping_carrier || order.tracking_code || order.tracking_note) && (
             <div className="p-4 bg-[#F7F8FA] border border-neutral-200 space-y-3">
@@ -629,7 +721,7 @@ export function CmsPageView({ slug }: { slug: string }) {
         <div className="aspect-[16/9] max-h-[380px] w-full rounded-none overflow-hidden bg-[#F4F5F7] border border-black/[0.05] p-4 flex items-center justify-center">
           <ResilientImage
             src={page.hero_image_url}
-            alt={`${localizedPage.title}, bimmypo`}
+            alt={`${localizedPage.title}, 2b SAYS`}
             loading="eager"
             fetchPriority="high"
             seamless

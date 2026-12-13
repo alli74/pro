@@ -1,6 +1,6 @@
-# bimmypo: Custom Voice Figurines & 3D Keychains
+# 2b SAYS: Custom Voice Figurines & 3D Keychains
 
-> bimmypo is an Egyptian studio crafting hand-painted Egyptian comedy figurines on wooden speaker bases with preset phrases or custom voice recordings, alongside 3D superhero keychains delivered across Egypt.
+> 2b SAYS (Toys & Games) is an Egyptian studio crafting hand-painted Egyptian comedy figurines on wooden speaker bases with preset phrases or custom voice recordings, alongside 3D superhero keychains delivered across Egypt.
 
 - Website: https://ais-pre-oqhzpvatfplrtjdrt2dj5k-916165032828.europe-west2.run.app/
 - Shop Catalog: https://ais-pre-oqhzpvatfplrtjdrt2dj5k-916165032828.europe-west2.run.app/shop
@@ -8,7 +8,7 @@
 - Languages: Arabic (`ar-EG`) and English (`en-US`)
 - Currency: Egyptian Pound (`EGP`)
 - Delivery: 8 to 10 business days across Egypt. Every piece is made to order, and orders over 4,000 EGP qualify for free shipping.
-- Contact & WhatsApp: +20 155 494 1515, support@bimmypo.com
+- Contact & WhatsApp: +20 155 494 1515, support@2bsays.com
 - Payment Methods: InstaPay (`alii27.9@instapay`) and WhatsApp order confirmation
 
 ## Product Categories
@@ -27,7 +27,7 @@
 - [Kimo Trend (كيمو تريند)](/product/kimo-trend): 1,290 EGP. Content creator figurine in a black and neon-lime hoodie with ring light and headphones on a wooden speaker base.
 - [El-Hagga Soad (الحاجة سعاد)](/product/sett-el-kol): 1,190 EGP. The beloved Egyptian mother in her floral apron holding the unmistakable red slipper on a wooden speaker base.
 - [Hamada Abou El-Dahab (حمادة أبو الدهب)](/product/el-nigm-el-shaabi): 1,390 EGP. Egyptian shaabi wedding star in a gold sequin blazer with microphone on a wooden speaker base.
-- [Tarab Star Edition (نجمة الطرب)](/product/tarab-star-edition): 1,590 EGP. Flagship bimmypo studio edition in an embroidered white kaftan on a natural oak speaker base.
+- [Tarab Star Edition (نجمة الطرب)](/product/tarab-star-edition): 1,590 EGP. Flagship 2b SAYS studio edition in an embroidered white kaftan on a natural oak speaker base.
 - [Batman 3D Keychain (ميدالية باتمان 3D)](/product/batman-3d-keychain): 165 EGP. Matte black 3D Batman keychain with metal ring or silicone strap.
 - [Spider-Man 3D Keychain (ميدالية سبايدر مان 3D)](/product/spiderman-3d-keychain): 165 EGP. 3D Spider-Man web-shooter keychain with red silicone strap.
 - [Iron Man 3D Keychain (ميدالية آيرون مان 3D)](/product/ironman-3d-keychain): 185 EGP. Metallic red and gold 3D Iron Man keychain with gold-plated clasp.
@@ -36,7 +36,7 @@
 
 ## Store Policies & Information
 
-- [About bimmypo (عن bimmypo)](/page/about-us): Hand-painted Egyptian voice figurines and 3D keychains made to order.
+- [About 2b SAYS (عن 2b SAYS)](/page/about-us): Hand-painted Egyptian voice figurines and 3D keychains made to order.
 - [Contact Us (تواصل معنا)](/page/contact-us): WhatsApp, phone, and email customer support.
 - [Shipping Policy (سياسة الشحن والتوصيل)](/page/shipping-policy): Production and delivery timelines across Egypt and free shipping threshold.
 - [Return & Exchange Policy (سياسة الاستبدال والاسترجاع)](/page/return-policy): 48-hour transit damage protection and replacement terms.

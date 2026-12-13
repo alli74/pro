@@ -23,7 +23,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useAdminApi, useAdminLiveSync } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { getGovernorateLabel, getOrderStatusLabel, getPaymentStatusLabel } from '../i18n';
 import { OrderReportModal } from '../components/OrderReportModal';
@@ -31,16 +31,18 @@ import { BulkOrderReportModal } from '../components/BulkOrderReportModal';
 import { ManualOrderModal } from './ManualOrderModal';
 import { WhatsAppDispatchPanel } from './WhatsAppDispatchPanel';
 import { formatOrderPaymentMethod, PAYMENT_METHOD_OPTIONS } from '../components/OrderReportSheet';
-import { safeImageSrc, sanitizeCsvCell } from '../utils/urlSafety';
+import { safeImageSrc, safeProofSrc, sanitizeCsvCell } from '../utils/urlSafety';
 import type {
   Customer,
   Order,
   OrderItem,
   OrderSource,
   OrderStatus,
+  PaginatedOrdersResponse,
   PaymentPlan,
   PaymentStatus,
   Product,
+  RefundStatus,
   VoiceStatus,
 } from '../types';
 
@@ -126,10 +128,22 @@ function csvEscape(value: string | number | null | undefined): string {
 
 export function AdminOrders() {
   const { adminFetch } = useAdminApi();
-  const { showToast, refreshStore, lang, t, adminUser, products: storeProducts, settings } = useStore();
+  const { can } = useAdminPermissions();
+  const { showToast, refreshStore, lang, t, products: storeProducts, settings } = useStore();
   const isAr = lang === 'ar';
   const cur = t('currency');
-  const isSuperAdmin = adminUser?.role === 'super_admin';
+  const canCreate = can('orders.create');
+  const canEdit = can('orders.edit');
+  const canApprovePayment = can('orders.approve_payment');
+  const canRefund = can('orders.refunds');
+  const canDelete = can('orders.delete');
+  const canExport = can('orders.export');
+  const canNotes = can('orders.internal_notes');
+  const canPii = can('orders.customer_pii');
+  const canPaymentDetails = can('orders.payment_details');
+  const canCodSettle = can('finance.cod_settle');
+  const canCustomersView = can('customers.view');
+  const canProductsView = can('products.view');
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -137,13 +151,18 @@ export function AdminOrders() {
   const [loading, setLoading] = useState(true);
   const [copiedOrderNum, setCopiedOrderNum] = useState<string | null>(null);
 
-  // Filters
+  // Filters & Pagination
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [voiceFilter, setVoiceFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'highest' | 'lowest'>('newest');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalOrdersCount, setTotalOrdersCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   // Multi-select for Bulk Print & Shipping CSV Export
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -187,6 +206,9 @@ export function AdminOrders() {
   const [draftAmountDueNow, setDraftAmountDueNow] = useState<string>('');
   const [draftItems, setDraftItems] = useState<EditableLineItem[]>([]);
   const [addEditProdId, setAddEditProdId] = useState<string>('');
+  const [refundAmountInput, setRefundAmountInput] = useState<string>('');
+  const [refundStatusInput, setRefundStatusInput] = useState<RefundStatus>('executed');
+  const [refundReasonInput, setRefundReasonInput] = useState<string>('');
 
   const [updating, setUpdating] = useState(false);
 
@@ -196,7 +218,7 @@ export function AdminOrders() {
   );
 
   const governorates = useMemo(() => {
-    const rates = settings?.shipping?.governorateRates || { Cairo: 60, Giza: 60, Alexandria: 75 };
+    const rates = settings?.shipping?.governorateRates || { Cairo: 97, Giza: 97, Alexandria: 102 };
     return Object.keys(rates);
   }, [settings]);
 
@@ -227,15 +249,27 @@ export function AdminOrders() {
         const qs = new URLSearchParams();
         if (search.trim()) qs.set('search', search.trim());
         if (statusFilter !== 'all') qs.set('status', statusFilter);
+        if (paymentStatusFilter !== 'all') qs.set('paymentStatus', paymentStatusFilter);
         if (paymentFilter !== 'all') qs.set('paymentMethod', paymentFilter);
         if (dateFrom) qs.set('dateFrom', dateFrom);
         if (dateTo) qs.set('dateTo', dateTo);
+        qs.set('sort', sortBy);
+        qs.set('paginated', '1');
+        qs.set('page', String(page));
+        qs.set('limit', '25');
 
-        const [rows, custRows] = await Promise.all([
-          adminFetch<Order[]>(`/api/admin/orders?${qs.toString()}`),
-          adminFetch<Customer[]>('/api/admin/customers').catch(() => [] as Customer[]),
+        const [ordersPayload, custRows] = await Promise.all([
+          adminFetch<PaginatedOrdersResponse | Order[]>(`/api/admin/orders?${qs.toString()}`),
+          canCustomersView
+            ? adminFetch<Customer[]>('/api/admin/customers').catch(() => [] as Customer[])
+            : Promise.resolve([] as Customer[]),
         ]);
+        const rows = Array.isArray(ordersPayload) ? ordersPayload : ordersPayload.items || [];
+        const total = Array.isArray(ordersPayload) ? rows.length : ordersPayload.total ?? rows.length;
+        const pages = Array.isArray(ordersPayload) ? 1 : ordersPayload.totalPages ?? 1;
         setOrders(rows);
+        setTotalOrdersCount(total);
+        setTotalPages(pages);
         if (custRows.length > 0) setCustomers(custRows);
         setSelectedOrder((prev) => (prev ? rows.find((r) => r.id === prev.id) || prev : null));
       } catch (err) {
@@ -246,14 +280,22 @@ export function AdminOrders() {
         if (!silent) setLoading(false);
       }
     },
-    [adminFetch, dateFrom, dateTo, paymentFilter, search, showToast, statusFilter]
+    [adminFetch, canCustomersView, dateFrom, dateTo, page, paymentFilter, paymentStatusFilter, search, showToast, sortBy, statusFilter]
   );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, paymentStatusFilter, paymentFilter, dateFrom, dateTo, sortBy]);
 
   useEffect(() => {
     void load(false);
   }, [load]);
 
   useEffect(() => {
+    if (!canProductsView) {
+      if (storeProducts[0]) setAddEditProdId((prev) => prev || String(storeProducts[0].id));
+      return;
+    }
     adminFetch<Product[]>('/api/admin/products')
       .then((list) => {
         setAdminProducts(list);
@@ -262,7 +304,7 @@ export function AdminOrders() {
       .catch(() => {
         if (storeProducts[0]) setAddEditProdId((prev) => prev || String(storeProducts[0].id));
       });
-  }, [adminFetch, storeProducts]);
+  }, [adminFetch, canProductsView, storeProducts]);
 
   useAdminLiveSync(() => {
     void load(true);
@@ -296,6 +338,7 @@ export function AdminOrders() {
   };
 
   const handleExportShippingCsv = () => {
+    if (!canExport) return;
     const list = selectedOrdersList.length > 0 ? selectedOrdersList : filteredOrders;
     if (list.length === 0) {
       showToast(isAr ? 'لا توجد طلبات للتصدير.' : 'No orders to export.', 'error');
@@ -304,11 +347,10 @@ export function AdminOrders() {
     const headers = [
       'Order Number',
       'Customer Name',
-      'Phone',
-      'WhatsApp',
+      ...(canPii ? ['Phone', 'WhatsApp'] : []),
       'Governorate',
       'City',
-      'Address',
+      ...(canPii ? ['Address'] : []),
       'Items Summary',
       'Total Pieces',
       'Grand Total (EGP)',
@@ -334,11 +376,10 @@ export function AdminOrders() {
       return [
         ord.order_number,
         ord.customer_name,
-        ord.phone,
-        ord.whatsapp || ord.phone,
+        ...(canPii ? [ord.phone, ord.whatsapp || ord.phone] : []),
         ord.governorate,
         ord.city || '',
-        ord.address,
+        ...(canPii ? [ord.address] : []),
         itemsText,
         totalPcs,
         ord.total_amount,
@@ -357,7 +398,7 @@ export function AdminOrders() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `bimmypo-shipping-sheet-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `2b-SAYS-shipping-sheet-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -372,7 +413,7 @@ export function AdminOrders() {
   const syncDraftsFromOrder = (ord: Order) => {
     setEditingOrderBody(false);
     setInternalNotes(ord.internal_notes || '');
-    setShippingCarrier(ord.shipping_carrier || '');
+    setShippingCarrier(ord.shipping_carrier || 'Bosta');
     setTrackingCode(ord.tracking_code || '');
     setTrackingNote(ord.tracking_note || '');
     setDraftOrderStatus(ord.order_status);
@@ -409,6 +450,11 @@ export function AdminOrders() {
         quantity: Number(it.quantity || 1),
       }))
     );
+    setRefundAmountInput(ord.refunded_amount && ord.refunded_amount > 0 ? String(ord.refunded_amount) : '');
+    setRefundStatusInput(
+      ord.refund_status && ord.refund_status !== 'none' ? ord.refund_status : 'executed'
+    );
+    setRefundReasonInput(ord.refund_reason || '');
   };
 
   const openOrder = (ord: Order) => {
@@ -450,30 +496,32 @@ export function AdminOrders() {
 
   const hasUnsavedOrderChanges = Boolean(
     selectedOrder &&
-      (draftOrderStatus !== selectedOrder.order_status ||
-        draftPaymentMethod !== selectedOrder.payment_method ||
-        draftPaymentStatus !== selectedOrder.payment_status ||
-        draftVoiceStatus !== (selectedOrder.voice_status || 'not_needed') ||
-        draftVoiceNote !== (selectedOrder.voice_note || '') ||
-        draftCodSettled !== Boolean(selectedOrder.cod_settled) ||
-        internalNotes !== (selectedOrder.internal_notes || '') ||
-        shippingCarrier !== (selectedOrder.shipping_carrier || '') ||
-        trackingCode !== (selectedOrder.tracking_code || '') ||
-        trackingNote !== (selectedOrder.tracking_note || '') ||
-        draftCustomerName !== (selectedOrder.customer_name || '') ||
-        draftPhone !== (selectedOrder.phone || '') ||
-        draftWhatsapp !== (selectedOrder.whatsapp || selectedOrder.phone || '') ||
-        draftGovernorate !== (selectedOrder.governorate || '') ||
-        draftCity !== (selectedOrder.city || '') ||
-        draftAddress !== (selectedOrder.address || '') ||
-        draftNotes !== (selectedOrder.notes || '') ||
-        draftOrderSource !== (selectedOrder.order_source || 'website') ||
-        draftShippingCost !== Number(selectedOrder.shipping_cost || 0) ||
-        draftDiscountAmount !== Number(selectedOrder.discount_amount || 0) ||
-        draftPaymentPlan !== (selectedOrder.payment_plan === 'full_100' ? 'full_100' : 'deposit_50') ||
-        (draftAmountDueNow !== '' &&
-          Number(draftAmountDueNow) !== Number(selectedOrder.amount_due_now ?? -1)) ||
-        itemsModified)
+      ((canEdit &&
+        (draftOrderStatus !== selectedOrder.order_status ||
+          draftPaymentMethod !== selectedOrder.payment_method ||
+          draftVoiceStatus !== (selectedOrder.voice_status || 'not_needed') ||
+          draftVoiceNote !== (selectedOrder.voice_note || '') ||
+          shippingCarrier !== (selectedOrder.shipping_carrier || '') ||
+          trackingCode !== (selectedOrder.tracking_code || '') ||
+          trackingNote !== (selectedOrder.tracking_note || '') ||
+          draftGovernorate !== (selectedOrder.governorate || '') ||
+          draftCity !== (selectedOrder.city || '') ||
+          draftNotes !== (selectedOrder.notes || '') ||
+          draftOrderSource !== (selectedOrder.order_source || 'website') ||
+          draftShippingCost !== Number(selectedOrder.shipping_cost || 0) ||
+          draftDiscountAmount !== Number(selectedOrder.discount_amount || 0) ||
+          draftPaymentPlan !== (selectedOrder.payment_plan === 'full_100' ? 'full_100' : 'deposit_50') ||
+          (draftAmountDueNow !== '' &&
+            Number(draftAmountDueNow) !== Number(selectedOrder.amount_due_now ?? -1)) ||
+          itemsModified ||
+          (canPii &&
+            (draftCustomerName !== (selectedOrder.customer_name || '') ||
+              draftPhone !== (selectedOrder.phone || '') ||
+              draftWhatsapp !== (selectedOrder.whatsapp || selectedOrder.phone || '') ||
+              draftAddress !== (selectedOrder.address || ''))))) ||
+        (canApprovePayment && draftPaymentStatus !== selectedOrder.payment_status) ||
+        (canCodSettle && draftCodSettled !== Boolean(selectedOrder.cod_settled)) ||
+        (canNotes && internalNotes !== (selectedOrder.internal_notes || '')))
   );
 
   const updateOrder = async (extraPayload: Record<string, unknown> = {}) => {
@@ -486,45 +534,54 @@ export function AdminOrders() {
     try {
       const methodChanged = draftPaymentMethod !== selectedOrder.payment_method;
       const bodyPayload: Record<string, unknown> = {
-        order_status: draftOrderStatus,
-        payment_method: draftPaymentMethod,
-        ...(methodChanged ? { payment_method_label: '' } : {}),
-        payment_status: draftPaymentStatus,
-        voice_status: draftVoiceStatus,
-        voice_note: draftVoiceNote,
-        cod_settled: draftCodSettled,
-        internal_notes: internalNotes,
-        shipping_carrier: shippingCarrier,
-        tracking_code: trackingCode,
-        tracking_note: trackingNote,
-        customer_name: draftCustomerName.trim() || selectedOrder.customer_name,
-        phone: draftPhone.trim() || selectedOrder.phone,
-        whatsapp: draftWhatsapp.trim() || draftPhone.trim() || selectedOrder.phone,
-        governorate: draftGovernorate,
-        city: draftCity.trim(),
-        address: draftAddress.trim() || selectedOrder.address,
-        notes: draftNotes.trim(),
-        order_source: draftOrderSource,
-        shipping_cost: draftShippingCost,
-        discount_amount: draftDiscountAmount,
-        payment_plan: draftPaymentPlan,
-        amount_due_now: editedPaidNow,
-        ...(itemsModified
-          ? {
-              items: draftItems.map((it) => ({
-                id: it.id,
-                product_id: it.product_id,
-                product_name: it.product_name,
-                product_sku: it.product_sku,
-                product_image: it.product_image,
-                variant_label: it.variant_label,
-                unit_price: it.unit_price,
-                quantity: it.quantity,
-              })),
-            }
-          : {}),
-        ...extraPayload,
+        expected_updated_at: selectedOrder.updated_at,
       };
+      if (canEdit) {
+        bodyPayload.order_status = draftOrderStatus;
+        bodyPayload.payment_method = draftPaymentMethod;
+        if (methodChanged) bodyPayload.payment_method_label = '';
+        bodyPayload.voice_status = draftVoiceStatus;
+        bodyPayload.voice_note = draftVoiceNote;
+        bodyPayload.shipping_carrier = shippingCarrier;
+        bodyPayload.tracking_code = trackingCode;
+        bodyPayload.tracking_note = trackingNote;
+        bodyPayload.governorate = draftGovernorate;
+        bodyPayload.city = draftCity.trim();
+        bodyPayload.notes = draftNotes.trim();
+        bodyPayload.order_source = draftOrderSource;
+        bodyPayload.shipping_cost = draftShippingCost;
+        bodyPayload.discount_amount = draftDiscountAmount;
+        bodyPayload.payment_plan = draftPaymentPlan;
+        bodyPayload.amount_due_now = editedPaidNow;
+        if (canPii) {
+          bodyPayload.customer_name = draftCustomerName.trim() || selectedOrder.customer_name;
+          bodyPayload.phone = draftPhone.trim() || selectedOrder.phone;
+          bodyPayload.whatsapp = draftWhatsapp.trim() || draftPhone.trim() || selectedOrder.phone;
+          bodyPayload.address = draftAddress.trim() || selectedOrder.address;
+        }
+        if (itemsModified) {
+          bodyPayload.items = draftItems.map((it) => ({
+            id: it.id,
+            product_id: it.product_id,
+            product_name: it.product_name,
+            product_sku: it.product_sku,
+            product_image: it.product_image,
+            variant_label: it.variant_label,
+            unit_price: it.unit_price,
+            quantity: it.quantity,
+          }));
+        }
+      }
+      if (canApprovePayment && draftPaymentStatus !== selectedOrder.payment_status) {
+        bodyPayload.payment_status = draftPaymentStatus;
+      }
+      if (canCodSettle && draftCodSettled !== Boolean(selectedOrder.cod_settled)) {
+        bodyPayload.cod_settled = draftCodSettled;
+      }
+      if (canNotes && internalNotes !== (selectedOrder.internal_notes || '')) {
+        bodyPayload.internal_notes = internalNotes;
+      }
+      Object.assign(bodyPayload, extraPayload);
 
       const updated = await adminFetch<Order>(`/api/admin/orders/${selectedOrder.id}`, {
         method: 'PUT',
@@ -536,7 +593,11 @@ export function AdminOrders() {
       showToast(isAr ? 'تم حفظ جميع تعديلات الطلب بنجاح.' : 'Order changes saved.');
       await refreshStore();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Update failed', 'error');
+      const msg = err instanceof Error ? err.message : 'Update failed';
+      showToast(msg, 'error');
+      if (/another session|already approved|already rejected|already been executed/i.test(msg)) {
+        await load(true);
+      }
     } finally {
       setUpdating(false);
     }
@@ -558,13 +619,13 @@ export function AdminOrders() {
     ['pending', 'pending_verification', 'rejected', 'refunded'].includes(ord.payment_status);
 
   const promptDeleteOrder = (ord: Order) => {
-    if (!isSuperAdmin) return;
+    if (!canDelete) return;
     setConfirmTestDelete(false);
     setDeleteTargetOrder(ord);
   };
 
   const handleConfirmDeleteOrder = async () => {
-    if (!deleteTargetOrder || !isSuperAdmin) return;
+    if (!deleteTargetOrder || !canDelete) return;
     const incomplete = isOrderIncomplete(deleteTargetOrder);
     if (!incomplete && !confirmTestDelete) return;
     setDeleting(true);
@@ -622,32 +683,41 @@ export function AdminOrders() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950">
-            {isAr ? 'إدارة الطلبات' : 'Orders Management'}
-          </h1>
-          <p className="text-xs text-zinc-500">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950">
+              {isAr ? 'إدارة الطلبات' : 'Orders Management'}
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-md bg-zinc-950 text-white text-xs font-bold tabular-nums">
+              {totalOrdersCount.toLocaleString()} {isAr ? 'طلب' : 'orders'}
+            </span>
+          </div>
+          <p className="text-xs text-zinc-500 mt-0.5">
             {isAr
               ? 'إنشاء طلبات يدوية، تتبع الصوت المخصص، طباعة جماعية، شيت الشحن، ورسائل واتساب جاهزة.'
               : 'Manual orders, custom voice tracking, bulk PDF print, shipping sheets, and 1-click WhatsApp templates.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setManualModalOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? 'إنشاء طلب يدوي' : 'New Manual Order'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportShippingCsv}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{isAr ? 'شيت الشحن Excel' : 'Shipping CSV'}</span>
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setManualModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isAr ? 'إنشاء طلب يدوي' : 'New Manual Order'}</span>
+            </button>
+          )}
+          {canExport && (
+            <button
+              type="button"
+              onClick={handleExportShippingCsv}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{isAr ? 'شيت الشحن Excel' : 'Shipping CSV'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void load(false)}
@@ -670,7 +740,7 @@ export function AdminOrders() {
               const val = e.target.value;
               setSearch(val);
               const trimmed = val.trim().toUpperCase();
-              if (trimmed.startsWith('13PX-') && trimmed.length >= 10) {
+              if ((trimmed.startsWith('2BS-') || trimmed.startsWith('13PX-')) && trimmed.length >= 9) {
                 const exact = orders.find((o) => o.order_number.toUpperCase() === trimmed);
                 if (exact) openOrder(exact);
               }
@@ -720,6 +790,19 @@ export function AdminOrders() {
         </select>
 
         <select
+          value={paymentStatusFilter}
+          onChange={(e) => setPaymentStatusFilter(e.target.value)}
+          className="w-full sm:w-auto h-10 sm:h-9 px-3 rounded-lg border border-zinc-200 bg-zinc-50 text-xs text-zinc-900"
+        >
+          <option value="all">{isAr ? 'كل حالات الدفع' : 'All Payment Statuses'}</option>
+          {PAYMENT_STATUSES.map((ps) => (
+            <option key={ps} value={ps}>
+              {getPaymentStatusLabel(ps, lang)}
+            </option>
+          ))}
+        </select>
+
+        <select
           value={paymentFilter}
           onChange={(e) => setPaymentFilter(e.target.value)}
           className="w-full sm:w-auto h-10 sm:h-9 px-3 rounded-lg border border-zinc-200 bg-zinc-50 text-xs text-zinc-900"
@@ -730,6 +813,17 @@ export function AdminOrders() {
               {isAr ? opt.ar : opt.en}
             </option>
           ))}
+        </select>
+
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'highest' | 'lowest')}
+          className="w-full sm:w-auto h-10 sm:h-9 px-3 rounded-lg border border-zinc-200 bg-zinc-50 text-xs text-zinc-900"
+        >
+          <option value="newest">{isAr ? 'الأحدث أولاً' : 'Newest First'}</option>
+          <option value="oldest">{isAr ? 'الأقدم أولاً' : 'Oldest First'}</option>
+          <option value="highest">{isAr ? 'الأعلى قيمة' : 'Highest Total'}</option>
+          <option value="lowest">{isAr ? 'الأقل قيمة' : 'Lowest Total'}</option>
         </select>
 
         <input
@@ -747,7 +841,7 @@ export function AdminOrders() {
       </div>
 
       {/* Bulk Action Bar (Appears when 1+ orders selected) */}
-      {selectedIds.length > 0 && (
+      {canExport && selectedIds.length > 0 && (
         <div className="px-4 py-3 rounded-xl bg-[#111111] text-white flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-bold">
             {isAr
@@ -833,9 +927,15 @@ export function AdminOrders() {
                       <p className="font-bold text-zinc-950 truncate">{ord.customer_name}</p>
                       {renderCustomerBadges(ord)}
                     </div>
-                    <a href={`tel:${ord.phone}`} className="tabular-nums text-zinc-500 underline-offset-2 hover:underline block">
-                      {ord.phone}
-                    </a>
+                    {canPii ? (
+                      <a href={`tel:${ord.phone}`} className="tabular-nums text-zinc-500 underline-offset-2 hover:underline block">
+                        {ord.phone}
+                      </a>
+                    ) : (
+                      <span className="tabular-nums text-zinc-400 block" dir="ltr">
+                        {ord.phone}
+                      </span>
+                    )}
                   </div>
                   <div className="text-end shrink-0 tabular-nums">
                     <p className="font-extrabold text-sm text-zinc-950">
@@ -865,17 +965,19 @@ export function AdminOrders() {
                     className="flex-1 h-9 rounded-lg bg-zinc-950 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'إدارة الطلب' : 'Manage'}</span>
+                    <span>{canEdit ? (isAr ? 'إدارة الطلب' : 'Manage') : isAr ? 'عرض الطلب' : 'View'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setReportOrder(ord)}
-                    className="h-9 px-3 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>PDF</span>
-                  </button>
-                  {isSuperAdmin && isOrderIncomplete(ord) && (
+                  {canExport && (
+                    <button
+                      type="button"
+                      onClick={() => setReportOrder(ord)}
+                      className="h-9 px-3 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>PDF</span>
+                    </button>
+                  )}
+                  {canDelete && isOrderIncomplete(ord) && (
                     <button
                       type="button"
                       onClick={() => promptDeleteOrder(ord)}
@@ -999,24 +1101,26 @@ export function AdminOrders() {
                       </td>
                       <td className="p-3.5 text-end">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setReportOrder(ord)}
-                            title={t('reportModalTitle')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-200 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            <span>PDF</span>
-                          </button>
+                          {canExport && (
+                            <button
+                              type="button"
+                              onClick={() => setReportOrder(ord)}
+                              title={t('reportModalTitle')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-200 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>PDF</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openOrder(ord)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-200 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>{isAr ? 'إدارة' : 'Manage'}</span>
+                            <span>{canEdit ? (isAr ? 'إدارة' : 'Manage') : isAr ? 'عرض' : 'View'}</span>
                           </button>
-                          {isSuperAdmin && isOrderIncomplete(ord) && (
+                          {canDelete && isOrderIncomplete(ord) && (
                             <button
                               type="button"
                               onClick={() => promptDeleteOrder(ord)}
@@ -1036,6 +1140,35 @@ export function AdminOrders() {
           </table>
         </div>
       </div>
+
+      {/* Pagination Bar */}
+      {totalOrdersCount > 0 && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white border border-zinc-200 text-xs">
+          <span className="text-zinc-600 tabular-nums">
+            {isAr
+              ? `عرض ${filteredOrders.length} طلب في هذه الصفحة من إجمالي ${totalOrdersCount.toLocaleString()} طلب (صفحة ${page} من ${totalPages})`
+              : `Showing ${filteredOrders.length} orders on this page out of ${totalOrdersCount.toLocaleString()} matching (Page ${page} of ${totalPages})`}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
+            >
+              {isAr ? 'السابق' : 'Previous'}
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
+            >
+              {isAr ? 'التالي' : 'Next'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Order Details, WhatsApp Templates, Voice Production & Full Order Editor Modal */}
       {selectedOrder && (
@@ -1074,27 +1207,31 @@ export function AdminOrders() {
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingOrderBody((v) => !v)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                    editingOrderBody
-                      ? 'bg-amber-50 border-amber-400 text-amber-900'
-                      : 'border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50'
-                  }`}
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>{editingOrderBody ? (isAr ? 'إخفاء تعديل المنتجات' : 'Hide Full Editor') : isAr ? 'تعديل الطلب والمنتجات' : 'Edit Order & Items'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReportOrder(selectedOrder)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-semibold cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'تقرير PDF وباركود' : 'PDF Report'}</span>
-                </button>
-                {isSuperAdmin && (
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingOrderBody((v) => !v)}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                      editingOrderBody
+                        ? 'bg-amber-50 border-amber-400 text-amber-900'
+                        : 'border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50'
+                    }`}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>{editingOrderBody ? (isAr ? 'إخفاء تعديل المنتجات' : 'Hide Full Editor') : isAr ? 'تعديل الطلب والمنتجات' : 'Edit Order & Items'}</span>
+                  </button>
+                )}
+                {canExport && (
+                  <button
+                    type="button"
+                    onClick={() => setReportOrder(selectedOrder)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'تقرير PDF وباركود' : 'PDF Report'}</span>
+                  </button>
+                )}
+                {canDelete && (
                   <button
                     type="button"
                     onClick={() => promptDeleteOrder(selectedOrder)}
@@ -1154,17 +1291,19 @@ export function AdminOrders() {
                 )}
 
               {/* Smart Status-Gated WhatsApp Communication Panel */}
-              <WhatsAppDispatchPanel
-                order={selectedOrder}
-                hasUnsavedChanges={hasUnsavedOrderChanges}
-                onOrderUpdated={(updated) => {
-                  setSelectedOrder(updated);
-                  setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-                }}
-              />
+              {canPii && (canEdit || canNotes) && (
+                <WhatsAppDispatchPanel
+                  order={selectedOrder}
+                  hasUnsavedChanges={hasUnsavedOrderChanges}
+                  onOrderUpdated={(updated) => {
+                    setSelectedOrder(updated);
+                    setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+                  }}
+                />
+              )}
 
               {/* Customer, Address & Full Order Editor */}
-              {editingOrderBody ? (
+              {canEdit && editingOrderBody ? (
                 <div className="p-4 rounded-xl bg-amber-50/40 border border-amber-300 space-y-4 text-xs">
                   <div className="flex items-center justify-between">
                     <p className="font-bold text-amber-950">
@@ -1461,7 +1600,7 @@ export function AdminOrders() {
                   </div>
 
                   {/* Order Line Items Table */}
-                  <div className="border border-zinc-200 rounded-xl overflow-hidden">
+                  <div className="border border-zinc-200 rounded-xl overflow-x-auto">
                     <table className="w-full text-xs">
                       <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500">
                         <tr>
@@ -1520,7 +1659,7 @@ export function AdminOrders() {
               )}
 
               {/* InstaPay / Transfer Proof Verification Panel */}
-              {(selectedOrder.payment_method === 'instapay' || Boolean(selectedOrder.payment_proof_url)) && (
+              {(canPaymentDetails || canApprovePayment) && (selectedOrder.payment_method === 'instapay' || Boolean(selectedOrder.payment_proof_url)) && (
                 <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50/60 space-y-3 no-print">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -1529,81 +1668,143 @@ export function AdminOrders() {
                       </p>
                       <p className="text-xs text-zinc-600 font-mono mt-0.5">
                         {Number(selectedOrder.amount_due_now ?? selectedOrder.total_amount).toLocaleString()} {cur} /{' '}
-                        {isAr ? 'المرجع:' : 'Ref:'} {selectedOrder.transaction_ref || (isAr ? 'غير مرفق' : 'Not provided')} /{' '}
+                        {canPaymentDetails && (
+                          <>
+                            {isAr ? 'المرجع:' : 'Ref:'} {selectedOrder.transaction_ref || (isAr ? 'غير مرفق' : 'Not provided')} /{' '}
+                          </>
+                        )}
                         <span className="font-semibold text-zinc-900">{getPaymentStatusLabel(selectedOrder.payment_status, lang)}</span>
                       </p>
                     </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={updating}
-                        onClick={() => void updateOrder({ paymentAction: 'approve' })}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{isAr ? 'اعتماد الدفع' : 'Approve Payment'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={updating}
-                        onClick={() => void updateOrder({ paymentAction: 'reject' })}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>{isAr ? 'رفض الإيصال' : 'Reject Proof'}</span>
-                      </button>
-                    </div>
+                    {canApprovePayment && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={
+                            updating ||
+                            selectedOrder.payment_status === 'paid' ||
+                            ['cancelled', 'refunded'].includes(selectedOrder.order_status)
+                          }
+                          onClick={() => void updateOrder({ paymentAction: 'approve' })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-45 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'اعتماد الدفع' : 'Approve Payment'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            updating ||
+                            selectedOrder.payment_status === 'rejected' ||
+                            ['cancelled', 'refunded'].includes(selectedOrder.order_status)
+                          }
+                          onClick={() => void updateOrder({ paymentAction: 'reject' })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-45 cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'رفض الإيصال' : 'Reject Proof'}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  {safeImageSrc(selectedOrder.payment_proof_url) && (() => {
-                    const safeProofUrl = safeImageSrc(selectedOrder.payment_proof_url);
+                  {canPaymentDetails && selectedOrder.duplicate_proof_warning && (
+                    <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold">
+                          {isAr ? 'تحذير: احتمال تكرار إيصال التحويل' : 'Duplicate Receipt Warning'}
+                        </p>
+                        <p className="text-[11px] mt-0.5">{selectedOrder.duplicate_proof_warning}</p>
+                      </div>
+                    </div>
+                  )}
+                  {canPaymentDetails && safeProofSrc(selectedOrder.payment_proof_url) && (() => {
+                    const safeProofUrl = safeProofSrc(selectedOrder.payment_proof_url);
+                    const isPdfProof =
+                      safeProofUrl.split('?')[0].toLowerCase().endsWith('.pdf') ||
+                      safeProofUrl.startsWith('data:application/pdf');
                     return (
                     <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg bg-white border border-zinc-200">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProofZoom(1);
-                          setProofLightboxUrl(safeProofUrl || null);
-                        }}
-                        className="relative w-32 h-36 bg-zinc-100 rounded-lg border border-zinc-200 overflow-hidden shrink-0 group cursor-pointer"
-                        title={isAr ? 'اضغط لتكبير الإيصال بالكامل' : 'Click to zoom full receipt'}
-                      >
-                        <img
-                          src={safeProofUrl}
-                          alt="InstaPay Transfer Proof"
-                          className="w-full h-full object-contain"
-                        />
-                        <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                          <ZoomIn className="w-5 h-5" />
-                        </span>
-                      </button>
+                      {isPdfProof ? (
+                        <a
+                          href={safeProofUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-32 h-36 bg-zinc-100 rounded-lg border border-zinc-200 flex flex-col items-center justify-center gap-2 shrink-0 text-zinc-800 hover:bg-zinc-200/70 transition-colors"
+                        >
+                          <FileText className="w-8 h-8 text-red-600" />
+                          <span className="text-[11px] font-bold">PDF Receipt</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProofZoom(1);
+                            setProofLightboxUrl(safeProofUrl || null);
+                          }}
+                          className="relative w-32 h-36 bg-zinc-100 rounded-lg border border-zinc-200 overflow-hidden shrink-0 group cursor-pointer"
+                          title={isAr ? 'اضغط لتكبير الإيصال بالكامل' : 'Click to zoom full receipt'}
+                        >
+                          <img
+                            src={safeProofUrl}
+                            alt="InstaPay Transfer Proof"
+                            className="w-full h-full object-contain"
+                          />
+                          <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                            <ZoomIn className="w-5 h-5" />
+                          </span>
+                        </button>
+                      )}
                       <div className="space-y-2 text-xs">
                         <p className="font-semibold text-zinc-900">
-                          {isAr ? 'صورة إيصال التحويل المرفقة من العميل' : 'Customer Uploaded Transfer Receipt'}
+                          {isPdfProof
+                            ? isAr
+                              ? 'ملف إيصال التحويل المرفق من العميل (PDF)'
+                              : 'Customer Uploaded Transfer Receipt (PDF)'
+                            : isAr
+                            ? 'صورة إيصال التحويل المرفقة من العميل'
+                            : 'Customer Uploaded Transfer Receipt'}
                         </p>
                         <p className="text-[11px] text-zinc-500">
-                          {isAr
+                          {isPdfProof
+                            ? isAr
+                              ? 'افتح ملف الـ PDF أو قم بتحميله لمراجعة المبلغ ورقم المرجع قبل الاعتماد.'
+                              : 'Open or download the PDF receipt to verify the amount and reference before approving.'
+                            : isAr
                             ? 'اضغط على الصورة لعرضها بالحجم الكامل والتأكد من المبلغ ورقم المرجع.'
                             : 'Click the receipt to inspect full-size with zoom before approving.'}
                         </p>
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setProofZoom(1);
-                              setProofLightboxUrl(safeProofUrl || null);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-semibold hover:bg-zinc-800 cursor-pointer"
-                          >
-                            <ZoomIn className="w-3.5 h-3.5" />
-                            <span>{isAr ? 'تكبير الإيصال' : 'Inspect Full Size'}</span>
-                          </button>
+                          {isPdfProof ? (
+                            <a
+                              href={safeProofUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-semibold hover:bg-zinc-800"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'فتح ملف الإيصال (PDF)' : 'Open PDF Receipt'}</span>
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProofZoom(1);
+                                setProofLightboxUrl(safeProofUrl || null);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-semibold hover:bg-zinc-800 cursor-pointer"
+                            >
+                              <ZoomIn className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'تكبير الإيصال' : 'Inspect Full Size'}</span>
+                            </button>
+                          )}
                           <a
                             href={safeProofUrl}
-                            download={`proof-${selectedOrder.order_number}`}
+                            download={`proof-${selectedOrder.order_number}${isPdfProof ? '.pdf' : ''}`}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-zinc-800 text-xs font-semibold hover:bg-zinc-50"
                           >
                             <Download className="w-3.5 h-3.5" />
-                            <span>{isAr ? 'تحميل الصورة' : 'Download'}</span>
+                            <span>{isAr ? 'تحميل الإيصال' : 'Download'}</span>
                           </a>
                         </div>
                       </div>
@@ -1613,207 +1814,320 @@ export function AdminOrders() {
                 </div>
               )}
 
+              {/* Partial / Full Refund Management Panel */}
+              {(() => {
+                const dueNowVal =
+                  selectedOrder.amount_due_now !== undefined
+                    ? Number(selectedOrder.amount_due_now)
+                    : selectedOrder.payment_plan === 'full_100'
+                    ? selectedOrder.total_amount
+                    : Math.round(selectedOrder.total_amount * 0.5);
+                const remCodVal = Math.max(0, selectedOrder.total_amount - dueNowVal);
+                const confirmedPaidVal =
+                  (selectedOrder.payment_status === 'paid' ? dueNowVal : 0) +
+                  (remCodVal > 0 && selectedOrder.cod_settled ? remCodVal : 0);
+                const hasExistingRefund = Number(selectedOrder.refunded_amount || 0) > 0;
+                if ((!canRefund && !hasExistingRefund) || (confirmedPaidVal <= 0 && !hasExistingRefund)) return null;
+                return (
+                  <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/40 space-y-3 no-print">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-rose-950">
+                          {isAr ? 'إدارة الاسترداد الجزئي أو الكلي (Refunds)' : 'Partial / Full Refund Management'}
+                        </p>
+                        <p className="text-[11px] text-rose-800 mt-0.5 tabular-nums">
+                          {isAr
+                            ? `إجمالي المدفوع المؤكد: ${confirmedPaidVal.toLocaleString()} ${cur}`
+                            : `Confirmed Paid: ${confirmedPaidVal.toLocaleString()} ${cur}`}
+                          {hasExistingRefund && (
+                            <>
+                              {' · '}
+                              {isAr
+                                ? `مسترد حالياً: ${Number(selectedOrder.refunded_amount || 0).toLocaleString()} ${cur} (${selectedOrder.refund_status})`
+                                : `Refunded: ${Number(selectedOrder.refunded_amount || 0).toLocaleString()} ${cur} (${selectedOrder.refund_status})`}
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    {canRefund && selectedOrder.order_status !== 'refunded' && confirmedPaidVal > 0 && (
+                      <div className="grid sm:grid-cols-4 gap-2.5 items-end">
+                        <div>
+                          <label className="block text-[11px] font-bold text-rose-900 mb-1">
+                            {isAr ? `مبلغ الاسترداد (${cur})` : `Refund Amount (${cur})`}
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={confirmedPaidVal}
+                            step="0.01"
+                            value={refundAmountInput}
+                            onChange={(e) => setRefundAmountInput(e.target.value)}
+                            placeholder={String(confirmedPaidVal)}
+                            className="w-full h-9 px-3 rounded-lg border border-rose-200 bg-white text-xs tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-rose-900 mb-1">
+                            {isAr ? 'مرحلة الاسترداد' : 'Refund Stage'}
+                          </label>
+                          <select
+                            value={refundStatusInput}
+                            onChange={(e) => setRefundStatusInput(e.target.value as RefundStatus)}
+                            className="w-full h-9 px-2.5 rounded-lg border border-rose-200 bg-white text-xs"
+                          >
+                            <option value="requested">{isAr ? 'مطلوب (Requested)' : 'Requested'}</option>
+                            <option value="approved">{isAr ? 'معتمد (Approved)' : 'Approved'}</option>
+                            <option value="executed">{isAr ? 'منفذ (Executed)' : 'Executed'}</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-rose-900 mb-1">
+                            {isAr ? 'سبب الاسترداد' : 'Reason'}
+                          </label>
+                          <input
+                            type="text"
+                            value={refundReasonInput}
+                            onChange={(e) => setRefundReasonInput(e.target.value)}
+                            placeholder={isAr ? 'مثال: تعديل سعر / إرجاع جزئي...' : 'e.g. Partial return...'}
+                            className="w-full h-9 px-3 rounded-lg border border-rose-200 bg-white text-xs"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={updating || !refundAmountInput || Number(refundAmountInput) <= 0}
+                          onClick={() =>
+                            void updateOrder({
+                              refund_amount: Number(refundAmountInput),
+                              refund_status: refundStatusInput,
+                              refund_reason: refundReasonInput.trim(),
+                            })
+                          }
+                          className="h-9 px-3 rounded-lg bg-rose-700 text-white text-xs font-bold hover:bg-rose-800 disabled:opacity-45 cursor-pointer"
+                        >
+                          {isAr ? 'تسجيل الاسترداد' : 'Record Refund'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Custom Voice Production Stage (Explicit Save Only!) */}
-              <div className="p-4 rounded-xl border border-zinc-200 space-y-3 no-print">
-                <p className="text-xs font-bold text-zinc-950 flex items-center gap-1.5">
-                  <Mic className="w-4 h-4 text-[#EC4858]" />
-                  <span>{isAr ? 'حالة تجهيز الصوت المخصص (Voice Module)' : 'Custom Voice Production Status'}</span>
-                </p>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <select
-                    value={draftVoiceStatus}
-                    onChange={(e) => setDraftVoiceStatus(e.target.value as VoiceStatus)}
-                    className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                  >
-                    {(Object.keys(VOICE_STATUS_META) as VoiceStatus[]).map((k) => (
-                      <option key={k} value={k}>
-                        {isAr ? VOICE_STATUS_META[k].ar : VOICE_STATUS_META[k].en}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    value={draftVoiceNote}
-                    onChange={(e) => setDraftVoiceNote(e.target.value)}
-                    placeholder={isAr ? 'ملاحظة الصوت (مثال: مقطع 20 ثانية بصوت الأب)...' : 'Voice clip details...'}
-                    className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                  />
-                </div>
-              </div>
-
-              {/* Tracking & Carrier Panel */}
-              <div className="p-4 rounded-xl border border-zinc-200 space-y-3 no-print">
-                <div className="flex items-center justify-between gap-2">
+              {canEdit && (
+                <div className="p-4 rounded-xl border border-zinc-200 space-y-3 no-print">
                   <p className="text-xs font-bold text-zinc-950 flex items-center gap-1.5">
-                    <Truck className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'مراحل تجهيز وتتبع الطلب' : 'Order Tracking & Fulfillment Stage'}</span>
+                    <Mic className="w-4 h-4 text-[#EC4858]" />
+                    <span>{isAr ? 'حالة تجهيز الصوت المخصص (Voice Module)' : 'Custom Voice Production Status'}</span>
                   </p>
-                  <span className="text-[11px] font-semibold text-zinc-600">
-                    {getOrderStatusLabel(draftOrderStatus, lang)}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {(
-                    [
-                      { status: 'processing', label: isAr ? 'تحت التجهيز' : 'Under Preparation' },
-                      { status: 'ready_for_shipping', label: isAr ? 'تم التجهيز' : 'Prepared & Ready' },
-                      { status: 'shipped', label: isAr ? 'تم الشحن' : 'Shipped' },
-                      { status: 'out_for_delivery', label: isAr ? 'خرج للتوصيل' : 'Out for Delivery' },
-                      { status: 'delivered', label: isAr ? 'تم التوصيل' : 'Delivered' },
-                    ] as const
-                  ).map((btn) => {
-                    const active = draftOrderStatus === btn.status;
-                    return (
-                      <button
-                        key={btn.status}
-                        type="button"
-                        disabled={updating}
-                        onClick={() => setDraftOrderStatus(btn.status)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-zinc-950 text-white border-zinc-950'
-                            : 'bg-zinc-50 text-zinc-700 border-zinc-300 hover:border-zinc-950'
-                        }`}
-                      >
-                        {btn.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid sm:grid-cols-3 gap-2.5 pt-1">
-                  <input
-                    type="text"
-                    value={shippingCarrier}
-                    onChange={(e) => setShippingCarrier(e.target.value)}
-                    placeholder={isAr ? 'شركة الشحن (مثال: بوسطة)' : 'Shipping carrier (e.g. Bosta)'}
-                    className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                  />
-                  <input
-                    type="text"
-                    value={trackingCode}
-                    onChange={(e) => setTrackingCode(e.target.value)}
-                    placeholder={isAr ? 'رقم التتبع / البوليصة' : 'Tracking / Waybill code'}
-                    className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs font-mono text-zinc-950"
-                  />
-                  <input
-                    type="text"
-                    value={trackingNote}
-                    onChange={(e) => setTrackingNote(e.target.value)}
-                    placeholder={isAr ? 'ملاحظة للعميل في التتبع' : 'Customer tracking note'}
-                    className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                  />
-                </div>
-              </div>
-
-              {/* Status, Payment, COD Settlement & Explicit Save Footer */}
-              <div className="p-4 rounded-xl border border-zinc-200 space-y-4 no-print">
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                      {isAr ? 'حالة الطلب الكاملة' : 'Order Status'}
-                    </label>
+                  <div className="grid sm:grid-cols-2 gap-3">
                     <select
-                      value={draftOrderStatus}
-                      onChange={(e) => setDraftOrderStatus(e.target.value as OrderStatus)}
-                      disabled={updating}
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                      value={draftVoiceStatus}
+                      onChange={(e) => setDraftVoiceStatus(e.target.value as VoiceStatus)}
+                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
                     >
-                      {ORDER_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {getOrderStatusLabel(st, lang)}
+                      {(Object.keys(VOICE_STATUS_META) as VoiceStatus[]).map((k) => (
+                        <option key={k} value={k}>
+                          {isAr ? VOICE_STATUS_META[k].ar : VOICE_STATUS_META[k].en}
                         </option>
                       ))}
                     </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                      {isAr ? 'طريقة الدفع' : 'Payment Method'}
-                    </label>
-                    <select
-                      value={draftPaymentMethod}
-                      onChange={(e) => setDraftPaymentMethod(e.target.value)}
-                      disabled={updating}
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                    >
-                      {PAYMENT_METHOD_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {isAr ? opt.ar : opt.en}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                      {isAr ? 'حالة الدفع' : 'Payment Status'}
-                    </label>
-                    <select
-                      value={draftPaymentStatus}
-                      onChange={(e) => setDraftPaymentStatus(e.target.value as PaymentStatus)}
-                      disabled={updating}
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                    >
-                      {PAYMENT_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {getPaymentStatusLabel(st, lang)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                      {isAr ? 'ملاحظات داخلية للإدارة' : 'Internal Staff Notes'}
-                    </label>
                     <input
                       type="text"
-                      value={internalNotes}
-                      onChange={(e) => setInternalNotes(e.target.value)}
-                      placeholder={isAr ? 'ملاحظة داخلية لفريق العمل...' : 'Internal staff note...'}
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                      value={draftVoiceNote}
+                      onChange={(e) => setDraftVoiceNote(e.target.value)}
+                      placeholder={isAr ? 'ملاحظة الصوت (مثال: مقطع 20 ثانية بصوت الأب)...' : 'Voice clip details...'}
+                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
                     />
                   </div>
                 </div>
+              )}
 
-                {editedCodRemaining > 0 && (
-                  <label className="flex items-center gap-2.5 p-3 rounded-lg bg-neutral-50 border border-neutral-200 text-xs cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draftCodSettled}
-                      onChange={(e) => setDraftCodSettled(e.target.checked)}
-                      className="w-4 h-4 rounded border-neutral-400"
-                    />
-                    <span className="font-semibold text-neutral-800">
-                      {isAr
-                        ? `تم استلام مبلغ التحصيل (${editedCodRemaining.toLocaleString()} ${cur}) من شركة الشحن وتسويته في الخزينة`
-                        : `COD (${editedCodRemaining.toLocaleString()} ${cur}) settled from courier into treasury`}
+              {/* Tracking & Carrier Panel */}
+              {canEdit && (
+                <div className="p-4 rounded-xl border border-zinc-200 space-y-3 no-print">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-zinc-950 flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'مراحل تجهيز وتتبع الطلب' : 'Order Tracking & Fulfillment Stage'}</span>
+                    </p>
+                    <span className="text-[11px] font-semibold text-zinc-600">
+                      {getOrderStatusLabel(draftOrderStatus, lang)}
                     </span>
-                  </label>
-                )}
+                  </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-200">
-                  <span className="text-xs text-zinc-500">
-                    {hasUnsavedOrderChanges
-                      ? isAr
-                        ? 'توجد تعديلات غير محفوظة — اضغط حفظ لتطبيقها'
-                        : 'Unsaved changes — click Save to apply'
-                      : isAr
-                      ? 'كل البيانات محفوظة'
-                      : 'All changes saved'}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={updating || !hasUnsavedOrderChanges}
-                    onClick={() => void updateOrder({})}
-                    className="px-5 h-10 rounded-lg bg-zinc-950 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
-                  >
-                    {updating ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ التعديلات' : 'Save Changes'}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        { status: 'processing', label: isAr ? 'تحت التجهيز' : 'Under Preparation' },
+                        { status: 'ready_for_shipping', label: isAr ? 'تم التجهيز' : 'Prepared & Ready' },
+                        { status: 'shipped', label: isAr ? 'تم الشحن' : 'Shipped' },
+                        { status: 'out_for_delivery', label: isAr ? 'خرج للتوصيل' : 'Out for Delivery' },
+                        { status: 'delivered', label: isAr ? 'تم التوصيل' : 'Delivered' },
+                      ] as const
+                    ).map((btn) => {
+                      const active = draftOrderStatus === btn.status;
+                      return (
+                        <button
+                          key={btn.status}
+                          type="button"
+                          disabled={updating}
+                          onClick={() => setDraftOrderStatus(btn.status)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-zinc-950 text-white border-zinc-950'
+                              : 'bg-zinc-50 text-zinc-700 border-zinc-300 hover:border-zinc-950'
+                          }`}
+                        >
+                          {btn.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-2.5 pt-1">
+                    <input
+                      type="text"
+                      value={shippingCarrier}
+                      onChange={(e) => setShippingCarrier(e.target.value)}
+                      placeholder={isAr ? 'شركة الشحن: بوسطة (Bosta)' : 'Shipping carrier: Bosta'}
+                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                    />
+                    <input
+                      type="text"
+                      value={trackingCode}
+                      onChange={(e) => setTrackingCode(e.target.value)}
+                      placeholder={isAr ? 'رقم التتبع / البوليصة' : 'Tracking / Waybill code'}
+                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs font-mono text-zinc-950"
+                    />
+                    <input
+                      type="text"
+                      value={trackingNote}
+                      onChange={(e) => setTrackingNote(e.target.value)}
+                      placeholder={isAr ? 'ملاحظة للعميل في التتبع' : 'Customer tracking note'}
+                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* Status, Payment, COD Settlement & Explicit Save Footer */}
+              {(canEdit || canApprovePayment || canNotes || canCodSettle) && (
+                <div className="p-4 rounded-xl border border-zinc-200 space-y-4 no-print">
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    {canEdit && (
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                          {isAr ? 'حالة الطلب الكاملة' : 'Order Status'}
+                        </label>
+                        <select
+                          value={draftOrderStatus}
+                          onChange={(e) => setDraftOrderStatus(e.target.value as OrderStatus)}
+                          disabled={updating}
+                          className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                        >
+                          {ORDER_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {getOrderStatusLabel(st, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {canEdit && (
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                          {isAr ? 'طريقة الدفع' : 'Payment Method'}
+                        </label>
+                        <select
+                          value={draftPaymentMethod}
+                          onChange={(e) => setDraftPaymentMethod(e.target.value)}
+                          disabled={updating}
+                          className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                        >
+                          {PAYMENT_METHOD_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {isAr ? opt.ar : opt.en}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {canApprovePayment && (
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                          {isAr ? 'حالة الدفع' : 'Payment Status'}
+                        </label>
+                        <select
+                          value={draftPaymentStatus}
+                          onChange={(e) => setDraftPaymentStatus(e.target.value as PaymentStatus)}
+                          disabled={updating}
+                          className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                        >
+                          {PAYMENT_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {getPaymentStatusLabel(st, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {canNotes && (
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                          {isAr ? 'ملاحظات داخلية للإدارة' : 'Internal Staff Notes'}
+                        </label>
+                        <input
+                          type="text"
+                          value={internalNotes}
+                          onChange={(e) => setInternalNotes(e.target.value)}
+                          placeholder={isAr ? 'ملاحظة داخلية لفريق العمل...' : 'Internal staff note...'}
+                          className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {canCodSettle && editedCodRemaining > 0 && (
+                    <label className="flex items-center gap-2.5 p-3 rounded-lg bg-neutral-50 border border-neutral-200 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draftCodSettled}
+                        onChange={(e) => setDraftCodSettled(e.target.checked)}
+                        className="w-4 h-4 rounded border-neutral-400"
+                      />
+                      <span className="font-semibold text-neutral-800">
+                        {isAr
+                          ? `تم استلام مبلغ التحصيل (${editedCodRemaining.toLocaleString()} ${cur}) من شركة الشحن وإضافته للكاش المتاح`
+                          : `COD (${editedCodRemaining.toLocaleString()} ${cur}) received from courier into available cash`}
+                      </span>
+                    </label>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-200">
+                    <span className="text-xs text-zinc-500">
+                      {hasUnsavedOrderChanges
+                        ? isAr
+                          ? 'توجد تعديلات غير محفوظة — اضغط حفظ لتطبيقها'
+                          : 'Unsaved changes — click Save to apply'
+                        : isAr
+                        ? 'كل البيانات محفوظة'
+                        : 'All changes saved'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={updating || !hasUnsavedOrderChanges}
+                      onClick={() => void updateOrder({})}
+                      className="px-5 h-10 rounded-lg bg-zinc-950 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      {updating ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ التعديلات' : 'Save Changes'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1857,8 +2171,8 @@ export function AdminOrders() {
         onClose={() => setBulkPrintOpen(false)}
       />
 
-      {/* Super-Admin-Only Delete Incomplete / Test Order Modal */}
-      {isSuperAdmin && deleteTargetOrder && (
+      {/* Delete Incomplete / Test Order Modal */}
+      {canDelete && deleteTargetOrder && (
         <div
           className="fixed inset-0 z-[140] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => !deleting && setDeleteTargetOrder(null)}

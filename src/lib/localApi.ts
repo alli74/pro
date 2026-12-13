@@ -20,7 +20,10 @@ import type {
   PaymentStatus,
   Product,
   ProductImage,
+  ProductReview,
   ProductVariant,
+  RefundStatus,
+  ReviewStatus,
   StoreSettings,
   VoiceStatus,
   WhatsAppMessageLog,
@@ -41,6 +44,7 @@ import {
   DEFAULT_STORE_SETTINGS,
 } from './localStoreSeed';
 import { getLocalizedProductText } from '../i18n';
+import { isValidReviewAvatarId } from './reviewAvatars';
 
 export const DB_STORAGE_KEY = '13playx_local_db_v1';
 export const STORE_SYNC_CHANNEL = 'bimmypo_store_sync_v1';
@@ -64,6 +68,87 @@ interface StoredOrder extends Order {
   idempotency_key?: string | null;
 }
 
+interface StoredReview extends ProductReview {
+  idempotency_key?: string | null;
+}
+
+interface StoredExpense extends Expense {
+  idempotency_key?: string | null;
+}
+
+const MAX_MONEY_AMOUNT = 100_000_000;
+
+function roundMoney(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function isValidCalendarDate(raw: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const [y, m, d] = raw.split('-').map(Number);
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function computeOrderFinancials(o: Order) {
+  const total = roundMoney(Math.max(0, Number(o.total_amount || 0)));
+  const dueNow = roundMoney(
+    o.amount_due_now !== undefined &&
+      o.amount_due_now !== null &&
+      Number.isFinite(Number(o.amount_due_now)) &&
+      Number(o.amount_due_now) >= 0
+      ? Math.min(total, Number(o.amount_due_now))
+      : o.payment_plan === 'full_100'
+      ? total
+      : Math.round(total * 0.5)
+  );
+  const remainingCod = roundMoney(Math.max(0, total - dueNow));
+  const isClosed = o.order_status === 'cancelled' || o.order_status === 'refunded';
+  const executedPartialRefund =
+    !isClosed && o.refund_status === 'executed'
+      ? roundMoney(Math.max(0, Math.min(total, Number(o.refunded_amount || 0))))
+      : 0;
+  const fullRefunded =
+    o.order_status === 'refunded'
+      ? roundMoney(Math.max(0, Math.min(total, Number(o.refunded_amount || total))))
+      : 0;
+
+  if (isClosed) {
+    return {
+      total,
+      dueNow,
+      remainingCod,
+      grossRevenue: 0,
+      cashCollected: 0,
+      pendingPrepayment: 0,
+      pendingCod: 0,
+      settledCod: 0,
+      refunded: fullRefunded,
+    };
+  }
+
+  const depositCollected = o.payment_status === 'paid' ? dueNow : 0;
+  const codCollected = remainingCod > 0 && Boolean(o.cod_settled) ? remainingCod : 0;
+  const confirmedPaid = roundMoney(depositCollected + codCollected);
+  const effectiveRefund = roundMoney(Math.min(confirmedPaid, executedPartialRefund));
+  const cashCollected = roundMoney(Math.max(0, confirmedPaid - effectiveRefund));
+  const grossRevenue = roundMoney(Math.max(0, total - effectiveRefund));
+  const pendingPrepayment = o.payment_status !== 'paid' ? dueNow : 0;
+  const pendingCod = remainingCod > 0 && !o.cod_settled ? remainingCod : 0;
+
+  return {
+    total,
+    dueNow,
+    remainingCod,
+    grossRevenue,
+    cashCollected,
+    pendingPrepayment,
+    pendingCod,
+    settledCod: codCollected,
+    refunded: effectiveRefund,
+  };
+}
+
 interface LocalDatabase {
   seedVersion?: number;
   nextIds: {
@@ -82,6 +167,7 @@ interface LocalDatabase {
     notification: number;
     activityLog: number;
     expense?: number;
+    review?: number;
   };
   users: StoredUser[];
   sessions: Record<string, StoredSession>;
@@ -93,7 +179,8 @@ interface LocalDatabase {
   coupons: Coupon[];
   customers: Customer[];
   orders: StoredOrder[];
-  expenses?: Expense[];
+  expenses?: StoredExpense[];
+  reviews?: StoredReview[];
   inventoryLogs: InventoryLog[];
   newsletter: Array<{ id: number; email: string; created_at: string }>;
   notifications: NotificationItem[];
@@ -171,6 +258,7 @@ function randomToken(): string {
 type Permission =
   | 'overview:read'
   | 'products:manage'
+  | 'reviews:manage'
   | 'categories:manage'
   | 'orders:manage'
   | 'customers:read'
@@ -186,6 +274,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
   super_admin: [
     'overview:read',
     'products:manage',
+    'reviews:manage',
     'categories:manage',
     'orders:manage',
     'customers:read',
@@ -200,6 +289,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
   admin: [
     'overview:read',
     'products:manage',
+    'reviews:manage',
     'categories:manage',
     'orders:manage',
     'customers:read',
@@ -211,7 +301,14 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'reports:read',
   ],
   order_manager: ['overview:read', 'orders:manage', 'customers:read', 'reports:read'],
-  product_manager: ['overview:read', 'products:manage', 'categories:manage', 'inventory:manage', 'homepage:manage'],
+  product_manager: ['overview:read', 'products:manage', 'reviews:manage', 'categories:manage', 'inventory:manage', 'homepage:manage'],
+  finance_manager: ['overview:read', 'orders:manage', 'reports:read'],
+  accountant: ['overview:read', 'reports:read'],
+  customer_support: ['overview:read', 'orders:manage', 'customers:read', 'reviews:manage'],
+  inventory_manager: ['overview:read', 'products:manage', 'categories:manage', 'inventory:manage'],
+  marketing_manager: ['overview:read', 'coupons:manage', 'homepage:manage', 'reviews:manage', 'reports:read'],
+  content_manager: ['overview:read', 'homepage:manage', 'cms:manage', 'categories:manage', 'reviews:manage'],
+  custom: [],
 };
 
 function createSeedDatabase(): LocalDatabase {
@@ -234,6 +331,7 @@ function createSeedDatabase(): LocalDatabase {
       notification: 1,
       activityLog: 1,
       expense: 1,
+      review: 1,
     },
     users: [],
     sessions: {},
@@ -246,6 +344,7 @@ function createSeedDatabase(): LocalDatabase {
     customers: [],
     orders: [],
     expenses: [],
+    reviews: [],
     inventoryLogs: [],
     newsletter: [],
     notifications: [],
@@ -384,7 +483,42 @@ function loadDb(): LocalDatabase {
       if (parsed && Array.isArray(parsed.products) && Array.isArray(parsed.categories)) {
         if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
         if (!parsed.nextIds.expense) parsed.nextIds.expense = parsed.expenses.length + 1;
-        if (migrateLegacyCatalogIfNeeded(parsed)) {
+        let migrated = migrateLegacyCatalogIfNeeded(parsed);
+        if (parsed.settings?.general) {
+          const g = parsed.settings.general;
+          if (!g.storeName || /^(13playx|bimmypo)$/i.test(g.storeName.trim())) {
+            g.storeName = '2b SAYS';
+            migrated = true;
+          }
+          if (!g.logoUrl || g.logoUrl.includes('photo_2026-12-07') || g.logoUrl.includes('image_f3d125c1')) {
+            g.logoUrl = DEFAULT_STORE_SETTINGS.general.logoUrl;
+            migrated = true;
+          }
+          if (!g.email || /@(13playx|bimmypo)\.com$/i.test(g.email.trim())) {
+            g.email = 'support@2bsays.com';
+            migrated = true;
+          }
+          if (g.description && /(13PlayX|bimmypo)/i.test(g.description)) {
+            g.description = g.description.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+            migrated = true;
+          }
+        }
+        if (parsed.settings?.seo) {
+          const seo = parsed.settings.seo;
+          if (seo.metaTitle && /(13PlayX|bimmypo)/i.test(seo.metaTitle)) {
+            seo.metaTitle = seo.metaTitle.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+            migrated = true;
+          }
+          if (seo.metaDescription && /(13PlayX|bimmypo)/i.test(seo.metaDescription)) {
+            seo.metaDescription = seo.metaDescription.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+            migrated = true;
+          }
+          if (!seo.ogImage || seo.ogImage.includes('photo_2026-12-07') || seo.ogImage.includes('image_f3d125c1')) {
+            seo.ogImage = DEFAULT_STORE_SETTINGS.seo.ogImage;
+            migrated = true;
+          }
+        }
+        if (migrated) {
           saveDb(parsed);
         } else {
           memoryDbFallback = parsed;
@@ -518,24 +652,29 @@ async function deletePdfBlob(orderNumber: string): Promise<void> {
   }
 }
 
-async function fileToCompactDataUrl(file: File): Promise<string> {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+async function fileToCompactDataUrl(file: File, allowPdf = false): Promise<string> {
+  const allowed = allowPdf
+    ? ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+    : ['image/jpeg', 'image/png', 'image/webp'];
   if (!allowed.includes(file.type)) {
-    throw new Error('Only JPG, PNG, and WEBP images are allowed');
+    throw new Error(
+      allowPdf
+        ? 'Only JPG, PNG, WEBP, and PDF receipts are allowed.'
+        : 'Only JPG, PNG, and WEBP images are allowed.'
+    );
   }
   if (file.size > 5 * 1024 * 1024) {
-    throw new Error('Image exceeds 5MB limit.');
+    throw new Error('File exceeds 5MB limit.');
   }
 
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onerror = () => reject(new Error('Failed to read uploaded file.'));
     reader.readAsDataURL(file);
   });
 
-  // Resize oversized camera/screenshot images so localStorage stays lightweight
-  if (typeof Image === 'undefined' || typeof document === 'undefined') {
+  if (file.type === 'application/pdf' || typeof Image === 'undefined' || typeof document === 'undefined') {
     return rawDataUrl;
   }
 
@@ -591,25 +730,58 @@ function recalculateCustomerStats(db: LocalDatabase, customerId: number | null |
   const activeOrders = allCustomerOrders.filter(
     (o) => !['cancelled', 'refunded'].includes(o.order_status)
   );
-  const returnedOrders = allCustomerOrders.filter(
-    (o) => ['cancelled', 'refunded'].includes(o.order_status)
-  );
+  const returnedOrders = allCustomerOrders.filter((o) => o.order_status === 'refunded');
   customer.orders_count = activeOrders.length;
   customer.returned_orders_count = returnedOrders.length;
-  customer.total_spent = activeOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+  customer.total_spent = roundMoney(
+    activeOrders.reduce((sum, o) => sum + computeOrderFinancials(hydrateOrder(o)).grossRevenue, 0)
+  );
 }
 
 function hydrateProduct(db: LocalDatabase, p: Product): Product {
   const cat = p.category_id ? db.categories.find((c) => c.id === p.category_id) : undefined;
+  const approvedReviews = (db.reviews || []).filter((r) => r.product_id === p.id && r.status === 'approved');
+  const reviewsCount = approvedReviews.length;
+  const averageRating =
+    reviewsCount > 0
+      ? Math.round((approvedReviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviewsCount) * 10) / 10
+      : 0;
   return {
     ...p,
     category_name: cat?.name,
     category_slug: cat?.slug,
+    average_rating: averageRating,
+    reviews_count: reviewsCount,
     images: [...(p.images || [])].sort((a, b) => b.is_primary - a.is_primary || a.sort_order - b.sort_order || a.id - b.id),
     variants: [...(p.variants || [])],
     specifications: [...(p.specifications || [])],
     tags: [...(p.tags || [])],
   };
+}
+
+function hydrateLocalReview(db: LocalDatabase, r: StoredReview): ProductReview {
+  const prod = db.products.find((p) => p.id === r.product_id);
+  const { idempotency_key: _ignored, ...rest } = r;
+  return {
+    ...rest,
+    avatar_id: isValidReviewAvatarId(rest.avatar_id) ? rest.avatar_id : 'avatar_leo',
+    product_name: prod?.name || rest.product_name || 'Deleted Product',
+    product_slug: prod?.slug || rest.product_slug || '',
+    product_image: prod?.main_image || rest.product_image || '',
+  };
+}
+
+function computeLocalReviewSummary(reviews: ProductReview[]) {
+  const breakdown: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let sum = 0;
+  for (const r of reviews) {
+    const star = Math.min(5, Math.max(1, Math.round(Number(r.rating || 5)))) as 1 | 2 | 3 | 4 | 5;
+    breakdown[star] += 1;
+    sum += star;
+  }
+  const totalReviews = reviews.length;
+  const averageRating = totalReviews > 0 ? Math.round((sum / totalReviews) * 10) / 10 : 0;
+  return { averageRating, totalReviews, breakdown };
 }
 
 function hydrateOrder(o: StoredOrder): Order {
@@ -625,6 +797,11 @@ function hydrateOrder(o: StoredOrder): Order {
         : o.payment_plan === 'full_100'
         ? Number(o.total_amount)
         : Math.round(Number(o.total_amount) * 0.5),
+    refunded_amount: Number(o.refunded_amount || 0),
+    refund_status: (o.refund_status || 'none') as RefundStatus,
+    refund_reason: o.refund_reason || '',
+    refunded_at: o.refunded_at || null,
+    duplicate_proof_warning: o.duplicate_proof_warning || null,
     items: [...(o.items || [])],
     tracking_events: [...(o.tracking_events || [])].sort(
       (a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id
@@ -890,6 +1067,7 @@ const ALLOWED_WHATSAPP_STAGES: WhatsAppMessageStage[] = [
   'cancelled',
   'voice_request',
   'address_confirmation',
+  'payment_rejected',
 ];
 
 async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Response> {
@@ -914,10 +1092,14 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const homepageSections = db.homepageSections
       .filter((s) => s.is_visible === 1)
       .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    const stripPublicCost = (p: Product) => {
+      const { cost_price: _hiddenCost, ...pub } = p;
+      return pub;
+    };
     const products = db.products
       .filter((p) => p.status === 'published')
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
-      .map((p) => hydrateProduct(db, p));
+      .map((p) => stripPublicCost(hydrateProduct(db, p)));
     const cmsPages = db.cmsPages
       .map((p) => ({ slug: p.slug, title: p.title, subtitle: p.subtitle }))
       .sort((a, b) => a.slug.localeCompare(b.slug));
@@ -938,7 +1120,10 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
 
     let list = db.products
       .filter((p) => p.status === 'published')
-      .map((p) => hydrateProduct(db, p));
+      .map((p) => {
+        const { cost_price: _hiddenCost, ...pub } = hydrateProduct(db, p);
+        return pub as Product;
+      });
 
     if (category && category !== 'all') {
       list = list.filter((p) => p.category_slug === category);
@@ -994,12 +1179,88 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     return jsonRes(list);
   }
 
+  const productReviewsMatch = pathname.match(/^\/api\/store\/products\/([^/]+)\/reviews$/);
+  if (productReviewsMatch) {
+    const slug = decodeURIComponent(productReviewsMatch[1]);
+    const found = db.products.find((p) => p.slug === slug && p.status === 'published');
+    if (!found) return jsonRes({ error: 'Product not found.' }, 404);
+
+    if (method === 'GET') {
+      const approved = (db.reviews || [])
+        .filter((r) => r.product_id === found.id && r.status === 'approved')
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+        .map((r) => hydrateLocalReview(db, r));
+      return jsonRes({ reviews: approved, ...computeLocalReviewSummary(approved) });
+    }
+
+    if (method === 'POST') {
+      const b = await readJsonBody(init);
+      const customerName = String(b.customer_name ?? b.customerName ?? '').trim();
+      const avatarIdRaw = String(b.avatar_id ?? b.avatarId ?? '').trim();
+      const message = String(b.message ?? '').trim();
+      const ratingNum = Number(b.rating);
+      const idempotencyKey = String(headers.get('X-Idempotency-Key') || b.idempotency_key || '').trim().slice(0, 120) || null;
+
+      if (customerName.length < 2 || customerName.length > 80) {
+        return jsonRes({ error: 'Please enter your name (2–80 characters).' }, 400);
+      }
+      if (!isValidReviewAvatarId(avatarIdRaw)) {
+        return jsonRes({ error: 'Please select an avatar character.' }, 400);
+      }
+      if (!Number.isInteger(ratingNum) || ratingNum < 1 || ratingNum > 5) {
+        return jsonRes({ error: 'Please select a star rating between 1 and 5.' }, 400);
+      }
+      if (message.length < 5 || message.length > 1500) {
+        return jsonRes({ error: 'Please write your review (5–1500 characters).' }, 400);
+      }
+
+      db.reviews = db.reviews || [];
+      db.nextIds.review = db.nextIds.review || 1;
+      if (idempotencyKey) {
+        const dup = db.reviews.find((r) => r.idempotency_key === idempotencyKey);
+        if (dup) return jsonRes({ success: true, duplicate: true, review: hydrateLocalReview(db, dup) }, 200);
+      }
+
+      const now = nowIso();
+      const created: StoredReview = {
+        id: db.nextIds.review++,
+        product_id: found.id,
+        product_name: found.name,
+        product_slug: found.slug,
+        product_image: found.main_image,
+        customer_name: customerName,
+        avatar_id: avatarIdRaw,
+        rating: ratingNum,
+        message,
+        status: 'pending',
+        idempotency_key: idempotencyKey,
+        created_at: now,
+        updated_at: now,
+      };
+      db.reviews.unshift(created);
+      createNotification(
+        db,
+        'new_review',
+        `تقييم جديد بانتظار المراجعة — ${found.name}`,
+        `${customerName} أضاف تقييم ${ratingNum}/5 نجوم لمنتج ${found.name}.`,
+        '/admin/reviews'
+      );
+      logActivity(db, null, customerName, 'review_submitted', 'review', String(created.id), `${found.name} (${ratingNum}/5)`);
+      saveDb(db);
+      return jsonRes({ success: true, review: hydrateLocalReview(db, created) }, 201);
+    }
+  }
+
   if (method === 'GET' && pathname.startsWith('/api/store/products/')) {
     const slug = decodeURIComponent(pathname.slice('/api/store/products/'.length));
     const found = db.products.find((p) => p.slug === slug && p.status === 'published');
     if (!found) return jsonRes({ error: 'Product not found' }, 404);
     found.views_count = (found.views_count || 0) + 1;
     saveDb(db);
+    const stripPublicCost = (p: Product) => {
+      const { cost_price: _hiddenCost, ...pub } = p;
+      return pub;
+    };
     const product = hydrateProduct(db, found);
     const related = db.products
       .filter(
@@ -1014,8 +1275,8 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         return sameA - sameB || b.sales_count - a.sales_count;
       })
       .slice(0, 4)
-      .map((p) => hydrateProduct(db, p));
-    return jsonRes({ product, related });
+      .map((p) => stripPublicCost(hydrateProduct(db, p)));
+    return jsonRes({ product: stripPublicCost(product), related });
   }
 
   if (method === 'GET' && pathname.startsWith('/api/store/pages/')) {
@@ -1035,7 +1296,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       db.newsletter.unshift({ id: db.nextIds.newsletter++, email, created_at: nowIso() });
       saveDb(db);
     }
-    return jsonRes({ success: true, message: 'Subscribed to bimmypo drop notifications.' });
+    return jsonRes({ success: true, message: 'Subscribed to 2b SAYS drop notifications.' });
   }
 
   if (method === 'POST' && pathname === '/api/store/coupons/validate') {
@@ -1075,14 +1336,14 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
 
   if (method === 'POST' && pathname === '/api/store/upload-proof') {
     if (!(init?.body instanceof FormData)) {
-      return jsonRes({ error: 'No valid image uploaded (JPG, PNG, WEBP up to 5MB).' }, 400);
+      return jsonRes({ error: 'No valid receipt uploaded (JPG, PNG, WEBP, or PDF up to 5MB).' }, 400);
     }
     const file = init.body.get('file');
     if (!(file instanceof File)) {
-      return jsonRes({ error: 'No valid image uploaded (JPG, PNG, WEBP up to 5MB).' }, 400);
+      return jsonRes({ error: 'No valid receipt uploaded (JPG, PNG, WEBP, or PDF up to 5MB).' }, 400);
     }
     try {
-      const url = await fileToCompactDataUrl(file);
+      const url = await fileToCompactDataUrl(file, true);
       return jsonRes({ url, sizeBytes: file.size, mimeType: file.type });
     } catch (err) {
       return jsonRes({ error: err instanceof Error ? err.message : 'Upload failed.' }, 400);
@@ -1123,7 +1384,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       if (
         paymentProofUrl &&
         !paymentProofUrl.startsWith('/uploads/proofs/') &&
-        !/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(paymentProofUrl)
+        !/^data:(?:image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,/i.test(paymentProofUrl)
       ) {
         return jsonRes({ error: 'Invalid payment proof URL.' }, 400);
       }
@@ -1244,7 +1505,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         db.customers.unshift(customer);
       }
 
-      const orderNumber = `13PX-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}`;
+      const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}`;
       const paymentStatus: PaymentStatus = paymentMethod === 'instapay' ? 'pending_verification' : 'pending';
       const orderStatus: OrderStatus = paymentMethod === 'instapay' ? 'payment_pending_verification' : 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
@@ -1304,7 +1565,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         order_id: orderId,
         status: orderStatus,
         note: '',
-        actor_name: 'bimmypo System',
+        actor_name: '2b SAYS System',
         created_at: now,
       };
 
@@ -1409,6 +1670,84 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       return jsonRes({ error: 'No matching order found. Verify your order number and phone.' }, 404);
     }
     return jsonRes({ ...hydrateOrder(row), internal_notes: '', whatsapp_logs: [] });
+  }
+
+  const storeProofResubmitMatch = pathname.match(/^\/api\/store\/orders\/([^/]+)\/payment-proof$/);
+  if (method === 'POST' && storeProofResubmitMatch) {
+    const orderNumber = decodeURIComponent(storeProofResubmitMatch[1]).trim();
+    const b = await readJsonBody(init);
+    const phone = String(b.phone || '').trim();
+    const paymentProofUrl = b.paymentProofUrl ? String(b.paymentProofUrl).trim() : null;
+    const transactionRef = b.transactionRef ? String(b.transactionRef).trim().slice(0, 120) : null;
+
+    if (!orderNumber || !phone) {
+      return jsonRes({ error: 'Order number and phone number are required.' }, 400);
+    }
+    if (!paymentProofUrl && !transactionRef) {
+      return jsonRes({ error: 'Please upload a payment receipt or enter a transaction reference.' }, 400);
+    }
+    if (
+      paymentProofUrl &&
+      !paymentProofUrl.startsWith('/uploads/proofs/') &&
+      !/^data:(?:image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,/i.test(paymentProofUrl)
+    ) {
+      return jsonRes({ error: 'Invalid payment proof file.' }, 400);
+    }
+
+    const qDigits = phone.replace(/\D/g, '');
+    const existing = db.orders.find(
+      (o) =>
+        o.order_number.toUpperCase() === orderNumber.toUpperCase() &&
+        (o.phone === phone || (qDigits.length >= 8 && o.phone.replace(/\D/g, '') === qDigits))
+    );
+    if (!existing) {
+      return jsonRes({ error: 'No matching order found. Verify your order number and phone.' }, 404);
+    }
+    if (['cancelled', 'refunded', 'delivered'].includes(existing.order_status)) {
+      return jsonRes({ error: 'Payment proof cannot be updated for closed or delivered orders.' }, 400);
+    }
+    if (!['pending', 'rejected'].includes(existing.payment_status)) {
+      return jsonRes({ error: 'A payment proof is already verified or pending review for this order.' }, 400);
+    }
+
+    const now = nowIso();
+    if (paymentProofUrl) existing.payment_proof_url = paymentProofUrl;
+    if (transactionRef) existing.transaction_ref = transactionRef;
+    existing.payment_status = 'pending_verification';
+    if (['new', 'pending_payment'].includes(existing.order_status)) {
+      existing.order_status = 'payment_pending_verification';
+    }
+    existing.updated_at = now;
+    existing.tracking_events = existing.tracking_events || [];
+    existing.tracking_events.unshift({
+      id: db.nextIds.trackingEvent++,
+      order_id: existing.id,
+      status: existing.order_status,
+      note: transactionRef
+        ? `إعادة رفع إيصال التحويل للمراجعة (مرجع: ${transactionRef})`
+        : 'إعادة رفع إيصال التحويل للمراجعة',
+      actor_name: existing.customer_name,
+      created_at: now,
+    });
+
+    createNotification(
+      db,
+      'payment_proof_resubmitted',
+      `Payment Proof Resubmitted (${existing.order_number})`,
+      `${existing.customer_name} uploaded a replacement payment proof for review.`,
+      '/admin/orders'
+    );
+    logActivity(
+      db,
+      null,
+      existing.customer_name,
+      'payment_proof_resubmitted',
+      'order',
+      existing.order_number,
+      `Customer resubmitted payment proof${transactionRef ? ` (Ref: ${transactionRef})` : ''}`
+    );
+    saveDb(db);
+    return jsonRes({ order: { ...hydrateOrder(existing), internal_notes: '', whatsapp_logs: [] } });
   }
 
   // ==========================================
@@ -1530,19 +1869,20 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const fourteenDaysAgo = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
     const dayMap = new Map<string, { day: string; orders: number; revenue: number }>();
 
-    for (const o of db.orders) {
-      if (!['cancelled', 'refunded'].includes(o.order_status)) totalSales += o.total_amount;
-      if (o.payment_status === 'paid') paidRevenue += o.total_amount;
-      if (['new', 'pending_payment', 'payment_pending_verification'].includes(o.order_status)) newOrders++;
-      else if (['paid', 'processing', 'ready_for_shipping', 'shipped'].includes(o.order_status)) processingOrders++;
-      else if (o.order_status === 'delivered') completedOrders++;
-      else if (['cancelled', 'refunded'].includes(o.order_status)) cancelledOrders++;
+    for (const raw of db.orders) {
+      const fin = computeOrderFinancials(hydrateOrder(raw));
+      totalSales = roundMoney(totalSales + fin.grossRevenue);
+      paidRevenue = roundMoney(paidRevenue + fin.cashCollected);
+      if (['new', 'pending_payment', 'payment_pending_verification'].includes(raw.order_status)) newOrders++;
+      else if (['paid', 'processing', 'ready_for_shipping', 'shipped', 'out_for_delivery'].includes(raw.order_status)) processingOrders++;
+      else if (raw.order_status === 'delivered') completedOrders++;
+      else if (['cancelled', 'refunded'].includes(raw.order_status)) cancelledOrders++;
 
-      const day = o.created_at.slice(0, 10);
+      const day = raw.created_at.slice(0, 10);
       if (day >= fourteenDaysAgo) {
         const entry = dayMap.get(day) || { day, orders: 0, revenue: 0 };
         entry.orders += 1;
-        if (!['cancelled', 'refunded'].includes(o.order_status)) entry.revenue += o.total_amount;
+        entry.revenue = roundMoney(entry.revenue + fin.grossRevenue);
         dayMap.set(day, entry);
       }
     }
@@ -1599,6 +1939,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         outOfStockProducts,
         lowStockProducts,
         totalCustomers: db.customers.length,
+        pendingReviews: (db.reviews || []).filter((r) => r.status === 'pending').length,
       },
       chartSeries,
       recentOrders,
@@ -2120,7 +2461,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="bimmypo-Order-${row.order_number}.pdf"`,
+        'Content-Disposition': `attachment; filename="2b-SAYS-Order-${row.order_number}.pdf"`,
       },
     });
   }
@@ -2146,7 +2487,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     }
 
     const now = nowIso();
-    const orderNumber = `13PX-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}`;
+    const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}`;
     const orderId = db.nextIds.order++;
 
     let subtotal = 0;
@@ -2271,8 +2612,12 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       tracking_note: String(b.tracking_note || '').trim(),
       voice_status: voiceStatus,
       voice_note: voiceNote,
-      cod_settled: amountDueNow >= totalAmount,
-      cod_settled_at: amountDueNow >= totalAmount ? now : null,
+      cod_settled: amountDueNow >= totalAmount && paymentStatus === 'paid',
+      cod_settled_at: amountDueNow >= totalAmount && paymentStatus === 'paid' ? now : null,
+      refunded_amount: 0,
+      refund_status: 'none',
+      refund_reason: '',
+      refunded_at: null,
       order_source: orderSource,
       pdf_report_url: '',
       stock_deducted: 1,
@@ -2333,7 +2678,15 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     }
 
     const existingLogs: WhatsAppMessageLog[] = Array.isArray(existing.whatsapp_logs) ? existing.whatsapp_logs : [];
-    const isUtilityStage = stage === 'voice_request' || stage === 'address_confirmation';
+    const isUtilityStage =
+      stage === 'voice_request' || stage === 'address_confirmation' || stage === 'payment_rejected';
+
+    if (stage === 'payment_rejected' && existing.payment_status !== 'rejected') {
+      return jsonRes(
+        { error: 'Payment rejection notification can only be sent when payment status is Rejected.' },
+        400
+      );
+    }
 
     if (!isUtilityStage) {
       const actualStage = getLifecycleStageForOrderStatus(existing.order_status);
@@ -2419,12 +2772,38 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       if (!existing) return jsonRes({ error: 'Order not found.' }, 404);
 
       const b = await readJsonBody(init);
+      if (b.expected_updated_at !== undefined && b.expected_updated_at !== null && String(b.expected_updated_at).trim()) {
+        if (String(b.expected_updated_at).trim() !== String(existing.updated_at || '').trim()) {
+          return jsonRes(
+            {
+              error: 'This order was updated by another session. Reload the latest order state before saving changes.',
+              code: 'CONFLICT_STALE_ORDER',
+              currentUpdatedAt: existing.updated_at,
+            },
+            409
+          );
+        }
+      }
+
       const rawStatus = String(b.order_status ?? existing.order_status) as OrderStatus;
       if (!ALLOWED_ORDER_STATUSES.includes(rawStatus)) {
         return jsonRes({ error: 'Invalid order status.' }, 400);
       }
 
       const now = nowIso();
+
+      const paymentAction = b.paymentAction as 'approve' | 'reject' | undefined;
+      if (paymentAction === 'approve' || paymentAction === 'reject') {
+        if (['cancelled', 'refunded'].includes(existing.order_status)) {
+          return jsonRes({ error: 'Cannot approve or reject payment on a cancelled or refunded order.' }, 400);
+        }
+        if (paymentAction === 'approve' && existing.payment_status === 'paid') {
+          return jsonRes({ error: 'Payment for this order is already approved.' }, 409);
+        }
+        if (paymentAction === 'reject' && existing.payment_status === 'rejected') {
+          return jsonRes({ error: 'Payment for this order is already rejected.' }, 409);
+        }
+      }
 
       if (b.customer_name !== undefined && String(b.customer_name).trim()) {
         existing.customer_name = String(b.customer_name).trim();
@@ -2487,9 +2866,13 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
           const qty = Math.max(1, Math.floor(Number(rawItem.quantity) || 1));
           const prodId = rawItem.product_id ? Number(rawItem.product_id) : null;
           const prod = prodId ? db.products.find((p) => p.id === prodId) : undefined;
-          const unitPrice = Math.max(0, Number(rawItem.unit_price) || 0);
-          const lineTotal = unitPrice * qty;
-          newSubtotal += lineTotal;
+          const rawUnit = Number(rawItem.unit_price);
+          if (!Number.isFinite(rawUnit) || rawUnit < 0 || rawUnit > MAX_MONEY_AMOUNT) {
+            return jsonRes({ error: 'Item unit price must be a valid non-negative number.' }, 400);
+          }
+          const unitPrice = roundMoney(rawUnit);
+          const lineTotal = roundMoney(unitPrice * qty);
+          newSubtotal = roundMoney(newSubtotal + lineTotal);
           rebuiltItems.push({
             id: rawItem.id ? Number(rawItem.id) : db.nextIds.orderItem++,
             order_id: existing.id,
@@ -2533,13 +2916,21 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         existing.subtotal = newSubtotal;
       }
 
-      if (b.shipping_cost !== undefined && Number.isFinite(Number(b.shipping_cost))) {
-        existing.shipping_cost = Math.max(0, Number(b.shipping_cost));
+      if (b.shipping_cost !== undefined) {
+        const sc = Number(b.shipping_cost);
+        if (!Number.isFinite(sc) || sc < 0 || sc > MAX_MONEY_AMOUNT) {
+          return jsonRes({ error: 'Shipping cost must be a valid non-negative number.' }, 400);
+        }
+        existing.shipping_cost = roundMoney(sc);
       }
-      if (b.discount_amount !== undefined && Number.isFinite(Number(b.discount_amount))) {
-        existing.discount_amount = Math.max(0, Math.min(existing.subtotal, Number(b.discount_amount)));
+      if (b.discount_amount !== undefined) {
+        const da = Number(b.discount_amount);
+        if (!Number.isFinite(da) || da < 0 || da > MAX_MONEY_AMOUNT) {
+          return jsonRes({ error: 'Discount amount must be a valid non-negative number.' }, 400);
+        }
+        existing.discount_amount = roundMoney(Math.min(existing.subtotal, da));
       }
-      existing.total_amount = Math.max(0, existing.subtotal - existing.discount_amount + existing.shipping_cost);
+      existing.total_amount = roundMoney(Math.max(0, existing.subtotal - existing.discount_amount + existing.shipping_cost));
 
       let finalOrderStatus = rawStatus;
       let finalPaymentStatus = String(b.payment_status ?? existing.payment_status) as PaymentStatus;
@@ -2557,7 +2948,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
           : existing.payment_plan;
       const finalAmountDueNow =
         b.amount_due_now !== undefined && b.amount_due_now !== '' && Number.isFinite(Number(b.amount_due_now))
-          ? Math.max(0, Math.min(existing.total_amount, Math.round(Number(b.amount_due_now))))
+          ? Math.max(0, Math.min(existing.total_amount, roundMoney(Number(b.amount_due_now))))
           : b.payment_plan === 'full_100'
           ? existing.total_amount
           : b.payment_plan === 'deposit_50'
@@ -2565,15 +2956,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
           : existing.amount_due_now !== undefined
           ? Math.min(existing.total_amount, existing.amount_due_now)
           : undefined;
-      if (b.cod_settled !== undefined) {
-        existing.cod_settled = Boolean(b.cod_settled);
-        existing.cod_settled_at = existing.cod_settled ? now : null;
-      }
+
       const internalNotes = String(b.internal_notes ?? existing.internal_notes ?? '');
       const shippingCarrier = String(b.shipping_carrier ?? existing.shipping_carrier ?? '').trim();
       const trackingCode = String(b.tracking_code ?? existing.tracking_code ?? '').trim();
       const trackingNote = String(b.tracking_note ?? existing.tracking_note ?? '').trim();
-      const paymentAction = b.paymentAction as 'approve' | 'reject' | undefined;
 
       if (paymentAction === 'approve') {
         finalPaymentStatus = 'paid';
@@ -2585,7 +2972,112 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         finalOrderStatus = 'pending_payment';
       }
 
+      if (
+        existing.order_status === 'delivered' &&
+        finalOrderStatus !== 'delivered' &&
+        finalOrderStatus !== 'refunded' &&
+        !(b.allowDeliveredOverride === true && auth.session.role === 'super_admin')
+      ) {
+        return jsonRes(
+          { error: 'Delivered orders are locked and can only transition to Refunded (or be overridden by Super Admin).' },
+          400
+        );
+      }
+
+      if (b.cod_settled !== undefined) {
+        const wantSettled = Boolean(b.cod_settled);
+        if (wantSettled && ['cancelled', 'refunded'].includes(finalOrderStatus)) {
+          return jsonRes({ error: 'Cannot settle COD on a cancelled or refunded order.' }, 400);
+        }
+        existing.cod_settled = wantSettled;
+        existing.cod_settled_at = wantSettled ? now : null;
+      }
+
+      // Refund lifecycle & partial/full refund guards
+      let refundChanged = false;
+      const hasRefundPayload =
+        b.refund_amount !== undefined ||
+        b.refunded_amount !== undefined ||
+        b.refund_status !== undefined ||
+        b.refund_reason !== undefined;
+      if (hasRefundPayload || (finalOrderStatus === 'refunded' && existing.order_status !== 'refunded')) {
+        const effectiveDueNow =
+          finalAmountDueNow !== undefined
+            ? finalAmountDueNow
+            : finalPaymentPlan === 'full_100'
+            ? existing.total_amount
+            : Math.round(existing.total_amount * 0.5);
+        const remainingCod = Math.max(0, existing.total_amount - effectiveDueNow);
+        const confirmedPaid = roundMoney(
+          (finalPaymentStatus === 'paid' || existing.payment_status === 'paid' ? effectiveDueNow : 0) +
+            (remainingCod > 0 && existing.cod_settled ? remainingCod : 0)
+        );
+        const rawRefundAmount =
+          b.refund_amount !== undefined
+            ? Number(b.refund_amount)
+            : b.refunded_amount !== undefined
+            ? Number(b.refunded_amount)
+            : finalOrderStatus === 'refunded'
+            ? confirmedPaid
+            : Number(existing.refunded_amount || 0);
+        const nextRefundStatus = (
+          b.refund_status !== undefined
+            ? String(b.refund_status)
+            : finalOrderStatus === 'refunded'
+            ? 'executed'
+            : existing.refund_status || 'none'
+        ) as RefundStatus;
+
+        if (!['none', 'requested', 'approved', 'executed'].includes(nextRefundStatus)) {
+          return jsonRes({ error: 'Invalid refund status.' }, 400);
+        }
+        if (nextRefundStatus !== 'none') {
+          if (!Number.isFinite(rawRefundAmount) || rawRefundAmount <= 0) {
+            return jsonRes({ error: 'Refund amount must be greater than 0.' }, 400);
+          }
+          if (confirmedPaid <= 0) {
+            return jsonRes({ error: 'Cannot issue a refund for an order with no confirmed paid amount.' }, 400);
+          }
+          if (roundMoney(rawRefundAmount) > confirmedPaid) {
+            return jsonRes(
+              { error: `Refund amount (${roundMoney(rawRefundAmount)} EGP) cannot exceed confirmed paid amount (${confirmedPaid} EGP).` },
+              400
+            );
+          }
+          if (existing.refund_status === 'executed' && nextRefundStatus !== 'executed') {
+            return jsonRes({ error: 'Cannot revert an already-executed refund back to an unexecuted state.' }, 409);
+          }
+          if (
+            nextRefundStatus === 'executed' &&
+            existing.refund_status === 'executed' &&
+            roundMoney(rawRefundAmount) <= roundMoney(Number(existing.refunded_amount || 0))
+          ) {
+            return jsonRes({ error: 'This refund has already been executed.' }, 409);
+          }
+          existing.refunded_amount = roundMoney(rawRefundAmount);
+          existing.refund_status = nextRefundStatus;
+          if (b.refund_reason !== undefined) existing.refund_reason = String(b.refund_reason || '').trim().slice(0, 500);
+          if (nextRefundStatus === 'executed') {
+            existing.refunded_at = now;
+            if (existing.refunded_amount >= confirmedPaid && (remainingCod === 0 || existing.cod_settled)) {
+              finalOrderStatus = 'refunded';
+              finalPaymentStatus = 'refunded';
+            }
+          }
+          refundChanged = true;
+        }
+      }
+
+      if (finalOrderStatus === 'refunded' && finalPaymentStatus === 'paid') {
+        finalPaymentStatus = 'refunded';
+      }
+
       const isCancelling = ['cancelled', 'refunded'].includes(finalOrderStatus);
+      if (isCancelling) {
+        existing.cod_settled = false;
+        existing.cod_settled_at = null;
+      }
+
       if (isCancelling && existing.stock_deducted === 1) {
         for (const item of existing.items || []) {
           if (item.product_id) {
@@ -2657,8 +3149,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
 
       recalculateCustomerStats(db, existing.customer_id);
 
-      if (statusChanged || noteChanged || carrierChanged) {
+      if (statusChanged || noteChanged || carrierChanged || paymentAction || refundChanged) {
         const autoParts: string[] = [];
+        if (paymentAction === 'approve') autoParts.push('تم اعتماد إيصال الدفع');
+        if (paymentAction === 'reject') autoParts.push('تم رفض إيصال الدفع — يرجى إعادة رفع إيصال واضح');
+        if (refundChanged) autoParts.push(`Refund ${existing.refund_status}: ${existing.refunded_amount} EGP`);
         if (shippingCarrier) autoParts.push(shippingCarrier);
         if (trackingCode) autoParts.push(`#${trackingCode}`);
         const eventNote = trackingNote || autoParts.join(' / ');
@@ -2677,10 +3172,10 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         db,
         auth.session.userId,
         auth.session.name,
-        paymentAction ? `payment_${paymentAction}` : 'order_updated',
+        paymentAction ? `payment_${paymentAction}` : refundChanged ? 'order_refund_updated' : 'order_updated',
         'order',
         existing.order_number,
-        `Status: ${finalOrderStatus}, Payment: ${finalPaymentStatus}${trackingCode ? `, Tracking: ${trackingCode}` : ''}`
+        `Status: ${finalOrderStatus}, Payment: ${finalPaymentStatus}${refundChanged ? `, Refund: ${existing.refunded_amount} EGP (${existing.refund_status})` : ''}${trackingCode ? `, Tracking: ${trackingCode}` : ''}`
       );
       saveDb(db);
       return jsonRes(hydrateOrder(existing));
@@ -2826,9 +3321,9 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const auth = requireAdminSession(db, headers, 'orders:manage');
     if ('errorResponse' in auth) return auth.errorResponse;
     db.expenses = db.expenses || [];
-    const sorted = [...db.expenses].sort(
-      (a, b) => b.expense_date.localeCompare(a.expense_date) || b.id - a.id
-    );
+    const sorted = [...db.expenses]
+      .sort((a, b) => b.expense_date.localeCompare(a.expense_date) || b.id - a.id)
+      .map(({ idempotency_key: _k, ...pub }) => pub);
     return jsonRes(sorted);
   }
 
@@ -2836,31 +3331,47 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const auth = requireAdminSession(db, headers, 'orders:manage');
     if ('errorResponse' in auth) return auth.errorResponse;
     const b = await readJsonBody(init);
-    const title = String(b.title || '').trim();
-    const amount = Math.max(0, Number(b.amount) || 0);
-    if (!title || amount <= 0) {
-      return jsonRes({ error: 'Expense title and positive amount are required.' }, 400);
+    const title = String(b.title || '').trim().slice(0, 180);
+    const rawAmount = Number(b.amount);
+    if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+      return jsonRes({ error: 'Expense title and a valid positive amount are required.' }, 400);
     }
-    const allowedCats: ExpenseCategory[] = ['ads', 'materials', 'packaging', 'shipping', 'salaries', 'other'];
+    const amount = roundMoney(rawAmount);
+    const allowedCats: ExpenseCategory[] = ['ads', 'materials', 'packaging', 'shipping', 'salaries', 'operations', 'software', 'admin', 'maintenance', 'other'];
     const category = allowedCats.includes(String(b.category) as ExpenseCategory)
       ? (String(b.category) as ExpenseCategory)
       : 'other';
     const now = nowIso();
+    const expenseDate = String(b.expense_date || now.slice(0, 10)).trim().slice(0, 10);
+    if (!isValidCalendarDate(expenseDate)) {
+      return jsonRes({ error: 'Please provide a valid expense date (YYYY-MM-DD).' }, 400);
+    }
+    const idempotencyKey =
+      String(headers.get('X-Idempotency-Key') || b.idempotencyKey || '').trim().slice(0, 128) || null;
     db.expenses = db.expenses || [];
+    if (idempotencyKey) {
+      const dup = db.expenses.find((e) => e.idempotency_key === idempotencyKey);
+      if (dup) {
+        const { idempotency_key: _k, ...pub } = dup;
+        return jsonRes({ ...pub, duplicate: true }, 200);
+      }
+    }
     db.nextIds.expense = db.nextIds.expense || 1;
-    const created: Expense = {
+    const created: StoredExpense = {
       id: db.nextIds.expense++,
       title,
       category,
       amount,
-      expense_date: String(b.expense_date || now.slice(0, 10)).slice(0, 10),
-      notes: String(b.notes || '').trim(),
+      expense_date: expenseDate,
+      notes: String(b.notes || '').trim().slice(0, 1000),
+      idempotency_key: idempotencyKey,
       created_at: now,
     };
     db.expenses.unshift(created);
     logActivity(db, auth.session.userId, auth.session.name, 'expense_created', 'expense', String(created.id), `${title} (${amount} EGP)`);
     saveDb(db);
-    return jsonRes(created, 201);
+    const { idempotency_key: _k, ...pubCreated } = created;
+    return jsonRes(pubCreated, 201);
   }
 
   const expenseIdMatch = pathname.match(/^\/api\/admin\/expenses\/(\d+)$/);
@@ -2872,26 +3383,32 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const existing = db.expenses.find((e) => e.id === id);
     if (!existing) return jsonRes({ error: 'Expense not found.' }, 404);
     const b = await readJsonBody(init);
-    const title = b.title !== undefined ? String(b.title).trim() : existing.title;
-    const amount = b.amount !== undefined ? Math.max(0, Number(b.amount) || 0) : existing.amount;
-    if (!title || amount <= 0) {
-      return jsonRes({ error: 'Expense title and positive amount are required.' }, 400);
+    const title = b.title !== undefined ? String(b.title).trim().slice(0, 180) : existing.title;
+    const rawAmount = b.amount !== undefined ? Number(b.amount) : existing.amount;
+    if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+      return jsonRes({ error: 'Expense title and a valid positive amount are required.' }, 400);
     }
-    const allowedCats: ExpenseCategory[] = ['ads', 'materials', 'packaging', 'shipping', 'salaries', 'other'];
+    const amount = roundMoney(rawAmount);
+    if (b.expense_date !== undefined && String(b.expense_date).trim()) {
+      const nextDate = String(b.expense_date).trim().slice(0, 10);
+      if (!isValidCalendarDate(nextDate)) {
+        return jsonRes({ error: 'Please provide a valid expense date (YYYY-MM-DD).' }, 400);
+      }
+      existing.expense_date = nextDate;
+    }
+    const allowedCats: ExpenseCategory[] = ['ads', 'materials', 'packaging', 'shipping', 'salaries', 'operations', 'software', 'admin', 'maintenance', 'other'];
     if (b.category !== undefined && allowedCats.includes(String(b.category) as ExpenseCategory)) {
       existing.category = String(b.category) as ExpenseCategory;
     }
     existing.title = title;
     existing.amount = amount;
-    if (b.expense_date !== undefined && String(b.expense_date).trim()) {
-      existing.expense_date = String(b.expense_date).trim().slice(0, 10);
-    }
     if (b.notes !== undefined) {
-      existing.notes = String(b.notes).trim();
+      existing.notes = String(b.notes).trim().slice(0, 1000);
     }
     logActivity(db, auth.session.userId, auth.session.name, 'expense_updated', 'expense', String(id), `${existing.title} (${existing.amount} EGP)`);
     saveDb(db);
-    return jsonRes(existing);
+    const { idempotency_key: _k, ...pubUpdated } = existing;
+    return jsonRes(pubUpdated);
   }
 
   if (method === 'DELETE' && expenseIdMatch) {
@@ -2911,61 +3428,65 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const auth = requireAdminSession(db, headers, 'orders:manage');
     if ('errorResponse' in auth) return auth.errorResponse;
     db.expenses = db.expenses || [];
-    const activeOrders = db.orders.filter((o) => !['cancelled', 'refunded'].includes(o.order_status));
     const productCostMap = new Map<number, number>();
     for (const p of db.products) {
       productCostMap.set(p.id, Number(p.cost_price || 0));
     }
 
+    let activeOrdersCount = 0;
+    let unpaidOrdersCount = 0;
     let grossSales = 0;
     let cashInHand = 0;
+    let pendingPaymentsTotal = 0;
     let pendingCodWithCouriers = 0;
-    let totalCogs = 0;
     let settledCodTotal = 0;
+    let totalRefunded = 0;
+    let totalCogs = 0;
 
-    for (const raw of activeOrders) {
+    for (const raw of db.orders) {
       const o = hydrateOrder(raw);
-      grossSales += o.total_amount;
-      const dueNow = Number(o.amount_due_now || 0);
-      const remaining = Math.max(0, o.total_amount - dueNow);
+      const fin = computeOrderFinancials(o);
+      totalRefunded = roundMoney(totalRefunded + fin.refunded);
+      if (['cancelled', 'refunded'].includes(o.order_status)) continue;
 
-      const depositCollected = o.payment_status === 'paid' || o.order_status === 'delivered' || o.cod_settled;
-      if (depositCollected) {
-        cashInHand += dueNow;
-      }
-
-      if (remaining > 0) {
-        if (o.cod_settled) {
-          cashInHand += remaining;
-          settledCodTotal += remaining;
-        } else {
-          pendingCodWithCouriers += remaining;
-        }
-      }
+      activeOrdersCount += 1;
+      if (o.payment_status !== 'paid') unpaidOrdersCount += 1;
+      grossSales = roundMoney(grossSales + fin.grossRevenue);
+      cashInHand = roundMoney(cashInHand + fin.cashCollected);
+      pendingPaymentsTotal = roundMoney(pendingPaymentsTotal + fin.pendingPrepayment);
+      pendingCodWithCouriers = roundMoney(pendingCodWithCouriers + fin.pendingCod);
+      settledCodTotal = roundMoney(settledCodTotal + fin.settledCod);
 
       for (const item of o.items || []) {
         const unitCost = item.product_id ? (productCostMap.get(item.product_id) ?? 0) : 0;
-        totalCogs += unitCost * item.quantity;
+        totalCogs = roundMoney(totalCogs + unitCost * item.quantity);
       }
     }
 
-    const totalExpenses = db.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    const totalExpenses = roundMoney(db.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0));
     const expensesByCategory: Record<string, number> = {};
     for (const e of db.expenses) {
-      expensesByCategory[e.category] = (expensesByCategory[e.category] || 0) + Number(e.amount || 0);
+      expensesByCategory[e.category] = roundMoney((expensesByCategory[e.category] || 0) + Number(e.amount || 0));
     }
 
-    const netProfit = grossSales - totalCogs - totalExpenses;
-    const realizedNetProfit = cashInHand - totalCogs - totalExpenses;
+    const outstandingBalance = roundMoney(Math.max(0, grossSales - cashInHand));
+    const grossProfit = roundMoney(grossSales - totalCogs);
+    const netProfit = roundMoney(grossSales - totalCogs - totalExpenses);
+    const realizedNetProfit = roundMoney(cashInHand - totalCogs - totalExpenses);
 
     return jsonRes({
-      activeOrdersCount: activeOrders.length,
+      activeOrdersCount,
+      unpaidOrdersCount,
       grossSales,
       cashInHand,
+      pendingPaymentsTotal,
       pendingCodWithCouriers,
       settledCodTotal,
+      totalRefunded,
+      outstandingBalance,
       totalCogs,
       totalExpenses,
+      grossProfit,
       netProfit,
       realizedNetProfit,
       expensesByCategory,
@@ -3234,6 +3755,78 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     }
   }
 
+  if (method === 'GET' && pathname === '/api/admin/reviews') {
+    const auth = requireAdminSession(db, headers, 'reviews:manage');
+    if ('errorResponse' in auth) return auth.errorResponse;
+    const statusFilter = (urlObj.searchParams.get('status') || '').trim().toLowerCase();
+    const search = (urlObj.searchParams.get('search') || '').trim().toLowerCase();
+    const allReviews = (db.reviews || [])
+      .map((r) => hydrateLocalReview(db, r))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    const counts = {
+      all: allReviews.length,
+      pending: allReviews.filter((r) => r.status === 'pending').length,
+      approved: allReviews.filter((r) => r.status === 'approved').length,
+      rejected: allReviews.filter((r) => r.status === 'rejected').length,
+    };
+    let filtered = allReviews;
+    if (statusFilter === 'pending' || statusFilter === 'approved' || statusFilter === 'rejected') {
+      filtered = filtered.filter((r) => r.status === statusFilter);
+    }
+    if (search) {
+      filtered = filtered.filter(
+        (r) =>
+          r.customer_name.toLowerCase().includes(search) ||
+          r.message.toLowerCase().includes(search) ||
+          (r.product_name || '').toLowerCase().includes(search)
+      );
+    }
+    return jsonRes({ reviews: filtered, counts });
+  }
+
+  const reviewIdMatch = pathname.match(/^\/api\/admin\/reviews\/(\d+)$/);
+  if (reviewIdMatch) {
+    const auth = requireAdminSession(db, headers, 'reviews:manage');
+    if ('errorResponse' in auth) return auth.errorResponse;
+    const id = Number(reviewIdMatch[1]);
+    db.reviews = db.reviews || [];
+    const existing = db.reviews.find((r) => r.id === id);
+
+    if (method === 'PATCH') {
+      if (!existing) return jsonRes({ error: 'Review not found.' }, 404);
+      const b = await readJsonBody(init);
+      const nextStatus = String(b.status || '').trim().toLowerCase() as ReviewStatus;
+      if (!['pending', 'approved', 'rejected'].includes(nextStatus)) {
+        return jsonRes({ error: 'Invalid review status.' }, 400);
+      }
+      existing.status = nextStatus;
+      existing.updated_at = nowIso();
+      logActivity(db, auth.session.userId, auth.session.name, `review_${nextStatus}`, 'review', String(id), `${existing.customer_name} (${existing.rating}/5) -> ${nextStatus}`);
+      saveDb(db);
+      const counts = {
+        all: db.reviews.length,
+        pending: db.reviews.filter((r) => r.status === 'pending').length,
+        approved: db.reviews.filter((r) => r.status === 'approved').length,
+        rejected: db.reviews.filter((r) => r.status === 'rejected').length,
+      };
+      return jsonRes({ review: hydrateLocalReview(db, existing), counts });
+    }
+
+    if (method === 'DELETE') {
+      if (!existing) return jsonRes({ error: 'Review not found.' }, 404);
+      db.reviews = db.reviews.filter((r) => r.id !== id);
+      logActivity(db, auth.session.userId, auth.session.name, 'review_deleted', 'review', String(id), `${existing.customer_name} (${existing.rating}/5)`);
+      saveDb(db);
+      const counts = {
+        all: db.reviews.length,
+        pending: db.reviews.filter((r) => r.status === 'pending').length,
+        approved: db.reviews.filter((r) => r.status === 'approved').length,
+        rejected: db.reviews.filter((r) => r.status === 'rejected').length,
+      };
+      return jsonRes({ success: true, counts });
+    }
+  }
+
   // ==========================================
   // ADMIN SETTINGS & NEWSLETTER
   // ==========================================
@@ -3469,11 +4062,15 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         total_shipping: 0,
         net_revenue: 0,
       };
+      const isActive = !['cancelled', 'refunded'].includes(o.order_status);
       sd.orders_count += 1;
-      sd.gross_subtotal += o.subtotal;
-      sd.total_discounts += o.discount_amount;
-      sd.total_shipping += o.shipping_cost;
-      if (!['cancelled', 'refunded'].includes(o.order_status)) sd.net_revenue += o.total_amount;
+      if (isActive) {
+        const fin = computeOrderFinancials(hydrateOrder(o));
+        sd.gross_subtotal = roundMoney(sd.gross_subtotal + o.subtotal);
+        sd.total_discounts = roundMoney(sd.total_discounts + o.discount_amount);
+        sd.total_shipping = roundMoney(sd.total_shipping + o.shipping_cost);
+        sd.net_revenue = roundMoney(sd.net_revenue + fin.grossRevenue);
+      }
       salesDayMap.set(date, sd);
 
       const st = statusMap.get(o.order_status) || { order_status: o.order_status, count: 0, amount: 0 };
@@ -3562,12 +4159,14 @@ async function detectBackendMode(): Promise<'server' | 'local'> {
     backendModePromise = (async () => {
       try {
         const res = await fetch('/api/health', { cache: 'no-store' });
-        const expressRuntime = res.headers.get('X-Bimmypo-Runtime');
-        const cfRuntime = res.headers.get('X-13PlayX-Runtime');
+        const runtime =
+          res.headers.get('X-App-Runtime') ||
+          res.headers.get('X-Bimmypo-Runtime') ||
+          res.headers.get('X-13PlayX-Runtime');
         if (
-          expressRuntime === 'express-node' ||
-          cfRuntime === 'cloudflare-pages-d1' ||
-          cfRuntime === 'cloudflare-pages-missing-db'
+          runtime === 'express-node' ||
+          runtime === 'cloudflare-pages-d1' ||
+          runtime === 'cloudflare-pages-missing-db'
         ) {
           return 'server';
         }

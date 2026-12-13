@@ -10,6 +10,8 @@ export const GOVERNORATE_LABELS: Record<string, { ar: string; en: string }> = {
   Gharbia: { ar: 'الغربية', en: 'Gharbia' },
   Monufia: { ar: 'المنوفية', en: 'Monufia' },
   Beheira: { ar: 'البحيرة', en: 'Beheira' },
+  'Kafr El Sheikh': { ar: 'كفر الشيخ', en: 'Kafr El Sheikh' },
+  Damietta: { ar: 'دمياط', en: 'Damietta' },
   'Port Said': { ar: 'بورسعيد', en: 'Port Said' },
   Suez: { ar: 'السويس', en: 'Suez' },
   Ismailia: { ar: 'الإسماعيلية', en: 'Ismailia' },
@@ -22,8 +24,10 @@ export const GOVERNORATE_LABELS: Record<string, { ar: string; en: string }> = {
   Luxor: { ar: 'الأقصر', en: 'Luxor' },
   Aswan: { ar: 'أسوان', en: 'Aswan' },
   'Red Sea': { ar: 'البحر الأحمر', en: 'Red Sea' },
-  'South Sinai': { ar: 'جنوب سيناء', en: 'South Sinai' },
   Matrouh: { ar: 'مطروح', en: 'Matrouh' },
+  'South Sinai': { ar: 'جنوب سيناء', en: 'South Sinai' },
+  'North Sinai': { ar: 'شمال سيناء', en: 'North Sinai' },
+  'New Valley': { ar: 'الوادي الجديد', en: 'New Valley' },
 };
 
 export function getGovernorateLabel(key: string, lang: Lang): string {
@@ -241,7 +245,7 @@ export const TRANSLATIONS = {
     continueShopping: 'متابعة التسوق',
     trackTitle: 'تتبع طلبك',
     trackSub: 'أدخل رقم الطلب ورقم الهاتف المستخدم عند الشراء.',
-    orderIdPlaceholder: 'رقم الطلب مثل 13PX-26123456',
+    orderIdPlaceholder: 'رقم الطلب مثل 2BS-26123456',
     phonePlaceholder: 'رقم الهاتف',
     checkStatusBtn: 'عرض حالة الطلب',
     checkingStatus: 'جارٍ البحث...',
@@ -257,7 +261,7 @@ export const TRANSLATIONS = {
     backHome: 'العودة إلى الرئيسية',
     footerCollections: 'الأقسام',
     footerCare: 'خدمة العملاء',
-    footerAboutTitle: 'عن bimmypo',
+    footerAboutTitle: 'عن 2b SAYS',
     footerTrack: 'تتبع الطلب',
     footerShipping: 'الشحن والتوصيل',
     footerReturns: 'الاستبدال والاسترجاع',
@@ -268,7 +272,7 @@ export const TRANSLATIONS = {
     footerWhatsappBtn: 'تواصل عبر واتساب',
     footerDescDefault: 'مجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.',
     allRights: 'جميع الحقوق محفوظة.',
-    adminTitle: 'إدارة bimmypo',
+    adminTitle: 'إدارة 2b SAYS',
     adminSub: 'لوحة التحكم',
     adminSignOut: 'تسجيل الخروج',
     adminViewStore: 'عرض المتجر',
@@ -276,13 +280,14 @@ export const TRANSLATIONS = {
     adminOrders: 'الطلبات',
     adminTracking: 'تتبع الطلبات',
     adminProducts: 'المنتجات',
+    adminReviews: 'تقييمات المنتجات',
     adminCategories: 'التصنيفات',
     adminInventory: 'المخزون',
     adminCustomers: 'العملاء',
     adminCoupons: 'العروض والكوبونات',
     adminHomepage: 'تعديل الرئيسية',
     adminCms: 'صفحات المحتوى',
-    adminFinance: 'الخزينة والأرباح',
+    adminFinance: 'الإدارة المالية',
     adminReports: 'التقارير والتصدير',
     adminSettings: 'إعدادات المتجر',
     adminUsers: 'المستخدمون والصلاحيات',
@@ -290,7 +295,7 @@ export const TRANSLATIONS = {
     adminMarkAllRead: 'تحديد الكل كمقروء',
     adminNoNotifications: 'لا توجد إشعارات جديدة.',
     adminSecurityCheck: 'جارٍ التحقق من حالة الأمان...',
-    adminFirstSetupNotice: 'إعداد الأمان لأول مرة: أنشئ حساب المدير العام الرئيسي لمتجر bimmypo.',
+    adminFirstSetupNotice: 'إعداد الأمان لأول مرة: أنشئ حساب المدير العام الرئيسي لمتجر 2b SAYS.',
     adminNameLabel: 'اسم المسؤول',
     adminEmailLabel: 'البريد الإلكتروني',
     adminPasswordLabel: 'كلمة المرور (6 أحرف على الأقل)',
@@ -300,7 +305,7 @@ export const TRANSLATIONS = {
     adminEnvPasscodeHint: 'سجل الدخول ببريد الإدارة وكلمة المرور أو برمز الدخول المخصص للخادم.',
     adminSignInBtn: 'دخول لوحة التحكم',
     adminSigningInBtn: 'جارٍ تسجيل الدخول...',
-    adminBackStore: 'العودة إلى متجر bimmypo',
+    adminBackStore: 'العودة إلى متجر 2b SAYS',
     trackStepConfirmed: 'استلام الطلب',
     trackStepProcessing: 'تحت التجهيز',
     trackStepPrepared: 'جاهز للشحن',
@@ -577,7 +582,7 @@ export const TRANSLATIONS = {
     continueShopping: 'Continue Shopping',
     trackTitle: 'Track Your Order',
     trackSub: 'Enter your order number and the phone number used at checkout.',
-    orderIdPlaceholder: 'Order ID (e.g. 13PX-26123456)',
+    orderIdPlaceholder: 'Order ID (e.g. 2BS-26123456)',
     phonePlaceholder: 'Phone Number',
     checkStatusBtn: 'Check Order Status',
     checkingStatus: 'Checking...',
@@ -593,7 +598,7 @@ export const TRANSLATIONS = {
     backHome: 'Back Home',
     footerCollections: 'Collections',
     footerCare: 'Customer Care',
-    footerAboutTitle: 'bimmypo Studio',
+    footerAboutTitle: '2b SAYS',
     footerTrack: 'Track Your Order',
     footerShipping: 'Shipping & Delivery',
     footerReturns: 'Returns & Exchanges',
@@ -604,7 +609,7 @@ export const TRANSLATIONS = {
     footerWhatsappBtn: 'WhatsApp Support',
     footerDescDefault: 'Hand-painted Egyptian voice figurines and 3D keychains, made to order.',
     allRights: 'All rights reserved.',
-    adminTitle: 'bimmypo Admin',
+    adminTitle: '2b SAYS Admin',
     adminSub: 'Admin Console',
     adminSignOut: 'Sign Out',
     adminViewStore: 'View Live Store',
@@ -612,13 +617,14 @@ export const TRANSLATIONS = {
     adminOrders: 'Orders',
     adminTracking: 'Order Tracking',
     adminProducts: 'Products',
+    adminReviews: 'Product Reviews',
     adminCategories: 'Categories',
     adminInventory: 'Inventory',
     adminCustomers: 'Customers',
     adminCoupons: 'Discounts',
     adminHomepage: 'Homepage Builder',
     adminCms: 'CMS Pages',
-    adminFinance: 'Finance & Profit',
+    adminFinance: 'Finance',
     adminReports: 'Reports & CSV',
     adminSettings: 'Store Settings',
     adminUsers: 'Users & Roles',
@@ -626,7 +632,7 @@ export const TRANSLATIONS = {
     adminMarkAllRead: 'Mark all read',
     adminNoNotifications: 'No notifications yet.',
     adminSecurityCheck: 'Checking security status...',
-    adminFirstSetupNotice: 'First-run security setup: create the primary Super Admin account for your bimmypo store.',
+    adminFirstSetupNotice: 'First-run security setup: create the primary Super Admin account for your 2b SAYS store.',
     adminNameLabel: 'Admin Name',
     adminEmailLabel: 'Admin Email',
     adminPasswordLabel: 'Choose Password (at least 6 characters)',
@@ -636,7 +642,7 @@ export const TRANSLATIONS = {
     adminEnvPasscodeHint: 'Sign in with your staff email and password, or enter the configured server passcode.',
     adminSignInBtn: 'Sign In to Dashboard',
     adminSigningInBtn: 'Signing In...',
-    adminBackStore: 'Return to bimmypo Storefront',
+    adminBackStore: 'Return to 2b SAYS Storefront',
     trackStepConfirmed: 'Order Confirmed',
     trackStepProcessing: 'Under Preparation',
     trackStepPrepared: 'Ready for Dispatch',
@@ -755,7 +761,7 @@ const SEEDED_EN_SECTIONS: Record<
   hero: {
     title: 'Make Your Own Custom Voice Figurine',
     subtitle: 'Turn your photo into a hand-painted figurine on a wooden speaker base. Send us your photo and voice note on WhatsApp, and we will craft it exclusively for you.',
-    kicker: 'BIMMYPO CUSTOM STUDIO',
+    kicker: '2b SAYS CUSTOM STUDIO',
     primaryCtaLabel: 'Send Photo & Voice on WhatsApp',
     secondaryCtaLabel: 'Browse Collection',
   },
@@ -786,7 +792,7 @@ const SEEDED_EN_SECTIONS: Record<
     subtitle: '',
   },
   why_13playx: {
-    title: 'Why bimmypo',
+    title: 'Why 2b SAYS',
     subtitle: '',
     items: [
       { title: 'Hand-Painted Character', description: 'Sculpted with expressive Egyptian humor and fine studio detailing.' },
@@ -883,7 +889,7 @@ const SEEDED_EN_PRODUCTS: Record<
     name: 'Kimo Trend',
     short_description: 'Content creator in a black and lime hoodie with a mini ring-light phone.',
     full_description:
-      'Kimo Trend wears bimmypo streetwear, neck headphones, and a tiny phone ring light. Designed for desks and gaming setups, with preloaded viral audio or your own voice clip inside the wooden base.',
+      'Kimo Trend wears 2b SAYS streetwear, neck headphones, and a tiny phone ring light. Designed for desks and gaming setups, with preloaded viral audio or your own voice clip inside the wooden base.',
     dimensions: '19.5 × 10 cm',
     materials: 'Matte-finished resin and natural wood base',
     care_info: 'Wipe with a dry lint-free cloth.',
@@ -935,7 +941,7 @@ const SEEDED_EN_PRODUCTS: Record<
   },
   'tarab-star-edition': {
     name: 'Negmet El-Tarab',
-    short_description: 'Flagship bimmypo studio edition in a beaded pearl kaftan on honey oak.',
+    short_description: 'Flagship 2b SAYS studio edition in a beaded pearl kaftan on honey oak.',
     full_description:
       'Our signature studio piece pairs delicate champagne beadwork and golden jewelry with a warm honey-oak audio base. Press the button to play studio audio or your own recorded message.',
     dimensions: '22 × 11 cm',
@@ -1045,18 +1051,18 @@ const SEEDED_EN_PRODUCTS: Record<
 
 const SEEDED_EN_CMS: Record<string, { title: string; subtitle: string; body_markdown: string }> = {
   'about-us': {
-    title: 'About bimmypo',
+    title: 'About 2b SAYS',
     subtitle: 'Hand-painted Egyptian voice figurines and 3D keychains, made to order.',
-    body_markdown: `bimmypo crafts custom Egyptian comedy figurines on wooden speaker bases alongside sculpted 3D hero keychains.\n\nEvery piece is made to order and inspected by hand before protective nationwide shipping across Egypt.`,
+    body_markdown: `2b SAYS crafts custom Egyptian comedy figurines on wooden speaker bases alongside sculpted 3D hero keychains.\n\nEvery piece is made to order and inspected by hand before protective nationwide shipping across Egypt.`,
   },
   'contact-us': {
     title: 'Contact & Support',
     subtitle: 'Reach our team directly by WhatsApp, phone, or email.',
-    body_markdown: `WhatsApp and Phone: 01554941515\nEmail: support@bimmypo.com\nHours: Saturday through Thursday, 10 AM to 8 PM Cairo time.\n\nPlease include your Order Number when reaching out about an existing order.`,
+    body_markdown: `WhatsApp and Phone: 01554941515\nEmail: support@2bsays.com\nHours: Saturday through Thursday, 10 AM to 8 PM Cairo time.\n\nPlease include your Order Number when reaching out about an existing order.`,
   },
   'privacy-policy': {
     title: 'Privacy Policy',
-    subtitle: 'How we care for your order details at bimmypo.',
+    subtitle: 'How we care for your order details at 2b SAYS.',
     body_markdown: `We collect only the information needed to craft and deliver your order, and we never sell or share customer details with third parties.`,
   },
   'terms-conditions': {
@@ -1067,7 +1073,7 @@ const SEEDED_EN_CMS: Record<string, { title: string; subtitle: string; body_mark
   'shipping-policy': {
     title: 'Shipping Policy',
     subtitle: 'Made to order and delivered within 8 to 10 business days.',
-    body_markdown: `Every bimmypo piece is crafted individually when you order. Production and delivery across Egypt take 8 to 10 business days after confirmation.\n\nOrders over 4,000 EGP automatically receive free nationwide shipping.`,
+    body_markdown: `Every 2b SAYS piece is crafted individually when you order. Production and delivery across Egypt take 8 to 10 business days after confirmation.\n\nOrders over 4,000 EGP automatically receive free nationwide shipping.`,
   },
   'return-policy': {
     title: 'Return & Exchange Policy',
@@ -1095,7 +1101,7 @@ const SEEDED_AR_SECTIONS: Record<
     title: 'اصنع مجسمك الخاص بالصوت الذي تختاره',
     subtitle:
       'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
-    kicker: 'استوديو bimmypo للتصميم الخاص',
+    kicker: 'استوديو 2b SAYS للتصميم الخاص',
     primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
     secondaryCtaLabel: 'تصفح التشكيلة',
   },
@@ -1126,7 +1132,7 @@ const SEEDED_AR_SECTIONS: Record<
     subtitle: '',
   },
   why_13playx: {
-    title: 'لماذا bimmypo',
+    title: 'لماذا 2b SAYS',
     subtitle: '',
     items: [
       { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
@@ -1238,7 +1244,7 @@ const SEEDED_AR_PRODUCTS: Record<
     name: 'كيمو تريند',
     short_description: 'صانع المحتوى بالهودي الأسود والليموني والهاتف مع إضاءة الرينج لايت.',
     full_description:
-      'يظهر كيمو تريند بهودي bimmypo والسماعة حول الرقبة والهاتف المزود برينج لايت. قطعة مثالية لمكاتب الجيمينج وصنّاع المحتوى، مع إمكانية اختيار أصوات التريند الجاهزة أو تسجيل صوتك.',
+      'يظهر كيمو تريند بهودي 2b SAYS والسماعة حول الرقبة والهاتف المزود برينج لايت. قطعة مثالية لمكاتب الجيمينج وصنّاع المحتوى، مع إمكانية اختيار أصوات التريند الجاهزة أو تسجيل صوتك.',
     dimensions: '19.5 × 10 سم',
     materials: 'ريزن بتشطيب مطفي وقاعدة خشب طبيعي',
     care_info: 'يُمسح بقطعة قماش جافة وخالية من الوبر.',
@@ -1290,9 +1296,9 @@ const SEEDED_AR_PRODUCTS: Record<
   },
   'tarab-star-edition': {
     name: 'نجمة الطرب',
-    short_description: 'الإصدار الخاص من استوديو bimmypo بالقفطان الأبيض المطرز على خشب البلوط.',
+    short_description: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على خشب البلوط.',
     full_description:
-      'القطعة الرئيسية في تشكيلة bimmypo بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة أسطوانية من خشب البلوط الدافئ بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
+      'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة أسطوانية من خشب البلوط الدافئ بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
     dimensions: '22 × 11 سم',
     materials: 'ريزن بتشطيب ساتان وقاعدة خشب بلوط طبيعي',
     care_info: 'يُمسح بلطف بقطعة قماش جافة وناعمة.',
@@ -1400,18 +1406,18 @@ const SEEDED_AR_PRODUCTS: Record<
 
 const SEEDED_AR_CMS: Record<string, { title: string; subtitle: string; body_markdown: string }> = {
   'about-us': {
-    title: 'عن bimmypo',
+    title: 'عن 2b SAYS',
     subtitle: 'مجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.',
-    body_markdown: `نبتكر في bimmypo مجسمات كوميدية مصرية مرسومة يدويًا على قواعد خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.`,
+    body_markdown: `نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.`,
   },
   'contact-us': {
     title: 'تواصل معنا',
     subtitle: 'فريقنا متاح لمساعدتك عبر واتساب أو الهاتف أو البريد الإلكتروني.',
-    body_markdown: `واتساب والهاتف: 01554941515\nالبريد الإلكتروني: support@bimmypo.com\nمواعيد العمل: من السبت إلى الخميس، من 10 صباحًا حتى 8 مساءً بتوقيت القاهرة.\n\nيرجى مشاركة رقم الطلب عند الاستفسار عن طلب قائم.`,
+    body_markdown: `واتساب والهاتف: 01554941515\nالبريد الإلكتروني: support@2bsays.com\nمواعيد العمل: من السبت إلى الخميس، من 10 صباحًا حتى 8 مساءً بتوقيت القاهرة.\n\nيرجى مشاركة رقم الطلب عند الاستفسار عن طلب قائم.`,
   },
   'privacy-policy': {
     title: 'سياسة الخصوصية',
-    subtitle: 'كيف نحافظ على خصوصية بياناتك في bimmypo.',
+    subtitle: 'كيف نحافظ على خصوصية بياناتك في 2b SAYS.',
     body_markdown: `نجمع فقط البيانات اللازمة لتجهيز طلبك وتوصيله، ولا نبيع بيانات العملاء أو نشاركها مع أي جهة خارجية.`,
   },
   'terms-conditions': {
@@ -1422,7 +1428,7 @@ const SEEDED_AR_CMS: Record<string, { title: string; subtitle: string; body_mark
   'shipping-policy': {
     title: 'سياسة الشحن والتوصيل',
     subtitle: 'تُصنع خصيصًا وتصلك خلال 8 إلى 10 أيام عمل.',
-    body_markdown: `تُصنع جميع قطع bimmypo خصيصًا عند الطلب. تستغرق مدة التجهيز والتوصيل من 8 إلى 10 أيام عمل إلى جميع محافظات مصر بعد تأكيد الطلب.\n\nالطلبات التي تتجاوز 4,000 ج.م تحصل تلقائيًا على شحن مجاني.`,
+    body_markdown: `تُصنع جميع قطع 2b SAYS خصيصًا عند الطلب. تستغرق مدة التجهيز والتوصيل من 8 إلى 10 أيام عمل إلى جميع محافظات مصر بعد تأكيد الطلب.\n\nالطلبات التي تتجاوز 4,000 ج.م تحصل تلقائيًا على شحن مجاني.`,
   },
   'return-policy': {
     title: 'سياسة الاستبدال والاسترجاع',

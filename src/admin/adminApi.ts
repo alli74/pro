@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL } from '../lib/localApi';
-import type { AdminRole } from '../types';
+import {
+  canAccessAdminModule,
+  hasAnyPermission,
+  hasPermission,
+  resolveEffectivePermissions,
+  type AdminModuleKey,
+} from '../lib/rbac';
+import type { AdminRole, PermissionKey } from '../types';
+
+export type { AdminModuleKey };
 
 export function useAdminApi() {
   const { adminToken, logoutAdmin } = useStore();
@@ -32,26 +41,81 @@ export function useAdminApi() {
   return { adminFetch };
 }
 
-export function useAdminLiveSync(onRefresh: () => void, intervalMs = 8000) {
+export function useAdminPermissions() {
+  const { adminUser } = useStore();
+
+  const permissions = useMemo<PermissionKey[]>(() => {
+    if (!adminUser) return [];
+    if (Array.isArray(adminUser.permissions)) {
+      return adminUser.permissions;
+    }
+    return resolveEffectivePermissions(
+      adminUser.role,
+      adminUser.custom_role_id,
+      adminUser.permission_overrides
+    );
+  }, [adminUser]);
+
+  const isSuperAdmin = adminUser?.role === 'super_admin';
+
+  const can = useCallback(
+    (key: PermissionKey): boolean => {
+      if (isSuperAdmin) return true;
+      return hasPermission(permissions, key);
+    },
+    [isSuperAdmin, permissions]
+  );
+
+  const canAny = useCallback(
+    (keys: readonly PermissionKey[]): boolean => {
+      if (isSuperAdmin) return true;
+      return hasAnyPermission(permissions, keys);
+    },
+    [isSuperAdmin, permissions]
+  );
+
+  const canAccessModuleFn = useCallback(
+    (mod: AdminModuleKey): boolean => {
+      if (isSuperAdmin) return true;
+      return canAccessAdminModule(permissions, mod);
+    },
+    [isSuperAdmin, permissions]
+  );
+
+  return {
+    user: adminUser,
+    permissions,
+    isSuperAdmin,
+    can,
+    canAny,
+    canAccessModule: canAccessModuleFn,
+  };
+}
+
+export function useAdminLiveSync(onRefresh: () => void, intervalMs = 60000) {
   const callbackRef = useRef(onRefresh);
   callbackRef.current = onRefresh;
+  const lastRunRef = useRef<number>(Date.now());
+  const effectiveInterval = Math.max(45000, intervalMs);
 
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const trigger = () => {
+    const trigger = (force = false) => {
+      if (!force && Date.now() - lastRunRef.current < 12000) return;
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
+        lastRunRef.current = Date.now();
         callbackRef.current();
-      }, 120);
+      }, 180);
     };
 
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') trigger();
+      if (document.visibilityState === 'visible') trigger(false);
     };
-    const onFocus = () => trigger();
-    const onDbUpdated = () => trigger();
+    const onFocus = () => trigger(false);
+    const onDbUpdated = () => trigger(true);
     const onStorage = (e: StorageEvent) => {
-      if (e.key === DB_STORAGE_KEY) trigger();
+      if (e.key === DB_STORAGE_KEY) trigger(true);
     };
 
     window.addEventListener('focus', onFocus);
@@ -63,7 +127,7 @@ export function useAdminLiveSync(onRefresh: () => void, intervalMs = 8000) {
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         channel = new BroadcastChannel(STORE_SYNC_CHANNEL);
-        channel.onmessage = () => trigger();
+        channel.onmessage = () => trigger(true);
       } catch {
         channel = null;
       }
@@ -71,9 +135,10 @@ export function useAdminLiveSync(onRefresh: () => void, intervalMs = 8000) {
 
     const poll = setInterval(() => {
       if (document.visibilityState === 'visible') {
+        lastRunRef.current = Date.now();
         callbackRef.current();
       }
-    }, intervalMs);
+    }, effectiveInterval);
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
@@ -84,36 +149,17 @@ export function useAdminLiveSync(onRefresh: () => void, intervalMs = 8000) {
       document.removeEventListener('visibilitychange', onVisibility);
       channel?.close();
     };
-  }, [intervalMs]);
+  }, [effectiveInterval]);
 }
 
-export type AdminModuleKey =
-  | 'overview'
-  | 'products'
-  | 'categories'
-  | 'orders'
-  | 'tracking'
-  | 'finance'
-  | 'customers'
-  | 'inventory'
-  | 'homepage'
-  | 'cms'
-  | 'coupons'
-  | 'settings'
-  | 'users'
-  | 'reports';
-
-export function canAccessModule(role: AdminRole, mod: AdminModuleKey): boolean {
-  switch (role) {
-    case 'super_admin':
-      return true;
-    case 'admin':
-      return mod !== 'users';
-    case 'order_manager':
-      return ['overview', 'orders', 'tracking', 'finance', 'customers', 'reports'].includes(mod);
-    case 'product_manager':
-      return ['overview', 'products', 'categories', 'inventory', 'homepage'].includes(mod);
-    default:
-      return false;
-  }
+export function canAccessModule(
+  role: AdminRole,
+  mod: AdminModuleKey,
+  permissions?: readonly PermissionKey[]
+): boolean {
+  if (role === 'super_admin') return true;
+  const effective = Array.isArray(permissions)
+    ? permissions
+    : resolveEffectivePermissions(role);
+  return canAccessAdminModule(effective, mod);
 }

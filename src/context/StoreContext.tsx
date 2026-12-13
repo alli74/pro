@@ -7,6 +7,8 @@ import type {
   Category,
   CmsPage,
   HomepageSection,
+  PermissionKey,
+  PermissionOverrides,
   Product,
   StoreSettings,
 } from '../types';
@@ -22,6 +24,9 @@ export interface AdminUserSession {
   email: string;
   name: string;
   role: AdminRole;
+  custom_role_id?: string | null;
+  permission_overrides?: PermissionOverrides;
+  permissions?: PermissionKey[];
 }
 
 export interface ToastMessage {
@@ -100,6 +105,7 @@ interface StoreContextValue {
   adminToken: string | null;
   adminUser: AdminUserSession | null;
   setAdminSession: (token: string, user: AdminUserSession) => void;
+  refreshAdminSession: () => Promise<void>;
   logoutAdmin: () => void;
 }
 
@@ -503,6 +509,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [adminToken]);
 
+  const refreshAdminSession = useCallback(async () => {
+    if (!adminToken) return;
+    try {
+      const res = await apiFetch('/api/admin/auth/me', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (res.status === 401) {
+        setAdminToken(null);
+        setAdminUser(null);
+        showToast(
+          lang === 'ar'
+            ? 'تم تحديث صلاحياتك أو انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.'
+            : 'Your permissions were updated or your session expired. Please sign in again.',
+          'info'
+        );
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.user) {
+        setAdminUser(data.user as AdminUserSession);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, [adminToken, lang, showToast]);
+
   const openWhatsappNotice = useCallback((options: CustomOrderNoticeState) => {
     setWhatsappNotice(options);
   }, []);
@@ -547,6 +580,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         adminToken,
         adminUser,
         setAdminSession,
+        refreshAdminSession,
         logoutAdmin,
       }}
     >

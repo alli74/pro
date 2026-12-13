@@ -168,7 +168,7 @@ export function OrderReportModal({
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `bimmypo-Order-${order.order_number}.pdf`;
+          a.download = `2b-SAYS-Order-${order.order_number}.pdf`;
           document.body.appendChild(a);
           a.click();
           a.remove();

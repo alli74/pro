@@ -1,21 +1,21 @@
 {
-  "name": "bimmypo — مجسمات مصرية تريند بالصوت وميداليات 3D",
-  "short_name": "bimmypo",
-  "description": "Shop hand-painted Egyptian comedy figurines on wooden audio speaker bases and 3D superhero keychains from bimmypo Studio.",
+  "name": "2b SAYS — مجسمات مصرية تريند بالصوت وميداليات 3D",
+  "short_name": "2b SAYS",
+  "description": "Shop hand-painted Egyptian comedy figurines on wooden audio speaker bases and 3D superhero keychains from 2b SAYS — Toys & Games.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ec4858",
   "icons": [
     {
-      "src": "/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg",
+      "src": "/assets/aistudio/image_e5ac2ea5.png",
       "sizes": "192x192",
-      "type": "image/jpeg"
+      "type": "image/png"
     },
     {
-      "src": "/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg",
+      "src": "/assets/aistudio/image_e5ac2ea5.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png"
     },
     {
       "src": "/favicon.ico",

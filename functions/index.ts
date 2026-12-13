@@ -1,14 +1,21 @@
 import { DEFAULT_STORE_SETTINGS, ensureDatabaseInitialized } from './lib/db';
-import { getStoreSettings } from './lib/helpers';
+import { getEdgeCachedResponse, getStoreSettings, putEdgeCachedResponse } from './lib/helpers';
 import {
   buildOrganizationAndWebSiteJsonLd,
+  isPreviewOrStagingHost,
   renderSeoHtml,
   resolveSiteOrigin,
 } from './lib/seo';
 import type { Env } from './lib/types';
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) => {
+export const onRequestGet: PagesFunction<Env> = async ({ request, env, next, waitUntil }) => {
   const url = new URL(request.url);
+  const isStaging = isPreviewOrStagingHost(url.hostname);
+  if (!isStaging) {
+    const cached = await getEdgeCachedResponse(url.toString());
+    if (cached) return cached;
+  }
+
   const origin = resolveSiteOrigin(url, env);
   const langParam = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
 
@@ -24,11 +31,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
 
   const isAr = langParam === 'ar';
   const title = isAr
-    ? settings.seo.metaTitle || '13PlayX | مجسمات مصرية تريند بالصوت وميداليات 3D'
-    : '13PlayX | Trending Egyptian Comedy Figures & 3D Keychains';
+    ? settings.seo.metaTitle || '2b SAYS | مجسمات مصرية تريند بالصوت وميداليات 3D'
+    : '2b SAYS — Toys & Games | Trending Egyptian Comedy Figures & 3D Keychains';
   const description = isAr
     ? settings.seo.metaDescription || DEFAULT_STORE_SETTINGS.seo.metaDescription
-    : 'Shop hand-painted Egyptian comedy figurines on wooden audio speaker bases and 3D superhero keychains from 13PlayX Studio with nationwide Egypt delivery.';
+    : 'Shop hand-painted Egyptian comedy figurines on wooden audio speaker bases and 3D superhero keychains from 2b SAYS Studio with nationwide Egypt delivery.';
 
   const canonicalUrl = `${origin}/`;
   const [orgSchema, siteSchema] = buildOrganizationAndWebSiteJsonLd(origin, settings);
@@ -45,7 +52,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
     inLanguage: isAr ? 'ar' : 'en',
   };
 
-  return renderSeoHtml(
+  const response = await renderSeoHtml(
     request,
     env,
     {
@@ -64,4 +71,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
     },
     next
   );
+
+  if (!isStaging && response.status === 200) {
+    putEdgeCachedResponse(url.toString(), response, waitUntil);
+  }
+  return response;
 };

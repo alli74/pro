@@ -39,6 +39,21 @@ export function OrderConfirmationPage({
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
       <div className="p-6 sm:p-10 rounded-none border border-neutral-200 bg-white space-y-7">
+        <div className="flex items-center justify-between pb-4 border-b border-neutral-100">
+          <div className="flex items-center gap-2.5" dir="ltr">
+            <img
+              src={settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png'}
+              alt={`${settings?.general.storeName || '2b SAYS'} logo`}
+              width={28}
+              height={35}
+              className="w-7 h-9 object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10 shrink-0"
+            />
+            <span className="font-editorial text-base font-semibold tracking-[0.14em] text-[#111111]">
+              {settings?.general.storeName || '2b SAYS'}
+            </span>
+          </div>
+          <span className="text-[11px] font-mono text-neutral-500">{order?.order_number || orderNumber}</span>
+        </div>
         <div className="flex items-start gap-4 pb-6 border-b border-neutral-200">
           <div className="w-11 h-11 rounded-none bg-[#111111] text-white flex items-center justify-center shrink-0">
             {order?.payment_method === 'instapay' ? <Clock className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}

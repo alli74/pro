@@ -5,7 +5,6 @@ import { apiFetch } from '../lib/localApi';
 import { ResilientImage } from '../components/ResilientImage';
 import { getGovernorateLabel } from '../i18n';
 import { buildCheckoutCustomerWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
-import { generateAndUploadOrderPdf } from '../utils/silentPdfUpload';
 import { compressTransferProofImage, formatFileSize } from '../utils/imageCompress';
 import { safeExternalHref, safeImageSrc } from '../utils/urlSafety';
 import type { Order, PaymentMethod, PaymentPlan } from '../types';
@@ -14,7 +13,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const { cart, cartSubtotal, settings, clearCart, refreshStore, showToast, navigate, lang, t, openWhatsappNotice } = useStore();
 
   const governorates = useMemo(() => {
-    const rates = settings?.shipping.governorateRates || { Cairo: 65, Giza: 65, Alexandria: 75 };
+    const rates = settings?.shipping.governorateRates || { Cairo: 97, Giza: 97, Alexandria: 102 };
     return Object.keys(rates);
   }, [settings]);
 
@@ -47,7 +46,6 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const [copiedHandle, setCopiedHandle] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
-  const [idempotencyKey] = useState(() => `13px-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
   const instapayEnabled = settings?.payment.instapayEnabled !== false;
   const whatsappEnabled = settings?.payment.whatsappEnabled !== false;
@@ -63,6 +61,42 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
     () => cart.map((i) => `${i.productId}:${i.variantLabel || ''}:${i.quantity}:${i.unitPrice}`).join('|'),
     [cart]
   );
+
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => {
+    const gen = () => `2bs-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    if (typeof window === 'undefined') return gen();
+    try {
+      const saved = window.sessionStorage.getItem('2bs_checkout_idem_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { sig?: string; key?: string };
+        if (parsed?.sig === cartSignature && parsed?.key) return parsed.key;
+      }
+      const next = gen();
+      window.sessionStorage.setItem('2bs_checkout_idem_v1', JSON.stringify({ sig: cartSignature, key: next }));
+      return next;
+    } catch {
+      return gen();
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !cartSignature) return;
+    try {
+      const saved = window.sessionStorage.getItem('2bs_checkout_idem_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { sig?: string; key?: string };
+        if (parsed?.sig === cartSignature && parsed?.key) {
+          if (parsed.key !== idempotencyKey) setIdempotencyKey(parsed.key);
+          return;
+        }
+      }
+      const next = `2bs-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem('2bs_checkout_idem_v1', JSON.stringify({ sig: cartSignature, key: next }));
+      setIdempotencyKey(next);
+    } catch {
+      // ignore storage errors
+    }
+  }, [cartSignature, idempotencyKey]);
   const lastCouponCartSigRef = useRef<string>(cartSignature);
 
   useEffect(() => {
@@ -105,7 +139,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const discountAmount = appliedCoupon?.discountAmount || 0;
   const subtotalAfterDiscount = Math.max(0, cartSubtotal - discountAmount);
   const freeThreshold = settings?.shipping.freeShippingThreshold ?? 4000;
-  const govRate = settings?.shipping.governorateRates[governorate] ?? settings?.shipping.defaultCost ?? 75;
+  const govRate = settings?.shipping.governorateRates[governorate] ?? settings?.shipping.defaultCost ?? 97;
   const shippingCost = freeThreshold > 0 && subtotalAfterDiscount >= freeThreshold ? 0 : govRate;
   const grandTotal = subtotalAfterDiscount + shippingCost;
   const depositAmount = Math.round(grandTotal * 0.5);
@@ -153,34 +187,50 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
     if (!file) return;
     setUploadingProof(true);
     try {
-      const compressed = await compressTransferProofImage(file, {
-        maxDimension: 1400,
-        targetMaxBytes: 220 * 1024,
-        maxInputBytes: 25 * 1024 * 1024,
-      });
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
       const fd = new FormData();
-      fd.append('file', compressed.file, compressed.file.name);
+      let originalBytes = file.size;
+      let compressedBytes = file.size;
+      let savingsPercent = 0;
+
+      if (isPdf) {
+        if (file.size > 5 * 1024 * 1024) {
+          throw new Error(lang === 'ar' ? 'حجم ملف PDF يجب ألا يتجاوز 5 ميجابايت.' : 'PDF receipt exceeds 5MB limit.');
+        }
+        fd.append('file', file, file.name);
+      } else {
+        const compressed = await compressTransferProofImage(file, {
+          maxDimension: 1400,
+          targetMaxBytes: 220 * 1024,
+          maxInputBytes: 25 * 1024 * 1024,
+        });
+        originalBytes = compressed.originalBytes;
+        compressedBytes = compressed.compressedBytes;
+        savingsPercent = compressed.savingsPercent;
+        fd.append('file', compressed.file, compressed.file.name);
+      }
+
       const res = await apiFetch('/api/store/upload-proof', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload failed.');
       setProofUrl(data.url);
-      setProofStats({
-        originalBytes: compressed.originalBytes,
-        compressedBytes: compressed.compressedBytes,
-        savingsPercent: compressed.savingsPercent,
-      });
+      setProofStats({ originalBytes, compressedBytes, savingsPercent });
       showToast(
-        lang === 'ar'
-          ? `تم ضغط ورفع صورة التحويل بنجاح (${formatFileSize(compressed.compressedBytes, lang)}).`
-          : `Receipt compressed & uploaded (${formatFileSize(compressed.compressedBytes, lang)}).`
+        isPdf
+          ? lang === 'ar'
+            ? `تم رفع إيصال التحويل (PDF) بنجاح (${formatFileSize(compressedBytes, lang)}).`
+            : `PDF receipt uploaded (${formatFileSize(compressedBytes, lang)}).`
+          : lang === 'ar'
+          ? `تم ضغط ورفع صورة التحويل بنجاح (${formatFileSize(compressedBytes, lang)}).`
+          : `Receipt compressed & uploaded (${formatFileSize(compressedBytes, lang)}).`
       );
     } catch (err) {
       showToast(
         err instanceof Error
           ? err.message
           : lang === 'ar'
-          ? 'تعذر رفع الصورة، يرجى المحاولة بصورة أخرى.'
-          : 'Unable to upload image.',
+          ? 'تعذر رفع الإيصال، يرجى المحاولة بملف آخر.'
+          : 'Unable to upload receipt.',
         'error'
       );
     } finally {
@@ -243,6 +293,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
 
       const createdOrder: Order = data.order;
 
+      const { generateAndUploadOrderPdf } = await import('../utils/silentPdfUpload');
       const [pdfUrl] = await Promise.all([
         generateAndUploadOrderPdf(createdOrder, settings, lang, idempotencyKey),
       ]);
@@ -253,6 +304,11 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
       const waMsg = buildCheckoutCustomerWhatsAppMessage(createdOrder, settings?.general.storeName);
       const waUrl = buildWhatsAppLink(whatsappNumber, waMsg);
 
+      try {
+        window.sessionStorage.removeItem('2bs_checkout_idem_v1');
+      } catch {
+        // ignore
+      }
       clearCart();
       await refreshStore();
       onOrderCreated(createdOrder, waUrl);
@@ -311,9 +367,18 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-12">
       <div className="pb-6 border-b border-neutral-200 mb-8">
-        <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
-          BIMMYPO CHECKOUT
-        </p>
+        <div className="flex items-center gap-2.5 mb-2">
+          <img
+            src={safeImageSrc(settings?.general.logoUrl) || '/assets/aistudio/image_e5ac2ea5.png'}
+            alt={`${settings?.general.storeName || '2b SAYS'} logo`}
+            width={24}
+            height={30}
+            className="w-6 h-[30px] object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10 shrink-0"
+          />
+          <p className="text-[10px] font-mono tracking-[0.2em] text-neutral-500">
+            {settings?.general.storeName || '2b SAYS'} · CHECKOUT
+          </p>
+        </div>
         <h1 className="font-display text-2xl sm:text-4xl font-normal text-[#111111] tracking-tight mt-1">{t('checkoutTitle')}</h1>
         <p className="text-xs sm:text-sm text-neutral-500 mt-1">{t('checkoutSub')}</p>
       </div>
@@ -652,7 +717,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                       </span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
                         disabled={uploadingProof}
                         className="hidden"
                         onChange={handleProofUpload}
@@ -660,25 +725,36 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                     </label>
                     <p className="text-[10.5px] text-neutral-500 mt-1">
                       {lang === 'ar'
-                        ? 'ارفع سكرين شوت التحويل بأي حجم — يتم ضغطها تلقائياً مع الحفاظ على وضوح الأرقام.'
-                        : 'Upload any screenshot size — automatically compressed while keeping all digits sharp.'}
+                        ? 'يدعم صور JPG / PNG / WEBP وملفات PDF حتى 5 ميجابايت.'
+                        : 'Supports JPG, PNG, WEBP images and PDF receipts up to 5MB.'}
                     </p>
                   </div>
                 </div>
 
                 {proofUrl && (
                   <div className="flex items-center gap-3 p-3 bg-white border border-emerald-200">
-                    <button
-                      type="button"
-                      onClick={() => setProofPreviewOpen(true)}
-                      className="relative w-16 h-16 bg-[#F7F8FA] border border-neutral-200 overflow-hidden shrink-0 group cursor-pointer"
-                      title={lang === 'ar' ? 'اضغط للتكبير' : 'Click to zoom'}
-                    >
-                      <img src={proofUrl} alt="Transfer proof" className="w-full h-full object-contain" />
-                      <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                        <ZoomIn className="w-4 h-4" />
-                      </span>
-                    </button>
+                    {proofUrl.split('?')[0].toLowerCase().endsWith('.pdf') || proofUrl.startsWith('data:application/pdf') ? (
+                      <a
+                        href={proofUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-16 h-16 bg-[#F7F8FA] border border-neutral-200 flex flex-col items-center justify-center shrink-0 text-[10px] font-bold text-[#111111]"
+                      >
+                        <span>PDF</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setProofPreviewOpen(true)}
+                        className="relative w-16 h-16 bg-[#F7F8FA] border border-neutral-200 overflow-hidden shrink-0 group cursor-pointer"
+                        title={lang === 'ar' ? 'اضغط للتكبير' : 'Click to zoom'}
+                      >
+                        <img src={proofUrl} alt="Transfer proof" className="w-full h-full object-contain" />
+                        <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                          <ZoomIn className="w-4 h-4" />
+                        </span>
+                      </button>
+                    )}
                     <div className="flex-1 min-w-0 text-xs space-y-1">
                       <p className="font-semibold text-emerald-700 flex items-center gap-1.5">
                         <Check className="w-3.5 h-3.5 shrink-0" />

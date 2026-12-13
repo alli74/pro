@@ -3,35 +3,92 @@ import {
   getHmacSecret,
   hashPassword,
   jsonResponse,
+  loadCustomRolesFromD1,
+  logSecurityAuditD1,
+  parsePermissionOverridesJson,
   signAuthToken,
+  signProofUrl,
+  stripProofQuery,
   timingSafeEqualStrings,
   verifyPassword,
 } from '../lib/auth';
+import {
+  ALL_PERMISSION_KEYS,
+  BUILTIN_ROLE_PRESETS,
+  CRITICAL_PERMISSION_KEYS,
+  diffPermissions,
+  hasAnyPermission,
+  hasPermission,
+  isValidAdminRole,
+  PERMISSION_CATALOG,
+  PERMISSION_CATEGORIES,
+  redactBusinessIntelligenceForPermissions,
+  redactCustomerForPermissions,
+  redactFinanceSummaryForPermissions,
+  redactInventoryForPermissions,
+  redactOrderForPermissions,
+  redactOverviewForPermissions,
+  redactProductForPermissions,
+  redactReportsForPermissions,
+  resolveEffectivePermissions,
+  sanitizePermissionList,
+  sanitizePermissionOverrides,
+  SENSITIVE_PERMISSION_KEYS,
+} from '../../src/lib/rbac';
 import { ensureDatabaseInitialized } from '../lib/db';
 import {
+  computeOrderFinancialsRow,
   computeShippingCost,
   createNotification,
   deleteMediaFromD1,
+  getEdgeCachedResponse,
   getStoreSettings,
   hydrateHomepageSection,
   hydrateOrder,
   hydrateOrders,
   hydrateProduct,
   hydrateProducts,
+  isValidCalendarDate,
   logActivity,
+  MAX_MONEY_AMOUNT,
+  parseStoreSettingsJson,
+  purgeStorefrontEdgeCache,
+  putEdgeCachedResponse,
   readMediaFromD1,
+  recalculateCustomerStatsD1,
+  roundMoney,
+  sanitizePublicOrder,
   saveMediaToD1,
+  sha256Hex,
   slugify,
   validateCouponForSubtotal,
 } from '../lib/helpers';
+import { computeBusinessIntelligence, computeFinanceSummary } from '../../src/lib/businessIntelligence';
+import type {
+  Category as SharedCategory,
+  Customer as SharedCustomer,
+  Expense as SharedExpense,
+  FinanceIncome as SharedFinanceIncome,
+  Order as SharedOrder,
+  Product as SharedProduct,
+} from '../../src/types';
 import type {
   AdminRole,
   Coupon,
+  CustomerSegment,
   Env,
+  ExpenseCategory,
+  FinanceIncomeCategory,
+  FinanceIncomeStatus,
+  OrderSource,
   OrderStatus,
   PaymentStatus,
   Product,
+  RefundStatus,
   StoreSettings,
+  VoiceStatus,
+  WhatsAppMessageLog,
+  WhatsAppMessageStage,
 } from '../lib/types';
 
 const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
@@ -48,7 +105,136 @@ const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
   'refunded',
 ];
 
-const ALLOWED_ROLES: AdminRole[] = ['super_admin', 'admin', 'order_manager', 'product_manager'];
+const ALLOWED_PAYMENT_STATUSES: PaymentStatus[] = [
+  'pending',
+  'pending_verification',
+  'paid',
+  'rejected',
+  'refunded',
+];
+
+const ALLOWED_REFUND_STATUSES: RefundStatus[] = ['none', 'requested', 'approved', 'executed'];
+
+const ALLOWED_VOICE_STATUSES: VoiceStatus[] = [
+  'awaiting_audio',
+  'audio_received',
+  'audio_embedded',
+  'not_required',
+];
+
+const ALLOWED_ORDER_SOURCES: OrderSource[] = [
+  'storefront',
+  'whatsapp',
+  'instagram',
+  'facebook',
+  'phone',
+  'walk_in',
+];
+
+const ALLOWED_WHATSAPP_STAGES: WhatsAppMessageStage[] = [
+  'order_placed',
+  'order_confirmed',
+  'processing',
+  'shipped',
+  'out_for_delivery',
+  'delivered',
+  'cancelled',
+  'voice_request',
+  'address_confirmation',
+  'payment_rejected',
+];
+
+const LIFECYCLE_STAGE_RANK: Record<string, number> = {
+  order_placed: 0,
+  order_confirmed: 1,
+  processing: 2,
+  shipped: 3,
+  out_for_delivery: 4,
+  delivered: 5,
+  cancelled: 6,
+};
+
+function getLifecycleStageForOrderStatus(status: OrderStatus): WhatsAppMessageStage {
+  switch (status) {
+    case 'new':
+    case 'pending_payment':
+    case 'payment_pending_verification':
+      return 'order_placed';
+    case 'paid':
+      return 'order_confirmed';
+    case 'processing':
+    case 'ready_for_shipping':
+      return 'processing';
+    case 'shipped':
+      return 'shipped';
+    case 'out_for_delivery':
+      return 'out_for_delivery';
+    case 'delivered':
+      return 'delivered';
+    case 'cancelled':
+    case 'refunded':
+      return 'cancelled';
+    default:
+      return 'order_placed';
+  }
+}
+
+// Role validation delegated to shared RBAC engine (isValidAdminRole)
+
+// Lightweight per-isolate sliding-window rate limiter (zero KV/D1 cost; complements Cloudflare WAF Rules)
+const edgeRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkEdgeRateLimit(request: Request, bucket: string, maxRequests: number, windowMs: number): Response | null {
+  const now = Date.now();
+  if (edgeRateBuckets.size > 4000) {
+    for (const [k, v] of edgeRateBuckets.entries()) {
+      if (now >= v.resetAt) edgeRateBuckets.delete(k);
+    }
+  }
+  const ip =
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown';
+  const key = `${bucket}:${ip}`;
+  const entry = edgeRateBuckets.get(key);
+  if (!entry || now >= entry.resetAt) {
+    edgeRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return null;
+  }
+  if (entry.count >= maxRequests) {
+    const retryAfter = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+    return jsonResponse(
+      { error: 'Too many requests. Please wait a moment and try again.' },
+      429,
+      { 'Retry-After': String(retryAfter) }
+    );
+  }
+  entry.count += 1;
+  return null;
+}
+
+const PUBLIC_API_CACHE_HEADERS: Record<string, string> = {
+  'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+  'X-Cache-Status': 'MISS',
+};
+
+function parsePagination(urlObj: URL, defaultLimit = 500, maxLimit = 1000): { limit: number; offset: number } {
+  const rawLimit = urlObj.searchParams.get('limit');
+  const rawOffset = urlObj.searchParams.get('offset');
+  const limit =
+    rawLimit !== null && Number.isFinite(Number(rawLimit))
+      ? Math.max(1, Math.min(maxLimit, Math.floor(Number(rawLimit))))
+      : defaultLimit;
+  const offset =
+    rawOffset !== null && Number.isFinite(Number(rawOffset))
+      ? Math.max(0, Math.floor(Number(rawOffset)))
+      : 0;
+  return { limit, offset };
+}
+
+function normalizePhoneDigits(phone: string): string {
+  return phone.replace(/\D/g, '');
+}
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
   try {
@@ -61,8 +247,12 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown>> 
 
 const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
 const SAFE_PROOF_PATH_RE = /^\/uploads\/proofs\/[a-zA-Z0-9._-]+$/;
+const MAX_INLINE_PROOF_DATA_URL_LEN = 2_000_000;
 
 function hasValidImageSignature(bytes: Uint8Array, mime: string): boolean {
+  if (mime === 'application/pdf') {
+    return bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+  }
   if (bytes.length < 12) return false;
   if (mime === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   if (mime === 'image/png') {
@@ -83,10 +273,32 @@ function hasValidImageSignature(bytes: Uint8Array, mime: string): boolean {
   return false;
 }
 
+function isSafePaymentProofValue(val: string): boolean {
+  if (SAFE_PROOF_PATH_RE.test(val) && !val.includes('..')) {
+    return true;
+  }
+  if (val.length > MAX_INLINE_PROOF_DATA_URL_LEN) return false;
+  const match = val.match(/^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) return false;
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const sampleB64 = match[2].slice(0, 32);
+  try {
+    const padded = sampleB64.length % 4 === 0 ? sampleB64 : sampleB64.slice(0, sampleB64.length - (sampleB64.length % 4));
+    if (!padded) return false;
+    const bin = atob(padded);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return hasValidImageSignature(bytes, mime);
+  } catch {
+    return false;
+  }
+}
+
 async function handleImageUpload(
   request: Request,
   db: D1Database,
-  folder: 'products' | 'proofs'
+  folder: 'products' | 'proofs',
+  env?: Env
 ): Promise<Response> {
   let formData: FormData;
   try {
@@ -97,34 +309,73 @@ async function handleImageUpload(
 
   const file = formData.get('file');
   if (!file || typeof file === 'string' || typeof file.arrayBuffer !== 'function') {
-    return jsonResponse({ error: 'No valid image uploaded (JPG, PNG, WEBP up to 5MB).' }, 400);
+    return jsonResponse(
+      {
+        error:
+          folder === 'proofs'
+            ? 'No valid receipt uploaded (JPG, PNG, WEBP, or PDF up to 5MB).'
+            : 'No valid image uploaded (JPG, PNG, WEBP up to 5MB).',
+      },
+      400
+    );
   }
 
-  const allowedTypes: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-  };
+  const allowedTypes: Record<string, string> =
+    folder === 'proofs'
+      ? {
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+          'application/pdf': 'pdf',
+        }
+      : {
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+        };
   const ext = allowedTypes[file.type];
   if (!ext) {
-    return jsonResponse({ error: 'Only JPG, PNG, and WEBP images are allowed.' }, 400);
+    return jsonResponse(
+      {
+        error:
+          folder === 'proofs'
+            ? 'Only JPG, PNG, WEBP, and PDF receipts are allowed.'
+            : 'Only JPG, PNG, and WEBP images are allowed.',
+      },
+      400
+    );
   }
 
   const buf = await file.arrayBuffer();
   const bytes = new Uint8Array(buf);
   if (bytes.length === 0) {
-    return jsonResponse({ error: 'Uploaded image is empty.' }, 400);
+    return jsonResponse({ error: 'Uploaded file is empty.' }, 400);
   }
   if (bytes.length > 5 * 1024 * 1024) {
-    return jsonResponse({ error: 'Image exceeds 5MB limit.' }, 400);
+    return jsonResponse({ error: 'File exceeds 5MB limit.' }, 400);
   }
   if (!hasValidImageSignature(bytes, file.type)) {
-    return jsonResponse({ error: 'Uploaded file content does not match an allowed image format.' }, 400);
+    return jsonResponse(
+      {
+        error:
+          folder === 'proofs'
+            ? 'Uploaded file content does not match an allowed receipt format (JPG, PNG, WEBP, or PDF).'
+            : 'Uploaded file content does not match an allowed image format.',
+      },
+      400
+    );
   }
 
   const filename = `${crypto.randomUUID()}.${ext}`;
   await saveMediaToD1(db, `${folder}/${filename}`, folder, filename, file.type, bytes);
-  return jsonResponse({ url: `/uploads/${folder}/${filename}` });
+  const canonicalUrl = `/uploads/${folder}/${filename}`;
+  if (folder === 'proofs' && env) {
+    const secret = await getHmacSecret(env, db);
+    const signedUrl = (await signProofUrl(canonicalUrl, secret)) || canonicalUrl;
+    const sha256 = await sha256Hex(bytes);
+    return jsonResponse({ url: signedUrl, canonicalUrl, sha256, sizeBytes: bytes.length, mimeType: file.type });
+  }
+  return jsonResponse({ url: canonicalUrl });
 }
 
 async function parseCouponInput(
@@ -205,12 +456,18 @@ async function parseCouponInput(
   };
 }
 
-export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const urlObj = new URL(request.url);
   const method = request.method.toUpperCase();
   const pathname = urlObj.pathname;
 
   try {
+    try {
+      decodeURIComponent(pathname);
+    } catch {
+      return jsonResponse({ error: 'Malformed URL path.' }, 400);
+    }
+
     // Health endpoint (also acts as Cloudflare runtime detector for frontend apiFetch)
     if (method === 'GET' && pathname === '/api/health') {
       if (!env.DB) {
@@ -221,7 +478,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
             error: 'Cloudflare D1 database binding "DB" is not configured in Pages Settings -> Bindings.',
           },
           503,
-          { 'X-13PlayX-Runtime': 'cloudflare-pages-missing-db' }
+          { 'X-App-Runtime': 'cloudflare-pages-missing-db' }
         );
       }
       await ensureDatabaseInitialized(env.DB);
@@ -235,8 +492,24 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
             'قاعدة البيانات D1 غير مربوطة بعد. من لوحة Cloudflare Pages -> Settings -> Bindings أضف قاعدة D1 باسم المتغير DB بدون أي تعديل على الكود.',
         },
         503,
-        { 'X-13PlayX-Runtime': 'cloudflare-pages-missing-db' }
+        { 'X-App-Runtime': 'cloudflare-pages-missing-db' }
       );
+    }
+
+    // Edge-cache short-circuit for public read-only storefront endpoints (0 D1 reads on HIT!)
+    const isCacheablePublicGet =
+      method === 'GET' &&
+      !pathname.endsWith('/reviews') &&
+      (pathname === '/api/store/bootstrap' ||
+        pathname === '/api/store/products' ||
+        pathname.startsWith('/api/store/products/') ||
+        pathname.startsWith('/api/store/pages/'));
+
+    if (isCacheablePublicGet) {
+      const cached = await getEdgeCachedResponse(urlObj.toString());
+      if (cached) {
+        return cached;
+      }
     }
 
     const db = env.DB;
@@ -247,8 +520,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/store/bootstrap') {
-      const settings = await getStoreSettings(db);
-      const [categoriesRes, sectionsRes, productsRes, cmsRes] = await db.batch([
+      const [settingsRes, categoriesRes, sectionsRes, productsRes, cmsRes] = await db.batch([
+        db.prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'"),
         db.prepare(`
           SELECT c.*, COUNT(p.id) as product_count
           FROM categories c
@@ -268,16 +541,30 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         db.prepare('SELECT slug, title, subtitle FROM cms_pages ORDER BY slug ASC'),
       ]);
 
+      const settingsRow = (settingsRes.results?.[0] || null) as { value_json?: string } | null;
+      const settings = parseStoreSettingsJson(settingsRow?.value_json);
       const homepageSections = ((sectionsRes.results || []) as Array<Record<string, unknown>>).map(hydrateHomepageSection);
-      const products = await hydrateProducts(db, (productsRes.results || []) as Array<Record<string, unknown>>);
+      const stripPublicCost = (p: Record<string, unknown>) => {
+        const { cost_price: _hiddenCost, ...pub } = p;
+        return pub;
+      };
+      const products = (await hydrateProducts(db, (productsRes.results || []) as Array<Record<string, unknown>>)).map(
+        (p) => stripPublicCost(p as unknown as Record<string, unknown>)
+      );
 
-      return jsonResponse({
-        settings,
-        categories: categoriesRes.results || [],
-        homepageSections,
-        products,
-        cmsPages: cmsRes.results || [],
-      });
+      const response = jsonResponse(
+        {
+          settings,
+          categories: categoriesRes.results || [],
+          homepageSections,
+          products,
+          cmsPages: cmsRes.results || [],
+        },
+        200,
+        PUBLIC_API_CACHE_HEADERS
+      );
+      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      return response;
     }
 
     if (method === 'GET' && pathname === '/api/store/products') {
@@ -340,8 +627,152 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         ORDER BY ${orderBy}
       `;
       const rowsRes = await db.prepare(sql).bind(...params).all<Record<string, unknown>>();
-      const hydrated = await hydrateProducts(db, rowsRes.results || []);
-      return jsonResponse(hydrated);
+      const hydrated = (await hydrateProducts(db, rowsRes.results || [])).map((p) => {
+        const { cost_price: _hiddenCost, ...pub } = p as unknown as Record<string, unknown>;
+        return pub;
+      });
+      const response = jsonResponse(hydrated, 200, PUBLIC_API_CACHE_HEADERS);
+      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      return response;
+    }
+
+    const productReviewsMatch = pathname.match(/^\/api\/store\/products\/([^/]+)\/reviews$/);
+    if (productReviewsMatch) {
+      let slug = '';
+      try {
+        slug = decodeURIComponent(productReviewsMatch[1]);
+      } catch {
+        return jsonResponse({ error: 'Invalid product slug.' }, 400);
+      }
+      const productRow = await db
+        .prepare("SELECT id, name, slug, main_image FROM products WHERE slug = ? AND status = 'published'")
+        .bind(slug)
+        .first<{ id: number; name: string; slug: string; main_image: string }>();
+      if (!productRow) {
+        return jsonResponse({ error: 'Product not found.' }, 404);
+      }
+
+      if (method === 'GET') {
+        const reviewsRes = await db
+          .prepare(`
+            SELECT id, product_id, customer_name, avatar_id, rating, message, status, created_at, updated_at
+            FROM product_reviews
+            WHERE product_id = ? AND status = 'approved'
+            ORDER BY created_at DESC, id DESC
+          `)
+          .bind(productRow.id)
+          .all<Record<string, unknown>>();
+
+        const breakdown: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+        let sum = 0;
+        const allowedAvatarIds = new Set([
+          'avatar_leo', 'avatar_maya', 'avatar_omar', 'avatar_layla', 'avatar_zoe',
+          'avatar_6', 'avatar_7', 'avatar_8', 'avatar_9', 'avatar_10',
+        ]);
+        const reviews = (reviewsRes.results || []).map((r) => {
+          const rating = Math.min(5, Math.max(1, Math.round(Number(r.rating || 5)))) as 1 | 2 | 3 | 4 | 5;
+          const rawAv = String(r.avatar_id || 'avatar_leo');
+          breakdown[rating] += 1;
+          sum += rating;
+          return {
+            id: Number(r.id),
+            product_id: Number(r.product_id),
+            product_name: productRow.name,
+            product_slug: productRow.slug,
+            product_image: productRow.main_image,
+            customer_name: String(r.customer_name || ''),
+            avatar_id: allowedAvatarIds.has(rawAv) ? rawAv : 'avatar_leo',
+            rating,
+            message: String(r.message || ''),
+            status: 'approved' as const,
+            created_at: String(r.created_at || ''),
+            updated_at: String(r.updated_at || ''),
+          };
+        });
+        const totalReviews = reviews.length;
+        const averageRating = totalReviews > 0 ? Math.round((sum / totalReviews) * 10) / 10 : 0;
+        return jsonResponse({ reviews, averageRating, totalReviews, breakdown });
+      }
+
+      if (method === 'POST') {
+        const limited = checkEdgeRateLimit(request, 'product-review', 20, 15 * 60 * 1000);
+        if (limited) return limited;
+
+        const b = await readJsonBody(request);
+        const customerName = String(b.customer_name ?? b.customerName ?? '').trim();
+        const avatarId = String(b.avatar_id ?? b.avatarId ?? '').trim();
+        const message = String(b.message ?? '').trim();
+        const ratingNum = Number(b.rating);
+        const idempotencyKey =
+          String(request.headers.get('X-Idempotency-Key') || b.idempotency_key || '').trim().slice(0, 120) || null;
+        const allowedAvatarIds = new Set([
+          'avatar_leo', 'avatar_maya', 'avatar_omar', 'avatar_layla', 'avatar_zoe',
+          'avatar_6', 'avatar_7', 'avatar_8', 'avatar_9', 'avatar_10',
+        ]);
+
+        if (customerName.length < 2 || customerName.length > 80) {
+          return jsonResponse({ error: 'Please enter your name (2–80 characters).' }, 400);
+        }
+        if (!allowedAvatarIds.has(avatarId)) {
+          return jsonResponse({ error: 'Please select an avatar character.' }, 400);
+        }
+        if (!Number.isInteger(ratingNum) || ratingNum < 1 || ratingNum > 5) {
+          return jsonResponse({ error: 'Please select a star rating between 1 and 5.' }, 400);
+        }
+        if (message.length < 5 || message.length > 1500) {
+          return jsonResponse({ error: 'Please write your review (5–1500 characters).' }, 400);
+        }
+
+        if (idempotencyKey) {
+          const existingDup = await db
+            .prepare('SELECT id, product_id, customer_name, avatar_id, rating, message, status, created_at, updated_at FROM product_reviews WHERE idempotency_key = ?')
+            .bind(idempotencyKey)
+            .first<Record<string, unknown>>();
+          if (existingDup) {
+            return jsonResponse({ success: true, duplicate: true, review: existingDup }, 200);
+          }
+        }
+
+        const recentDup = await db
+          .prepare(`
+            SELECT id, product_id, customer_name, avatar_id, rating, message, status, created_at, updated_at
+            FROM product_reviews
+            WHERE product_id = ? AND LOWER(customer_name) = LOWER(?) AND avatar_id = ? AND rating = ? AND message = ?
+              AND created_at >= datetime('now', '-2 minutes')
+            LIMIT 1
+          `)
+          .bind(productRow.id, customerName, avatarId, ratingNum, message)
+          .first<Record<string, unknown>>();
+        if (recentDup) {
+          return jsonResponse({ success: true, duplicate: true, review: recentDup }, 200);
+        }
+
+        const inserted = await db
+          .prepare(`
+            INSERT INTO product_reviews (product_id, customer_name, avatar_id, rating, message, status, idempotency_key)
+            VALUES (?, ?, ?, ?, ?, 'pending', ?)
+          `)
+          .bind(productRow.id, customerName, avatarId, ratingNum, message, idempotencyKey)
+          .run();
+
+        const reviewId = Number(inserted.meta.last_row_id);
+        await Promise.all([
+          createNotification(
+            db,
+            'new_review',
+            `تقييم جديد بانتظار المراجعة — ${productRow.name}`,
+            `${customerName} أضاف تقييم ${ratingNum}/5 نجوم لمنتج ${productRow.name}.`,
+            '/admin/reviews'
+          ),
+          logActivity(db, null, customerName, 'review_submitted', 'review', String(reviewId), `${productRow.name} (${ratingNum}/5)`),
+        ]);
+
+        const created = await db
+          .prepare('SELECT id, product_id, customer_name, avatar_id, rating, message, status, created_at, updated_at FROM product_reviews WHERE id = ?')
+          .bind(reviewId)
+          .first<Record<string, unknown>>();
+        return jsonResponse({ success: true, review: created }, 201);
+      }
     }
 
     if (method === 'GET' && pathname.startsWith('/api/store/products/')) {
@@ -363,25 +794,48 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const productId = Number(row.id);
       const categoryId = row.category_id !== null && row.category_id !== undefined ? Number(row.category_id) : null;
 
-      await db.prepare('UPDATE products SET views_count = views_count + 1 WHERE id = ?').bind(productId).run();
+      // Defer view counter increment via waitUntil on edge cache MISS only (cuts D1 writes by >95% under traffic)
+      waitUntil(
+        db
+          .prepare('UPDATE products SET views_count = views_count + 1 WHERE id = ?')
+          .bind(productId)
+          .run()
+          .catch(() => {})
+      );
       row.views_count = Number(row.views_count || 0) + 1;
 
-      const product = await hydrateProduct(db, row);
+      const [product, relatedRes] = await Promise.all([
+        hydrateProduct(db, row),
+        db
+          .prepare(`
+            SELECT p.*, c.name as category_name, c.slug as category_slug
+            FROM products p
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE p.status = 'published' AND p.id != ? AND (p.category_id IS ? OR p.is_best_seller = 1)
+            ORDER BY CASE WHEN p.category_id IS ? THEN 0 ELSE 1 END, p.sales_count DESC
+            LIMIT 4
+          `)
+          .bind(productId, categoryId, categoryId)
+          .all<Record<string, unknown>>(),
+      ]);
 
-      const relatedRes = await db
-        .prepare(`
-          SELECT p.*, c.name as category_name, c.slug as category_slug
-          FROM products p
-          LEFT JOIN categories c ON c.id = p.category_id
-          WHERE p.status = 'published' AND p.id != ? AND (p.category_id IS ? OR p.is_best_seller = 1)
-          ORDER BY CASE WHEN p.category_id IS ? THEN 0 ELSE 1 END, p.sales_count DESC
-          LIMIT 4
-        `)
-        .bind(product.id, categoryId, categoryId)
-        .all<Record<string, unknown>>();
-
-      const related = await hydrateProducts(db, relatedRes.results || []);
-      return jsonResponse({ product, related });
+      const stripPublicCost = (p: Record<string, unknown>) => {
+        const { cost_price: _hiddenCost, ...pub } = p;
+        return pub;
+      };
+      const related = (await hydrateProducts(db, relatedRes.results || [])).map((p) =>
+        stripPublicCost(p as unknown as Record<string, unknown>)
+      );
+      const response = jsonResponse(
+        {
+          product: stripPublicCost(product as unknown as Record<string, unknown>),
+          related,
+        },
+        200,
+        PUBLIC_API_CACHE_HEADERS
+      );
+      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      return response;
     }
 
     if (method === 'GET' && pathname.startsWith('/api/store/pages/')) {
@@ -390,25 +844,60 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       if (!page) {
         return jsonResponse({ error: 'Page not found' }, 404);
       }
-      return jsonResponse(page);
+      const response = jsonResponse(page, 200, PUBLIC_API_CACHE_HEADERS);
+      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      return response;
     }
 
     if (method === 'POST' && pathname === '/api/store/newsletter') {
+      const limited = checkEdgeRateLimit(request, 'newsletter', 20, 15 * 60 * 1000);
+      if (limited) return limited;
       const b = await readJsonBody(request);
-      const email = String(b.email || '').trim().toLowerCase();
+      const email = String(b.email || '').trim().toLowerCase().slice(0, 180);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return jsonResponse({ error: 'Please enter a valid email address.' }, 400);
       }
       await db.prepare('INSERT OR IGNORE INTO newsletter_subscribers (email) VALUES (?)').bind(email).run();
-      return jsonResponse({ success: true, message: 'Subscribed to 13PlayX drop notifications.' });
+      return jsonResponse({ success: true, message: 'Subscribed to 2b SAYS drop notifications.' });
     }
 
     if (method === 'POST' && pathname === '/api/store/coupons/validate') {
+      const limited = checkEdgeRateLimit(request, 'coupon_validate', 40, 15 * 60 * 1000);
+      if (limited) return limited;
       const b = await readJsonBody(request);
-      const code = String(b.code || '');
+      const code = String(b.code || '').slice(0, 64);
       const items = Array.isArray(b.items) ? (b.items as Array<Record<string, unknown>>) : [];
-      if (items.length === 0) {
+      if (items.length === 0 || items.length > 50) {
+        return jsonResponse({ error: items.length === 0 ? 'Cart is empty.' : 'Too many items.' }, 400);
+      }
+
+      // Batched fetch (eliminates N+1 D1 queries per cart item)
+      const uniqueIds = Array.from(
+        new Set(items.map((it) => Number(it.productId)).filter((id) => Number.isInteger(id) && id > 0))
+      );
+      if (uniqueIds.length === 0) {
         return jsonResponse({ error: 'Cart is empty.' }, 400);
+      }
+
+      const ph = uniqueIds.map(() => '?').join(',');
+      const [prodsRes, varsRes] = await db.batch([
+        db
+          .prepare(`SELECT id, category_id, regular_price, sale_price FROM products WHERE id IN (${ph}) AND status = 'published'`)
+          .bind(...uniqueIds),
+        db
+          .prepare(`SELECT product_id, name, option_value, price_delta FROM product_variants WHERE product_id IN (${ph})`)
+          .bind(...uniqueIds),
+      ]);
+
+      const prodMap = new Map<number, { id: number; category_id: number | null; regular_price: number; sale_price: number | null }>();
+      for (const p of (prodsRes.results || []) as Array<{ id: number; category_id: number | null; regular_price: number; sale_price: number | null }>) {
+        prodMap.set(Number(p.id), p);
+      }
+      const varMap = new Map<number, Array<{ name: string; option_value: string; price_delta: number }>>();
+      for (const v of (varsRes.results || []) as Array<{ product_id: number; name: string; option_value: string; price_delta: number }>) {
+        const list = varMap.get(Number(v.product_id)) || [];
+        list.push(v);
+        varMap.set(Number(v.product_id), list);
       }
 
       let subtotal = 0;
@@ -417,21 +906,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
       for (const item of items) {
         const pid = Number(item.productId);
-        if (!Number.isFinite(pid) || pid <= 0) continue;
-        const prod = await db
-          .prepare("SELECT id, category_id, regular_price, sale_price FROM products WHERE id = ? AND status = 'published'")
-          .bind(pid)
-          .first<{ id: number; category_id: number | null; regular_price: number; sale_price: number | null }>();
+        const prod = prodMap.get(pid);
         if (!prod) continue;
-        const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+        const qty = Math.max(1, Math.min(100, Math.floor(Number(item.quantity) || 1)));
         let unitPrice = prod.sale_price ?? prod.regular_price;
         const variantLabel = item.variantLabel ? String(item.variantLabel).trim() : '';
         if (variantLabel) {
-          const v = await db
-            .prepare('SELECT price_delta FROM product_variants WHERE product_id = ? AND option_value = ?')
-            .bind(prod.id, variantLabel)
-            .first<{ price_delta: number }>();
-          if (v) unitPrice += Number(v.price_delta);
+          const matchedVar = (varMap.get(pid) || []).find(
+            (v) => v.option_value === variantLabel || `${v.name}: ${v.option_value}` === variantLabel
+          );
+          if (matchedVar) unitPrice += Number(matchedVar.price_delta);
         }
         subtotal += unitPrice * qty;
         productIds.push(prod.id);
@@ -453,43 +937,50 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     if (method === 'POST' && pathname === '/api/store/upload-proof') {
-      return await handleImageUpload(request, db, 'proofs');
+      const limited = checkEdgeRateLimit(request, 'upload_proof', 20, 15 * 60 * 1000);
+      if (limited) return limited;
+      return await handleImageUpload(request, db, 'proofs', env);
     }
 
     if (method === 'POST' && pathname === '/api/store/orders') {
+      const limited = checkEdgeRateLimit(request, 'create_order', 25, 15 * 60 * 1000);
+      if (limited) return limited;
+
       const body = await readJsonBody(request);
-      const customerName = String(body.customerName || '').trim();
-      const phone = String(body.phone || '').trim();
-      const whatsapp = String(body.whatsapp || phone).trim();
-      const governorate = String(body.governorate || '').trim();
-      const city = String(body.city || '').trim();
-      const address = String(body.address || '').trim();
-      const notes = String(body.notes || '').trim();
+      const customerName = String(body.customerName || '').trim().slice(0, 140);
+      const phone = String(body.phone || '').trim().slice(0, 40);
+      const whatsapp = String(body.whatsapp || phone).trim().slice(0, 40);
+      const governorate = String(body.governorate || '').trim().slice(0, 80);
+      const city = String(body.city || '').trim().slice(0, 100);
+      const address = String(body.address || '').trim().slice(0, 400);
+      const notes = String(body.notes || '').trim().slice(0, 1000);
       const paymentMethod =
         body.paymentMethod === 'instapay' ? 'instapay' : body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
       const paymentPlan = body.paymentPlan === 'full_100' ? 'full_100' : 'deposit_50';
-      const transactionRef = body.transactionRef ? String(body.transactionRef).trim() : null;
-      const paymentProofUrl = body.paymentProofUrl ? String(body.paymentProofUrl).trim() : null;
-      const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : null;
-      const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).trim() : null;
+      const transactionRef = body.transactionRef ? String(body.transactionRef).trim().slice(0, 120) : null;
+      const rawPaymentProofUrl = body.paymentProofUrl ? String(body.paymentProofUrl).trim() : null;
+      const paymentProofUrl = rawPaymentProofUrl ? stripProofQuery(rawPaymentProofUrl) : null;
+      const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase().slice(0, 64) : null;
+      const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).trim().slice(0, 128) : null;
       const itemsInput = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
 
       if (!customerName || !phone || !governorate || !city || !address || !paymentMethod) {
         return jsonResponse({ error: 'Please complete all required customer and payment fields.' }, 400);
       }
-      if (itemsInput.length === 0) {
-        return jsonResponse({ error: 'Your cart is empty.' }, 400);
+      if (normalizePhoneDigits(phone).length < 8) {
+        return jsonResponse({ error: 'Please enter a valid phone number.' }, 400);
+      }
+      if (itemsInput.length === 0 || itemsInput.length > 50) {
+        return jsonResponse({ error: itemsInput.length === 0 ? 'Your cart is empty.' : 'Too many items in a single order.' }, 400);
       }
       if (paymentMethod === 'instapay' && !transactionRef && !paymentProofUrl) {
         return jsonResponse({ error: 'Please enter the InstaPay transaction reference or upload transfer proof.' }, 400);
       }
-      if (
-        paymentProofUrl &&
-        !(SAFE_PROOF_PATH_RE.test(paymentProofUrl) && !paymentProofUrl.includes('..')) &&
-        !SAFE_RASTER_DATA_IMAGE_RE.test(paymentProofUrl)
-      ) {
+      if (paymentProofUrl && !isSafePaymentProofValue(paymentProofUrl)) {
         return jsonResponse({ error: 'Invalid payment proof URL.' }, 400);
       }
+
+      const proofSecret = await getHmacSecret(env, db);
 
       if (idempotencyKey) {
         const existing = await db
@@ -497,9 +988,48 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           .bind(idempotencyKey)
           .first<Record<string, unknown>>();
         if (existing) {
-          return jsonResponse({ order: await hydrateOrder(db, existing), duplicate: true });
+          return jsonResponse({ order: sanitizePublicOrder(await hydrateOrder(db, existing, proofSecret)), duplicate: true });
         }
       }
+
+      if (paymentProofUrl && paymentProofUrl.startsWith('/uploads/proofs/')) {
+        const stolen = await db
+          .prepare('SELECT order_number FROM orders WHERE payment_proof_url = ? LIMIT 1')
+          .bind(paymentProofUrl)
+          .first<{ order_number: string }>();
+        if (stolen) {
+          return jsonResponse(
+            { error: 'This payment receipt file is already linked to another order. Please upload your own transfer receipt.' },
+            400
+          );
+        }
+      }
+
+      let paymentProofHash: string | null = null;
+      if (paymentProofUrl && paymentProofUrl.startsWith('/uploads/proofs/')) {
+        const mediaId = paymentProofUrl.slice('/uploads/'.length);
+        const media = await readMediaFromD1(db, mediaId);
+        if (media) paymentProofHash = await sha256Hex(media.bytes);
+      }
+      const dupMatches: string[] = [];
+      if (paymentProofHash) {
+        const hashDup = await db
+          .prepare("SELECT order_number FROM orders WHERE order_status != 'cancelled' AND payment_proof_hash = ? LIMIT 1")
+          .bind(paymentProofHash)
+          .first<{ order_number: string }>();
+        if (hashDup) dupMatches.push(`matching receipt image (${hashDup.order_number})`);
+      }
+      if (transactionRef && transactionRef.length >= 4) {
+        const refDup = await db
+          .prepare("SELECT order_number FROM orders WHERE order_status != 'cancelled' AND LOWER(TRIM(transaction_ref)) = LOWER(TRIM(?)) LIMIT 1")
+          .bind(transactionRef)
+          .first<{ order_number: string }>();
+        if (refDup) dupMatches.push(`matching transfer reference (${refDup.order_number})`);
+      }
+      const duplicateProofWarning =
+        dupMatches.length > 0
+          ? `Potential duplicate payment proof: ${dupMatches.join(' & ')}. Verify carefully before approving.`
+          : null;
 
       const settings = await getStoreSettings(db);
       if (paymentMethod === 'instapay' && !settings.payment.instapayEnabled) {
@@ -509,11 +1039,73 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         return jsonResponse({ error: 'WhatsApp ordering is currently disabled.' }, 400);
       }
 
+      // Batched product + variant fetch (eliminates N+1 queries during checkout)
+      const uniqueProductIds = Array.from(
+        new Set(itemsInput.map((it) => Number(it.productId)).filter((id) => Number.isInteger(id) && id > 0))
+      );
+      if (uniqueProductIds.length === 0) {
+        return jsonResponse({ error: 'Invalid cart item quantity.' }, 400);
+      }
+
+      const ph = uniqueProductIds.map(() => '?').join(',');
+      const [prodsRes, varsRes] = await db.batch([
+        db
+          .prepare(
+            `SELECT id, name, sku, slug, category_id, regular_price, sale_price, stock_quantity, main_image FROM products WHERE id IN (${ph}) AND status = 'published'`
+          )
+          .bind(...uniqueProductIds),
+        db
+          .prepare(`SELECT product_id, name, option_value, price_delta FROM product_variants WHERE product_id IN (${ph})`)
+          .bind(...uniqueProductIds),
+      ]);
+
+      const prodMap = new Map<
+        number,
+        {
+          id: number;
+          name: string;
+          sku: string;
+          slug: string;
+          category_id: number | null;
+          regular_price: number;
+          sale_price: number | null;
+          stock_quantity: number;
+          main_image: string;
+        }
+      >();
+      for (const p of (prodsRes.results || []) as Array<{
+        id: number;
+        name: string;
+        sku: string;
+        slug: string;
+        category_id: number | null;
+        regular_price: number;
+        sale_price: number | null;
+        stock_quantity: number;
+        main_image: string;
+      }>) {
+        prodMap.set(Number(p.id), p);
+      }
+
+      const varMap = new Map<number, Array<{ name: string; option_value: string; price_delta: number }>>();
+      for (const v of (varsRes.results || []) as Array<{
+        product_id: number;
+        name: string;
+        option_value: string;
+        price_delta: number;
+      }>) {
+        const list = varMap.get(Number(v.product_id)) || [];
+        list.push(v);
+        varMap.set(Number(v.product_id), list);
+      }
+
       let subtotal = 0;
+      const requestedQtyByProduct = new Map<number, number>();
       const resolvedItems: Array<{
         productId: number;
         name: string;
         sku: string;
+        slug: string;
         image: string;
         variantLabel: string;
         unitPrice: number;
@@ -526,44 +1118,30 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       for (const item of itemsInput) {
         const productId = Number(item.productId);
         const qty = Math.floor(Number(item.quantity));
-        const variantLabel = item.variantLabel ? String(item.variantLabel).trim() : '';
+        const variantLabel = item.variantLabel ? String(item.variantLabel).trim().slice(0, 120) : '';
 
-        if (!productId || !Number.isFinite(qty) || qty < 1) {
+        if (!productId || !Number.isFinite(qty) || qty < 1 || qty > 100) {
           return jsonResponse({ error: 'Invalid cart item quantity.' }, 400);
         }
-        const prod = await db
-          .prepare(
-            "SELECT id, name, sku, category_id, regular_price, sale_price, stock_quantity, main_image FROM products WHERE id = ? AND status = 'published'"
-          )
-          .bind(productId)
-          .first<{
-            id: number;
-            name: string;
-            sku: string;
-            category_id: number | null;
-            regular_price: number;
-            sale_price: number | null;
-            stock_quantity: number;
-            main_image: string;
-          }>();
-
+        const prod = prodMap.get(productId);
         if (!prod) {
           return jsonResponse({ error: 'One or more products in your cart are no longer available.' }, 400);
         }
-        if (prod.stock_quantity < qty) {
+        const cumulativeQty = (requestedQtyByProduct.get(productId) || 0) + qty;
+        if (prod.stock_quantity < cumulativeQty) {
           return jsonResponse(
             { error: `Insufficient stock for "${prod.name}". Available: ${prod.stock_quantity}.` },
             400
           );
         }
+        requestedQtyByProduct.set(productId, cumulativeQty);
 
         let unitPrice = prod.sale_price !== null && prod.sale_price !== undefined ? prod.sale_price : prod.regular_price;
         if (variantLabel) {
-          const variant = await db
-            .prepare('SELECT price_delta FROM product_variants WHERE product_id = ? AND option_value = ?')
-            .bind(productId, variantLabel)
-            .first<{ price_delta: number }>();
-          if (variant) unitPrice += Number(variant.price_delta);
+          const matchedVar = (varMap.get(productId) || []).find(
+            (v) => v.option_value === variantLabel || `${v.name}: ${v.option_value}` === variantLabel
+          );
+          if (matchedVar) unitPrice += Number(matchedVar.price_delta);
         }
 
         const lineTotal = unitPrice * qty;
@@ -572,6 +1150,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           productId,
           name: prod.name,
           sku: prod.sku,
+          slug: prod.slug,
           image: prod.main_image || '',
           variantLabel,
           unitPrice,
@@ -606,36 +1185,94 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const shippingCost = computeShippingCost(governorate, subtotalAfterDiscount, settings);
       const totalAmount = subtotalAfterDiscount + shippingCost;
 
-      // Upsert customer
-      const existingCustomer = await db
-        .prepare('SELECT id FROM customers WHERE phone = ?')
-        .bind(phone)
-        .first<{ id: number }>();
+      // CRITICAL: Atomic conditional stock reservation BEFORE inserting order (prevents concurrent overselling!)
+      const reservedStock: Array<{ productId: number; qty: number }> = [];
+      for (const [productId, totalQty] of requestedQtyByProduct.entries()) {
+        const deductRes = await db
+          .prepare(
+            "UPDATE products SET stock_quantity = stock_quantity - ?, sales_count = sales_count + ?, updated_at = datetime('now') WHERE id = ? AND stock_quantity >= ?"
+          )
+          .bind(totalQty, totalQty, productId, totalQty)
+          .run();
 
-      let customerId: number;
-      if (existingCustomer) {
-        customerId = existingCustomer.id;
-        await db
-          .prepare(`
-            UPDATE customers
-            SET full_name = ?, whatsapp = ?, governorate = ?, city = ?, address = ?,
-                orders_count = orders_count + 1, total_spent = total_spent + ?, last_order_at = datetime('now')
-            WHERE id = ?
-          `)
-          .bind(customerName, whatsapp, governorate, city, address, totalAmount, customerId)
-          .run();
-      } else {
-        const custRes = await db
-          .prepare(`
-            INSERT INTO customers (full_name, phone, whatsapp, governorate, city, address, orders_count, total_spent, last_order_at)
-            VALUES (?, ?, ?, ?, ?, ?, 1, ?, datetime('now'))
-          `)
-          .bind(customerName, phone, whatsapp, governorate, city, address, totalAmount)
-          .run();
-        customerId = Number(custRes.meta.last_row_id);
+        if (!deductRes.meta.changes || deductRes.meta.changes < 1) {
+          // Roll back any already-reserved items in this checkout
+          if (reservedStock.length > 0) {
+            await db.batch(
+              reservedStock.map((r) =>
+                db
+                  .prepare(
+                    "UPDATE products SET stock_quantity = stock_quantity + ?, sales_count = MAX(0, sales_count - ?), updated_at = datetime('now') WHERE id = ?"
+                  )
+                  .bind(r.qty, r.qty, r.productId)
+              )
+            );
+          }
+          const prodName = prodMap.get(productId)?.name || 'item';
+          return jsonResponse(
+            { error: `Insufficient stock for "${prodName}". Another customer just purchased the last available unit.` },
+            409
+          );
+        }
+        reservedStock.push({ productId, qty: totalQty });
       }
 
-      const orderNumber = `13PX-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}`;
+      const rollbackReservedStock = async () => {
+        if (reservedStock.length === 0) return;
+        try {
+          await db.batch(
+            reservedStock.map((r) =>
+              db
+                .prepare(
+                  "UPDATE products SET stock_quantity = stock_quantity + ?, sales_count = MAX(0, sales_count - ?), updated_at = datetime('now') WHERE id = ?"
+                )
+                .bind(r.qty, r.qty, r.productId)
+            )
+          );
+        } catch {
+          // best-effort rollback
+        }
+      };
+
+      // Upsert customer
+      let customerId: number;
+      try {
+        const existingCustomer = await db
+          .prepare('SELECT id FROM customers WHERE phone = ?')
+          .bind(phone)
+          .first<{ id: number }>();
+
+        if (existingCustomer) {
+          customerId = existingCustomer.id;
+          await db
+            .prepare(`
+              UPDATE customers
+              SET full_name = ?, whatsapp = ?, governorate = ?, city = ?, address = ?,
+                  orders_count = orders_count + 1, total_spent = total_spent + ?, last_order_at = datetime('now')
+              WHERE id = ?
+            `)
+            .bind(customerName, whatsapp, governorate, city, address, totalAmount, customerId)
+            .run();
+        } else {
+          const custRes = await db
+            .prepare(`
+              INSERT INTO customers (full_name, phone, whatsapp, governorate, city, address, orders_count, total_spent, last_order_at)
+              VALUES (?, ?, ?, ?, ?, ?, 1, ?, datetime('now'))
+            `)
+            .bind(customerName, phone, whatsapp, governorate, city, address, totalAmount)
+            .run();
+          customerId = Number(custRes.meta.last_row_id);
+        }
+      } catch (custErr) {
+        await rollbackReservedStock();
+        return jsonResponse(
+          { error: custErr instanceof Error ? custErr.message : 'Unable to save customer profile.' },
+          500
+        );
+      }
+
+      const randSuffix = String(Math.floor(10 + Math.random() * 90));
+      const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}${randSuffix}`;
       const paymentStatus: PaymentStatus = paymentMethod === 'instapay' ? 'pending_verification' : 'pending';
       const orderStatus: OrderStatus = paymentMethod === 'instapay' ? 'payment_pending_verification' : 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
@@ -648,8 +1285,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
               order_number, customer_id, customer_name, phone, whatsapp, governorate, city, address, notes,
               subtotal, discount_amount, coupon_code, shipping_cost, total_amount,
               payment_method, payment_plan, amount_due_now, payment_status, order_status,
-              transaction_ref, payment_proof_url, stock_deducted, idempotency_key
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+              transaction_ref, payment_proof_url, payment_proof_hash, duplicate_proof_warning,
+              order_source, stock_deducted, idempotency_key
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'storefront', 1, ?)
           `)
           .bind(
             orderNumber,
@@ -673,18 +1311,21 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
             orderStatus,
             transactionRef,
             paymentProofUrl,
+            paymentProofHash,
+            duplicateProofWarning,
             idempotencyKey
           )
           .run();
         orderId = Number(orderInsert.meta.last_row_id);
       } catch (insertErr) {
+        await rollbackReservedStock();
         if (idempotencyKey) {
           const existing = await db
             .prepare('SELECT * FROM orders WHERE idempotency_key = ?')
             .bind(idempotencyKey)
             .first<Record<string, unknown>>();
           if (existing) {
-            return jsonResponse({ order: await hydrateOrder(db, existing), duplicate: true });
+            return jsonResponse({ order: sanitizePublicOrder(await hydrateOrder(db, existing, proofSecret)), duplicate: true });
           }
         }
         return jsonResponse(
@@ -694,8 +1335,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       }
 
       const batchStmts: D1PreparedStatement[] = [];
+      const runningStock = new Map<number, number>();
       for (const item of resolvedItems) {
-        const newStock = Math.max(0, item.previousStock - item.quantity);
+        const prevStock = runningStock.has(item.productId)
+          ? runningStock.get(item.productId)!
+          : item.previousStock;
+        const newStock = Math.max(0, prevStock - item.quantity);
+        runningStock.set(item.productId, newStock);
+
         batchStmts.push(
           db
             .prepare(`
@@ -715,16 +1362,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
               item.lineTotal
             ),
           db
-            .prepare(
-              "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?), sales_count = sales_count + ?, updated_at = datetime('now') WHERE id = ?"
-            )
-            .bind(item.quantity, item.quantity, item.productId),
-          db
             .prepare(`
               INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, reference_id)
               VALUES (?, ?, ?, ?, 'Order Placed', ?)
             `)
-            .bind(item.productId, -item.quantity, item.previousStock, newStock, orderNumber)
+            .bind(item.productId, -item.quantity, prevStock, newStock, orderNumber)
         );
         if (newStock <= 5) {
           batchStmts.push(
@@ -750,7 +1392,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         db
           .prepare(`
             INSERT INTO order_tracking_events (order_id, status, note, actor_name)
-            VALUES (?, ?, '', '13PlayX System')
+            VALUES (?, ?, '', '2b SAYS System')
           `)
           .bind(orderId, orderStatus)
       );
@@ -760,6 +1402,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       }
 
       await db.batch(batchStmts);
+
+      // Invalidate edge cache for catalog & purchased product pages so live stock reflects immediately
+      purgeStorefrontEdgeCache(
+        urlObj.origin,
+        resolvedItems.map((i) => `/api/store/products/${encodeURIComponent(i.slug)}`),
+        waitUntil
+      );
 
       const planText = paymentPlan === 'full_100' ? '100% Full Payment' : '50% Deposit';
       await createNotification(
@@ -783,7 +1432,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       if (!createdRow) {
         return jsonResponse({ error: 'Order created but could not be loaded.' }, 500);
       }
-      return jsonResponse({ order: await hydrateOrder(db, createdRow) }, 201);
+      return jsonResponse({ order: sanitizePublicOrder(await hydrateOrder(db, createdRow, proofSecret)) }, 201);
     }
 
     const orderPdfPostMatch = pathname.match(/^\/api\/store\/orders\/([^/]+)\/pdf$/);
@@ -828,7 +1477,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       }
 
       const safeOrderNumber = row.order_number.replace(/[^A-Za-z0-9-_]/g, '');
-      const filename = `13PlayX-Order-${safeOrderNumber}.pdf`;
+      const filename = `2b-SAYS-Order-${safeOrderNumber}.pdf`;
       await saveMediaToD1(db, `reports/${filename}`, 'reports', filename, 'application/pdf', bytes);
 
       const pdfReportUrl = `/api/admin/orders/${row.id}/pdf`;
@@ -841,6 +1490,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     if (method === 'GET' && pathname.startsWith('/api/store/orders/track/')) {
+      const limited = checkEdgeRateLimit(request, 'track_order', 60, 15 * 60 * 1000);
+      if (limited) return limited;
+
       const orderNumber = decodeURIComponent(pathname.slice('/api/store/orders/track/'.length)).trim();
       const phone = (urlObj.searchParams.get('phone') || '').trim();
       if (!orderNumber || !phone) {
@@ -848,16 +1500,160 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       }
 
       const row = await db
-        .prepare('SELECT * FROM orders WHERE UPPER(order_number) = UPPER(?) AND phone = ?')
-        .bind(orderNumber, phone)
+        .prepare('SELECT * FROM orders WHERE UPPER(order_number) = UPPER(?)')
+        .bind(orderNumber)
         .first<Record<string, unknown>>();
 
-      if (!row) {
+      const queryDigits = normalizePhoneDigits(phone);
+      const rowPhone = row ? String(row.phone || '') : '';
+      const phoneMatches =
+        Boolean(row) &&
+        (rowPhone === phone || (queryDigits.length >= 8 && normalizePhoneDigits(rowPhone) === queryDigits));
+
+      if (!row || !phoneMatches) {
         return jsonResponse({ error: 'No matching order found. Verify your order number and phone.' }, 404);
       }
 
-      const hydrated = await hydrateOrder(db, row);
-      return jsonResponse({ ...hydrated, internal_notes: '' });
+      const proofSecret = await getHmacSecret(env, db);
+      const hydrated = await hydrateOrder(db, row, proofSecret);
+      return jsonResponse(sanitizePublicOrder(hydrated));
+    }
+
+    const storeProofResubmitMatch = pathname.match(/^\/api\/store\/orders\/([^/]+)\/payment-proof$/);
+    if (method === 'POST' && storeProofResubmitMatch) {
+      const limited = checkEdgeRateLimit(request, 'resubmit_proof', 20, 15 * 60 * 1000);
+      if (limited) return limited;
+
+      const orderNumber = decodeURIComponent(storeProofResubmitMatch[1]).trim();
+      const b = await readJsonBody(request);
+      const phone = String(b.phone || '').trim();
+      const rawPaymentProofUrl = b.paymentProofUrl ? String(b.paymentProofUrl).trim() : null;
+      const paymentProofUrl = rawPaymentProofUrl ? stripProofQuery(rawPaymentProofUrl) : null;
+      const transactionRef = b.transactionRef ? String(b.transactionRef).trim().slice(0, 120) : null;
+
+      if (!orderNumber || !phone) {
+        return jsonResponse({ error: 'Order number and phone number are required.' }, 400);
+      }
+      if (!paymentProofUrl && !transactionRef) {
+        return jsonResponse({ error: 'Please upload a payment receipt or enter a transaction reference.' }, 400);
+      }
+      if (paymentProofUrl && !isSafePaymentProofValue(paymentProofUrl)) {
+        return jsonResponse({ error: 'Invalid payment proof file.' }, 400);
+      }
+
+      const row = await db
+        .prepare('SELECT * FROM orders WHERE UPPER(order_number) = UPPER(?)')
+        .bind(orderNumber)
+        .first<Record<string, unknown>>();
+      const queryDigits = normalizePhoneDigits(phone);
+      const rowPhone = row ? String(row.phone || '') : '';
+      const phoneMatches =
+        Boolean(row) &&
+        (rowPhone === phone || (queryDigits.length >= 8 && normalizePhoneDigits(rowPhone) === queryDigits));
+
+      if (!row || !phoneMatches) {
+        return jsonResponse({ error: 'No matching order found. Verify your order number and phone.' }, 404);
+      }
+
+      const curOrderStatus = String(row.order_status || '');
+      const curPaymentStatus = String(row.payment_status || '');
+      if (['cancelled', 'refunded', 'delivered'].includes(curOrderStatus)) {
+        return jsonResponse({ error: 'Payment proof cannot be updated for closed or delivered orders.' }, 400);
+      }
+      if (!['pending', 'rejected'].includes(curPaymentStatus)) {
+        return jsonResponse({ error: 'A payment proof is already verified or pending review for this order.' }, 400);
+      }
+
+      const orderId = Number(row.id);
+      if (paymentProofUrl && paymentProofUrl.startsWith('/uploads/proofs/')) {
+        const stolen = await db
+          .prepare('SELECT order_number FROM orders WHERE id != ? AND payment_proof_url = ? LIMIT 1')
+          .bind(orderId, paymentProofUrl)
+          .first<{ order_number: string }>();
+        if (stolen) {
+          return jsonResponse(
+            { error: 'This payment receipt file is already linked to another order. Please upload your own transfer receipt.' },
+            400
+          );
+        }
+      }
+
+      const nextOrderStatus = ['new', 'pending_payment'].includes(curOrderStatus)
+        ? 'payment_pending_verification'
+        : curOrderStatus;
+      const nextProofUrl = paymentProofUrl || (row.payment_proof_url ? String(row.payment_proof_url) : null);
+      const nextTxRef = transactionRef || (row.transaction_ref ? String(row.transaction_ref) : null);
+      let nextProofHash = row.payment_proof_hash ? String(row.payment_proof_hash) : null;
+      if (paymentProofUrl && paymentProofUrl.startsWith('/uploads/proofs/')) {
+        const media = await readMediaFromD1(db, paymentProofUrl.slice('/uploads/'.length));
+        if (media) nextProofHash = await sha256Hex(media.bytes);
+      }
+
+      const dupMatches: string[] = [];
+      if (nextProofHash) {
+        const hashDup = await db
+          .prepare("SELECT order_number FROM orders WHERE id != ? AND order_status != 'cancelled' AND payment_proof_hash = ? LIMIT 1")
+          .bind(orderId, nextProofHash)
+          .first<{ order_number: string }>();
+        if (hashDup) dupMatches.push(`matching receipt image (${hashDup.order_number})`);
+      }
+      if (nextTxRef && nextTxRef.length >= 4) {
+        const refDup = await db
+          .prepare("SELECT order_number FROM orders WHERE id != ? AND order_status != 'cancelled' AND LOWER(TRIM(transaction_ref)) = LOWER(TRIM(?)) LIMIT 1")
+          .bind(orderId, nextTxRef)
+          .first<{ order_number: string }>();
+        if (refDup) dupMatches.push(`matching transfer reference (${refDup.order_number})`);
+      }
+      const dupWarning =
+        dupMatches.length > 0
+          ? `Potential duplicate payment proof: ${dupMatches.join(' & ')}. Verify carefully before approving.`
+          : null;
+
+      await db.batch([
+        db
+          .prepare(
+            "UPDATE orders SET payment_proof_url = ?, payment_proof_hash = ?, duplicate_proof_warning = ?, transaction_ref = ?, payment_status = 'pending_verification', order_status = ?, updated_at = datetime('now') WHERE id = ?"
+          )
+          .bind(nextProofUrl, nextProofHash, dupWarning, nextTxRef, nextOrderStatus, orderId),
+        db
+          .prepare(
+            "UPDATE payments SET proof_url = COALESCE(?, proof_url), transaction_ref = COALESCE(?, transaction_ref), status = 'pending_verification' WHERE order_id = ?"
+          )
+          .bind(paymentProofUrl, transactionRef, orderId),
+        db
+          .prepare('INSERT INTO order_tracking_events (order_id, status, note, actor_name) VALUES (?, ?, ?, ?)')
+          .bind(
+            orderId,
+            nextOrderStatus,
+            transactionRef
+              ? `إعادة رفع إيصال التحويل للمراجعة (مرجع: ${transactionRef})`
+              : 'إعادة رفع إيصال التحويل للمراجعة',
+            String(row.customer_name || 'Customer')
+          ),
+        db
+          .prepare('INSERT INTO notifications (type, title, message, link) VALUES (?, ?, ?, ?)')
+          .bind(
+            'payment_proof_resubmitted',
+            `Payment Proof Resubmitted (${String(row.order_number)})`,
+            `${String(row.customer_name || 'Customer')} uploaded a replacement payment proof for review.`,
+            '/admin/orders'
+          ),
+      ]);
+
+      await logActivity(
+        db,
+        null,
+        String(row.customer_name || 'Customer'),
+        'payment_proof_resubmitted',
+        'order',
+        String(row.order_number),
+        `Customer resubmitted payment proof${transactionRef ? ` (Ref: ${transactionRef})` : ''}`
+      );
+
+      const proofSecret = await getHmacSecret(env, db);
+      const updatedRow = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<Record<string, unknown>>();
+      const hydrated = updatedRow ? await hydrateOrder(db, updatedRow, proofSecret) : null;
+      return jsonResponse({ order: hydrated ? sanitizePublicOrder(hydrated) : null });
     }
 
     // ==========================================
@@ -874,6 +1670,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     if (method === 'POST' && pathname === '/api/admin/auth/setup') {
+      const limited = checkEdgeRateLimit(request, 'auth_setup', 10, 15 * 60 * 1000);
+      if (limited) return limited;
+
       if (env.ADMIN_PASSCODE && env.ADMIN_PASSCODE.trim()) {
         return jsonResponse({ error: 'Admin access is managed by environment passcode.' }, 403);
       }
@@ -903,15 +1702,27 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         .run();
 
       const id = Number(res.meta.last_row_id);
-      const user = { id, email, name: name || 'Super Admin', role: 'super_admin' as AdminRole };
+      const user = {
+        id,
+        email,
+        name: name || 'Super Admin',
+        role: 'super_admin' as AdminRole,
+        custom_role_id: null as string | null,
+        permission_overrides: { granted: [], revoked: [] },
+        permissions: [...ALL_PERMISSION_KEYS],
+      };
       const secret = await getHmacSecret(env, db);
       const token = await signAuthToken(user, secret);
       await logActivity(db, id, user.name, 'admin_bootstrap', 'user', String(id), 'Initial Super Admin claimed');
+      await logSecurityAuditD1(db, id, user.name, 'admin_login', 'user', email, 'Initial Super Admin bootstrap login', 'info');
 
       return jsonResponse({ token, user }, 201);
     }
 
     if (method === 'POST' && pathname === '/api/admin/auth/login') {
+      const limited = checkEdgeRateLimit(request, 'auth_login', 20, 15 * 60 * 1000);
+      if (limited) return limited;
+
       const b = await readJsonBody(request);
       const email = String(b.email || '').trim().toLowerCase();
       const password = String(b.password || '');
@@ -928,15 +1739,32 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           .prepare("SELECT id, email, name, role, is_active FROM users WHERE role = 'super_admin' AND is_active = 1 ORDER BY id ASC LIMIT 1")
           .first<{ id: number; email: string; name: string; role: AdminRole; is_active: number }>();
         const user = superUser
-          ? { id: superUser.id, email: superUser.email, name: superUser.name, role: superUser.role }
-          : { id: 0, email: 'owner@13playx.com', name: 'Store Owner', role: 'super_admin' as AdminRole };
+          ? {
+              id: superUser.id,
+              email: superUser.email,
+              name: superUser.name,
+              role: superUser.role,
+              custom_role_id: null as string | null,
+              permission_overrides: { granted: [], revoked: [] },
+              permissions: [...ALL_PERMISSION_KEYS],
+            }
+          : {
+              id: 0,
+              email: 'owner@2bsays.com',
+              name: 'Store Owner',
+              role: 'super_admin' as AdminRole,
+              custom_role_id: null as string | null,
+              permission_overrides: { granted: [], revoked: [] },
+              permissions: [...ALL_PERMISSION_KEYS],
+            };
         const secret = await getHmacSecret(env, db);
         const token = await signAuthToken(user, secret);
+        await logSecurityAuditD1(db, user.id, user.name, 'admin_login', 'user', user.email, 'Signed in via owner passcode', 'info');
         return jsonResponse({ token, user });
       }
 
       const userRow = await db
-        .prepare('SELECT id, email, name, password_hash, role, is_active FROM users WHERE LOWER(email) = ?')
+        .prepare('SELECT id, email, name, password_hash, role, custom_role_id, permission_overrides_json, is_active FROM users WHERE LOWER(email) = ?')
         .bind(email)
         .first<{
           id: number;
@@ -944,23 +1772,56 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           name: string;
           password_hash: string;
           role: AdminRole;
+          custom_role_id?: string | null;
+          permission_overrides_json?: string | null;
           is_active: number;
         }>();
 
       if (!userRow || !(await verifyPassword(password, userRow.password_hash))) {
+        await logSecurityAuditD1(db, null, email || 'Unknown', 'login_failed', 'auth', email || 'unknown', 'Failed admin sign-in attempt', 'warning');
         return jsonResponse({ error: 'Invalid email or password.' }, 401);
       }
       if (!userRow.is_active) {
+        await logSecurityAuditD1(db, userRow.id, userRow.name, 'login_failed', 'user', userRow.email, 'Blocked sign-in for disabled account', 'warning');
         return jsonResponse({ error: 'This staff account has been disabled.' }, 403);
       }
 
       await db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(userRow.id).run();
-      const user = { id: userRow.id, email: userRow.email, name: userRow.name, role: userRow.role };
+      const customRoles = userRow.custom_role_id ? await loadCustomRolesFromD1(db) : [];
+      const overrides = parsePermissionOverridesJson(userRow.permission_overrides_json);
+      const effectivePermissions = resolveEffectivePermissions(
+        userRow.role,
+        userRow.custom_role_id || null,
+        overrides,
+        customRoles
+      );
+      const user = {
+        id: userRow.id,
+        email: userRow.email,
+        name: userRow.name,
+        role: userRow.role,
+        custom_role_id: userRow.custom_role_id || null,
+        permission_overrides: overrides,
+        permissions: effectivePermissions,
+      };
       const secret = await getHmacSecret(env, db);
       const token = await signAuthToken(user, secret);
       await logActivity(db, user.id, user.name, 'admin_login', 'user', String(user.id), 'Signed in to Admin Dashboard');
+      await logSecurityAuditD1(db, user.id, user.name, 'admin_login', 'user', user.email, `Signed in (${user.custom_role_id || user.role})`, 'info');
 
       return jsonResponse({ token, user });
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/auth/logout') {
+      const auth = await authenticateAdminRequest(request, env, db);
+      if (!('error' in auth) && auth.user.id > 0) {
+        await db
+          .prepare('UPDATE users SET session_revoked_at = ? WHERE id = ?')
+          .bind(Date.now(), auth.user.id)
+          .run()
+          .catch(() => {});
+      }
+      return jsonResponse({ success: true });
     }
 
     if (method === 'GET' && pathname === '/api/admin/auth/me') {
@@ -972,6 +1833,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           email: auth.user.email,
           name: auth.user.name,
           role: auth.user.role,
+          custom_role_id: auth.user.custom_role_id,
+          permission_overrides: auth.user.permission_overrides,
+          permissions: auth.user.permissions,
         },
       });
     }
@@ -981,14 +1845,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/overview') {
-      const auth = await authenticateAdminRequest(request, env, db, 'overview:read');
+      const auth = await authenticateAdminRequest(request, env, db, 'overview.view');
       if ('error' in auth) return auth.error;
 
       const [
-        kpiRow,
+        allOrdersRes,
         productsStats,
         customersCountRow,
-        chartSeriesRes,
+        pendingReviewsRow,
         recentOrdersRes,
         bestSellingRes,
         lowStockAlertsRes,
@@ -996,14 +1860,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         notificationsRes,
       ] = await db.batch([
         db.prepare(`
-          SELECT
-            COUNT(*) as totalOrders,
-            COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN total_amount ELSE 0 END), 0) as totalSales,
-            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded') THEN total_amount ELSE 0 END), 0) as paidRevenue,
-            SUM(CASE WHEN order_status IN ('new', 'pending_payment', 'payment_pending_verification') THEN 1 ELSE 0 END) as newOrders,
-            SUM(CASE WHEN order_status IN ('paid', 'processing', 'ready_for_shipping', 'shipped') THEN 1 ELSE 0 END) as processingOrders,
-            SUM(CASE WHEN order_status = 'delivered' THEN 1 ELSE 0 END) as completedOrders,
-            SUM(CASE WHEN order_status IN ('cancelled', 'refunded') THEN 1 ELSE 0 END) as cancelledOrders
+          SELECT total_amount, amount_due_now, payment_plan, payment_status, order_status,
+                 cod_settled, refunded_amount, refund_status, created_at
           FROM orders
         `),
         db.prepare(`
@@ -1014,15 +1872,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           FROM products
         `),
         db.prepare('SELECT COUNT(*) as totalCustomers FROM customers'),
-        db.prepare(`
-          SELECT substr(created_at, 1, 10) as day,
-                 COUNT(*) as orders,
-                 COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN total_amount ELSE 0 END), 0) as revenue
-          FROM orders
-          WHERE substr(created_at, 1, 10) >= date('now', '-14 days')
-          GROUP BY substr(created_at, 1, 10)
-          ORDER BY day ASC
-        `),
+        db.prepare("SELECT COUNT(*) as pendingReviews FROM product_reviews WHERE status = 'pending'"),
         db.prepare('SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 6'),
         db.prepare(`
           SELECT id, name, sku, main_image, regular_price, sale_price, stock_quantity, sales_count
@@ -1036,36 +1886,80 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         db.prepare('SELECT * FROM notifications ORDER BY created_at DESC, id DESC LIMIT 15'),
       ]);
 
-      const k = (kpiRow.results?.[0] || {}) as Record<string, unknown>;
+      const orderRows = (allOrdersRes.results || []) as Array<Record<string, unknown>>;
+      let totalSales = 0;
+      let paidRevenue = 0;
+      let newOrders = 0;
+      let processingOrders = 0;
+      let completedOrders = 0;
+      let cancelledOrders = 0;
+      const fourteenDaysAgo = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
+      const dayMap = new Map<string, { day: string; orders: number; revenue: number }>();
+
+      for (const o of orderRows) {
+        const fin = computeOrderFinancialsRow(o);
+        const st = String(o.order_status || '');
+        if (fin.isActive) {
+          totalSales = roundMoney(totalSales + fin.netOrderSales);
+          paidRevenue = roundMoney(paidRevenue + fin.collectedCash);
+        }
+        if (['new', 'pending_payment', 'payment_pending_verification'].includes(st)) newOrders++;
+        else if (['paid', 'processing', 'ready_for_shipping', 'shipped', 'out_for_delivery'].includes(st))
+          processingOrders++;
+        else if (st === 'delivered') completedOrders++;
+        else if (['cancelled', 'refunded'].includes(st)) cancelledOrders++;
+
+        const day = String(o.created_at || '').slice(0, 10);
+        if (day >= fourteenDaysAgo) {
+          const entry = dayMap.get(day) || { day, orders: 0, revenue: 0 };
+          entry.orders += 1;
+          if (fin.isActive) entry.revenue = roundMoney(entry.revenue + fin.netOrderSales);
+          dayMap.set(day, entry);
+        }
+      }
+
       const ps = (productsStats.results?.[0] || {}) as Record<string, unknown>;
       const cc = (customersCountRow.results?.[0] || {}) as Record<string, unknown>;
-      const recentOrders = await hydrateOrders(db, (recentOrdersRes.results || []) as Array<Record<string, unknown>>);
+      const pr = (pendingReviewsRow.results?.[0] || {}) as Record<string, unknown>;
+      const proofSecret = await getHmacSecret(env, db);
+      const recentOrders = await hydrateOrders(
+        db,
+        (recentOrdersRes.results || []) as Array<Record<string, unknown>>,
+        proofSecret
+      );
+      const chartSeries = Array.from(dayMap.values()).sort((a, b) => a.day.localeCompare(b.day));
 
-      return jsonResponse({
-        kpis: {
-          totalSales: Number(k.totalSales || 0),
-          paidRevenue: Number(k.paidRevenue || 0),
-          totalOrders: Number(k.totalOrders || 0),
-          newOrders: Number(k.newOrders || 0),
-          processingOrders: Number(k.processingOrders || 0),
-          completedOrders: Number(k.completedOrders || 0),
-          cancelledOrders: Number(k.cancelledOrders || 0),
-          totalProducts: Number(ps.totalProducts || 0),
-          outOfStockProducts: Number(ps.outOfStockProducts || 0),
-          lowStockProducts: Number(ps.lowStockProducts || 0),
-          totalCustomers: Number(cc.totalCustomers || 0),
-        },
-        chartSeries: chartSeriesRes.results || [],
-        recentOrders,
-        bestSellingProducts: bestSellingRes.results || [],
-        lowStockAlerts: lowStockAlertsRes.results || [],
-        recentActivities: activitiesRes.results || [],
-        notifications: notificationsRes.results || [],
-      });
+      return jsonResponse(
+        redactOverviewForPermissions(
+          {
+            kpis: {
+              totalSales,
+              paidRevenue,
+              totalOrders: orderRows.length,
+              newOrders,
+              processingOrders,
+              completedOrders,
+              cancelledOrders,
+              totalProducts: Number(ps.totalProducts || 0),
+              outOfStockProducts: Number(ps.outOfStockProducts || 0),
+              lowStockProducts: Number(ps.lowStockProducts || 0),
+              totalCustomers: Number(cc.totalCustomers || 0),
+              pendingReviews: Number(pr.pendingReviews || 0),
+            },
+            chartSeries,
+            recentOrders: recentOrders as unknown as SharedOrder[],
+            bestSellingProducts: bestSellingRes.results || [],
+            lowStockAlerts: lowStockAlertsRes.results || [],
+            recentActivities: activitiesRes.results || [],
+            notifications: notificationsRes.results || [],
+          },
+          auth.user.permissions
+        )
+      );
     }
 
     if (method === 'POST' && pathname === '/api/admin/notifications/read') {
-      const auth = await authenticateAdminRequest(request, env, db);
+      const auth = await authenticateAdminRequest(request, env, db, 'overview.notifications');
       if ('error' in auth) return auth.error;
       await db.prepare('UPDATE notifications SET is_read = 1 WHERE is_read = 0').run();
       return jsonResponse({ success: true });
@@ -1076,11 +1970,20 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'POST' && pathname === '/api/admin/upload') {
-      const auth = await authenticateAdminRequest(request, env, db);
+      const auth = await authenticateAdminRequest(request, env, db, [
+        'products.media_upload',
+        'products.create',
+        'products.edit',
+        'categories.create',
+        'categories.edit',
+        'homepage.edit',
+        'cms.edit',
+        'settings.edit',
+        'settings.payment_config',
+        'finance.expenses.create',
+        'finance.expenses.edit',
+      ]);
       if ('error' in auth) return auth.error;
-      if (!['super_admin', 'admin', 'product_manager'].includes(auth.user.role)) {
-        return jsonResponse({ error: 'Insufficient permissions to upload store media.' }, 403);
-      }
       return await handleImageUpload(request, db, 'products');
     }
 
@@ -1089,11 +1992,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/products') {
-      const auth = await authenticateAdminRequest(request, env, db);
+      const auth = await authenticateAdminRequest(request, env, db, [
+        'products.view',
+        'orders.create',
+        'inventory.view',
+        'coupons.view',
+      ]);
       if ('error' in auth) return auth.error;
-      if (!['super_admin', 'admin', 'product_manager', 'order_manager'].includes(auth.user.role)) {
-        return jsonResponse({ error: 'Insufficient permissions.' }, 403);
-      }
 
       const search = urlObj.searchParams.get('search')?.trim() || '';
       const categoryId = urlObj.searchParams.get('categoryId');
@@ -1126,16 +2031,25 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         .bind(...params)
         .all<Record<string, unknown>>();
 
-      return jsonResponse(await hydrateProducts(db, rowsRes.results || []));
+      const hydrated = await hydrateProducts(db, rowsRes.results || []);
+      return jsonResponse(
+        hydrated.map((p) => redactProductForPermissions(p as unknown as SharedProduct, auth.user.permissions))
+      );
     }
 
     if (method === 'POST' && pathname === '/api/admin/products/bulk') {
-      const auth = await authenticateAdminRequest(request, env, db, 'products:manage');
+      const auth = await authenticateAdminRequest(request, env, db, ['products.edit', 'products.delete']);
       if ('error' in auth) return auth.error;
 
       const b = await readJsonBody(request);
       const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
       const action = String(b.action || '');
+      if (action === 'delete' && !hasPermission(auth.user.permissions, 'products.delete')) {
+        return jsonResponse({ error: 'Insufficient permissions to delete products.' }, 403);
+      }
+      if (action !== 'delete' && !hasPermission(auth.user.permissions, 'products.edit')) {
+        return jsonResponse({ error: 'Insufficient permissions to edit products.' }, 403);
+      }
       if (ids.length === 0) return jsonResponse({ error: 'No products selected.' }, 400);
       if (!['publish', 'hide', 'approve_live', 'delete'].includes(action)) {
         return jsonResponse({ error: 'Invalid bulk action.' }, 400);
@@ -1175,12 +2089,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         await db.batch(stmts);
       }
 
+      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, `bulk_${action}`, 'product', ids.join(','), `${ids.length} products`);
       return jsonResponse({ success: true });
     }
 
     if (method === 'POST' && pathname === '/api/admin/products') {
-      const auth = await authenticateAdminRequest(request, env, db, 'products:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'products.create');
       if ('error' in auth) return auth.error;
 
       const b = await readJsonBody(request);
@@ -1215,14 +2130,17 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         ? (String(b.status) as Product['status'])
         : 'published';
 
+      const costPrice = hasPermission(auth.user.permissions, 'products.edit_cost')
+        ? Math.max(0, Number(b.cost_price) || 0)
+        : 0;
       const info = await db
         .prepare(`
           INSERT INTO products (
             name, slug, sku, category_id, short_description, full_description,
-            regular_price, sale_price, stock_quantity, low_stock_threshold, status,
+            regular_price, sale_price, cost_price, stock_quantity, low_stock_threshold, status,
             is_featured, is_new_arrival, is_best_seller, is_demo, main_image,
             specifications_json, dimensions, materials, care_info, tags_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .bind(
           name,
@@ -1233,6 +2151,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           String(b.full_description || ''),
           regularPrice,
           salePrice,
+          costPrice,
           Math.max(0, Math.floor(Number(b.stock_quantity) || 0)),
           Math.max(0, Math.floor(Number(b.low_stock_threshold) || 5)),
           status,
@@ -1286,6 +2205,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         await db.batch(subStmts);
       }
 
+      purgeStorefrontEdgeCache(urlObj.origin, [`/api/store/products/${encodeURIComponent(slug)}`], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, 'product_created', 'product', String(productId), `${name} (${sku})`);
       const createdRow = await db
         .prepare(
@@ -1295,12 +2215,15 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         .first<Record<string, unknown>>();
 
       if (!createdRow) return jsonResponse({ error: 'Product created but not found.' }, 500);
-      return jsonResponse(await hydrateProduct(db, createdRow), 201);
+      return jsonResponse(
+        redactProductForPermissions((await hydrateProduct(db, createdRow)) as unknown as SharedProduct, auth.user.permissions),
+        201
+      );
     }
 
     const dupProductMatch = pathname.match(/^\/api\/admin\/products\/(\d+)\/duplicate$/);
     if (method === 'POST' && dupProductMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'products:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'products.create');
       if ('error' in auth) return auth.error;
 
       const id = Number(dupProductMatch[1]);
@@ -1384,12 +2307,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         .bind(newId)
         .first<Record<string, unknown>>();
       if (!row) return jsonResponse({ error: 'Duplicated product not found.' }, 500);
-      return jsonResponse(await hydrateProduct(db, row), 201);
+      return jsonResponse(
+        redactProductForPermissions((await hydrateProduct(db, row)) as unknown as SharedProduct, auth.user.permissions),
+        201
+      );
     }
 
     const productIdMatch = pathname.match(/^\/api\/admin\/products\/(\d+)$/);
     if (productIdMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'products:manage');
+      const reqPerm = method === 'DELETE' ? 'products.delete' : 'products.edit';
+      const auth = await authenticateAdminRequest(request, env, db, reqPerm);
       if ('error' in auth) return auth.error;
       const id = Number(productIdMatch[1]);
 
@@ -1441,12 +2368,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           ? String(b.status)
           : String(existing.status);
 
+        const costPrice =
+          b.cost_price !== undefined && hasPermission(auth.user.permissions, 'products.edit_cost')
+            ? Math.max(0, Number(b.cost_price) || 0)
+            : Number(existing.cost_price || 0);
         const stmts: D1PreparedStatement[] = [
           db
             .prepare(`
               UPDATE products SET
                 name = ?, slug = ?, sku = ?, category_id = ?, short_description = ?, full_description = ?,
-                regular_price = ?, sale_price = ?, stock_quantity = ?, low_stock_threshold = ?, status = ?,
+                regular_price = ?, sale_price = ?, cost_price = ?, stock_quantity = ?, low_stock_threshold = ?, status = ?,
                 is_featured = ?, is_new_arrival = ?, is_best_seller = ?, is_demo = ?, main_image = ?,
                 specifications_json = ?, dimensions = ?, materials = ?, care_info = ?, tags_json = ?,
                 updated_at = datetime('now')
@@ -1461,6 +2392,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
               String(b.full_description ?? existing.full_description ?? ''),
               regularPrice,
               salePrice,
+              costPrice,
               stockQty,
               lowThreshold,
               status,
@@ -1534,13 +2466,24 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           .bind(id)
           .first<Record<string, unknown>>();
         if (!row) return jsonResponse({ error: 'Product not found after update.' }, 404);
-        return jsonResponse(await hydrateProduct(db, row));
+        purgeStorefrontEdgeCache(
+          urlObj.origin,
+          [
+            `/api/store/products/${encodeURIComponent(String(existing.slug || ''))}`,
+            `/api/store/products/${encodeURIComponent(slug)}`,
+          ],
+          waitUntil
+        );
+        return jsonResponse(
+          redactProductForPermissions((await hydrateProduct(db, row)) as unknown as SharedProduct, auth.user.permissions)
+        );
       }
 
       if (method === 'DELETE') {
-        const existing = await db.prepare('SELECT id, name, sku FROM products WHERE id = ?').bind(id).first<{ id: number; name: string; sku: string }>();
+        const existing = await db.prepare('SELECT id, name, sku, slug FROM products WHERE id = ?').bind(id).first<{ id: number; name: string; sku: string; slug: string }>();
         if (!existing) return jsonResponse({ error: 'Product not found.' }, 404);
         await db.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
+        purgeStorefrontEdgeCache(urlObj.origin, [`/api/store/products/${encodeURIComponent(existing.slug)}`], waitUntil);
         await logActivity(db, auth.user.id, auth.user.name, 'product_deleted', 'product', String(id), `${existing.name} (${existing.sku})`);
         return jsonResponse({ success: true });
       }
@@ -1551,7 +2494,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/categories') {
-      const auth = await authenticateAdminRequest(request, env, db);
+      const auth = await authenticateAdminRequest(request, env, db, ['categories.view', 'products.view', 'coupons.view']);
       if ('error' in auth) return auth.error;
       const rows = await db
         .prepare(`
@@ -1566,7 +2509,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     if (method === 'POST' && pathname === '/api/admin/categories') {
-      const auth = await authenticateAdminRequest(request, env, db, 'categories:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'categories.create');
       if ('error' in auth) return auth.error;
 
       const b = await readJsonBody(request);
@@ -1585,6 +2528,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         .run();
 
       const catId = Number(res.meta.last_row_id);
+      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, 'category_created', 'category', String(catId), name);
       const created = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(catId).first();
       return jsonResponse(created, 201);
@@ -1592,7 +2536,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
     const categoryIdMatch = pathname.match(/^\/api\/admin\/categories\/(\d+)$/);
     if (categoryIdMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'categories:manage');
+      const catPerm = method === 'DELETE' ? 'categories.delete' : 'categories.edit';
+      const auth = await authenticateAdminRequest(request, env, db, catPerm);
       if ('error' in auth) return auth.error;
       const id = Number(categoryIdMatch[1]);
 
@@ -1631,6 +2576,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           )
           .run();
 
+        purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
         await logActivity(db, auth.user.id, auth.user.name, 'category_updated', 'category', String(id), name);
         return jsonResponse(await db.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first());
       }
@@ -1642,6 +2588,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           db.prepare('UPDATE products SET category_id = NULL WHERE category_id = ?').bind(id),
           db.prepare('DELETE FROM categories WHERE id = ?').bind(id),
         ]);
+        purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
         await logActivity(db, auth.user.id, auth.user.name, 'category_deleted', 'category', String(id), existing.name);
         return jsonResponse({ success: true });
       }
@@ -1652,23 +2599,35 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/orders') {
-      const auth = await authenticateAdminRequest(request, env, db, 'orders:manage');
+      const auth = await authenticateAdminRequest(request, env, db, ['orders.view', 'finance.view', 'finance.metrics.cod']);
       if ('error' in auth) return auth.error;
+      const canViewOrderPii = hasPermission(auth.user.permissions, 'orders.customer_pii');
 
       const q = urlObj.searchParams;
       const search = q.get('search')?.trim() || '';
       const status = q.get('status');
+      const paymentStatus = q.get('paymentStatus');
       const paymentMethod = q.get('paymentMethod');
+      const refundStatus = q.get('refundStatus');
+      const codOnly = q.get('codOnly') === '1';
+      const codSettledFilter = q.get('codSettled') || '';
       const dateFrom = q.get('dateFrom');
       const dateTo = q.get('dateTo');
+      const sort = q.get('sort') || 'newest';
+      const paginated = q.get('paginated') === '1';
 
       const where: string[] = ['1=1'];
       const params: Array<string | number> = [];
 
       if (search) {
-        where.push('(order_number LIKE ? OR customer_name LIKE ? OR phone LIKE ?)');
         const like = `%${search}%`;
-        params.push(like, like, like);
+        if (canViewOrderPii) {
+          where.push('(order_number LIKE ? OR customer_name LIKE ? OR phone LIKE ? OR tracking_code LIKE ? OR governorate LIKE ? OR shipping_carrier LIKE ?)');
+          params.push(like, like, like, like, like, like);
+        } else {
+          where.push('(order_number LIKE ? OR customer_name LIKE ? OR tracking_code LIKE ? OR governorate LIKE ? OR shipping_carrier LIKE ?)');
+          params.push(like, like, like, like, like);
+        }
       }
       if (status === 'incomplete') {
         where.push(
@@ -1678,9 +2637,26 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         where.push('order_status = ?');
         params.push(status);
       }
+      if (paymentStatus && paymentStatus !== 'all') {
+        where.push('payment_status = ?');
+        params.push(paymentStatus);
+      }
       if (paymentMethod && paymentMethod !== 'all') {
         where.push('payment_method = ?');
         params.push(paymentMethod);
+      }
+      if (refundStatus && refundStatus !== 'all') {
+        where.push("COALESCE(refund_status, 'none') = ?");
+        params.push(refundStatus);
+      }
+      if (codOnly) {
+        where.push("order_status NOT IN ('cancelled', 'refunded')");
+        where.push('(total_amount - COALESCE(amount_due_now, CASE WHEN payment_plan = \'full_100\' THEN total_amount ELSE ROUND(total_amount * 0.5) END)) > 0');
+        if (codSettledFilter === 'pending') {
+          where.push('COALESCE(cod_settled, 0) = 0');
+        } else if (codSettledFilter === 'settled') {
+          where.push('COALESCE(cod_settled, 0) = 1');
+        }
       }
       if (dateFrom) {
         where.push('substr(created_at, 1, 10) >= ?');
@@ -1691,18 +2667,298 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         params.push(dateTo);
       }
 
+      const orderBy =
+        sort === 'oldest'
+          ? 'created_at ASC, id ASC'
+          : sort === 'highest'
+          ? 'total_amount DESC, id DESC'
+          : sort === 'lowest'
+          ? 'total_amount ASC, id DESC'
+          : 'created_at DESC, id DESC';
+
+      const whereSql = where.join(' AND ');
+      const proofSecret = await getHmacSecret(env, db);
+
+      if (paginated) {
+        const rawLimit = Number(q.get('limit') || 25);
+        const limit = Math.min(200, Math.max(1, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 25));
+        const countRow = await db
+          .prepare(`SELECT COUNT(*) as total FROM orders WHERE ${whereSql}`)
+          .bind(...params)
+          .first<{ total: number }>();
+        const total = Number(countRow?.total || 0);
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+        const rawPage = Number(q.get('page') || 1);
+        const page = Math.min(totalPages, Math.max(1, Number.isFinite(rawPage) ? Math.floor(rawPage) : 1));
+        const offset = (page - 1) * limit;
+
+        const rowsRes = await db
+          .prepare(`SELECT * FROM orders WHERE ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
+          .bind(...params, limit, offset)
+          .all<Record<string, unknown>>();
+        const hydrated = await hydrateOrders(db, rowsRes.results || [], proofSecret);
+        const items = hydrated.map((o) => redactOrderForPermissions(o as unknown as SharedOrder, auth.user.permissions));
+        return jsonResponse({ items, total, page, limit, totalPages });
+      }
+
+      const { limit, offset } = parsePagination(urlObj, 500, 1000);
       const rowsRes = await db
-        .prepare(`SELECT * FROM orders WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC`)
-        .bind(...params)
+        .prepare(`SELECT * FROM orders WHERE ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
+        .bind(...params, limit, offset)
         .all<Record<string, unknown>>();
 
-      return jsonResponse(await hydrateOrders(db, rowsRes.results || []));
+      const hydrated = await hydrateOrders(db, rowsRes.results || [], proofSecret);
+      return jsonResponse(
+        hydrated.map((o) => redactOrderForPermissions(o as unknown as SharedOrder, auth.user.permissions))
+      );
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/orders') {
+      const auth = await authenticateAdminRequest(request, env, db, 'orders.create');
+      if ('error' in auth) return auth.error;
+
+      const b = await readJsonBody(request);
+      const customerName = String(b.customer_name || '').trim().slice(0, 140);
+      const phone = String(b.phone || '').trim().slice(0, 40);
+      const whatsapp = String(b.whatsapp || phone).trim().slice(0, 40);
+      const governorate = String(b.governorate || 'Cairo').trim().slice(0, 80);
+      const city = String(b.city || '').trim().slice(0, 100);
+      const address = String(b.address || '').trim().slice(0, 400);
+      const notes = String(b.notes || '').trim().slice(0, 1000);
+      const rawItems = Array.isArray(b.items) ? (b.items as Array<Record<string, unknown>>) : [];
+
+      if (!customerName || !phone || !address) {
+        return jsonResponse({ error: 'Customer name, phone, and address are required.' }, 400);
+      }
+      if (rawItems.length === 0 || rawItems.length > 50) {
+        return jsonResponse({ error: 'At least one order item is required.' }, 400);
+      }
+
+      const prodIds = Array.from(
+        new Set(rawItems.map((it) => Number(it.product_id)).filter((id) => Number.isInteger(id) && id > 0))
+      );
+      const prodMap = new Map<number, { id: number; name: string; sku: string; main_image: string; regular_price: number; sale_price: number | null; stock_quantity: number }>();
+      if (prodIds.length > 0) {
+        const ph = prodIds.map(() => '?').join(',');
+        const res = await db
+          .prepare(`SELECT id, name, sku, main_image, regular_price, sale_price, stock_quantity FROM products WHERE id IN (${ph})`)
+          .bind(...prodIds)
+          .all<{ id: number; name: string; sku: string; main_image: string; regular_price: number; sale_price: number | null; stock_quantity: number }>();
+        for (const p of res.results || []) {
+          prodMap.set(Number(p.id), p);
+        }
+      }
+
+      let subtotal = 0;
+      const resolvedItems: Array<{
+        productId: number | null;
+        name: string;
+        sku: string;
+        image: string;
+        variantLabel: string;
+        unitPrice: number;
+        qty: number;
+        lineTotal: number;
+        prevStock: number;
+      }> = [];
+
+      for (const rawItem of rawItems) {
+        const rawQty = Number(rawItem.quantity ?? 1);
+        if (!Number.isFinite(rawQty) || rawQty < 1 || rawQty > 1000) {
+          return jsonResponse({ error: 'Item quantity must be between 1 and 1,000.' }, 400);
+        }
+        const qty = Math.floor(rawQty);
+        const prodId = rawItem.product_id ? Number(rawItem.product_id) : null;
+        const prod = prodId ? prodMap.get(prodId) : undefined;
+        const parsedPrice = Number(rawItem.unit_price ?? (prod ? (prod.sale_price ?? prod.regular_price) : 0));
+        if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > MAX_MONEY_AMOUNT) {
+          return jsonResponse({ error: 'Item unit price must be a valid non-negative number.' }, 400);
+        }
+        const unitPrice = roundMoney(parsedPrice);
+        const lineTotal = roundMoney(unitPrice * qty);
+        subtotal = roundMoney(subtotal + lineTotal);
+        resolvedItems.push({
+          productId: prod ? prod.id : null,
+          name: String(rawItem.product_name || prod?.name || 'Custom Item').trim().slice(0, 180),
+          sku: String(rawItem.product_sku || prod?.sku || 'CUSTOM').trim().slice(0, 80),
+          image: String(rawItem.product_image || prod?.main_image || ''),
+          variantLabel: String(rawItem.variant_label || '').trim().slice(0, 120),
+          unitPrice,
+          qty,
+          lineTotal,
+          prevStock: prod ? prod.stock_quantity : 0,
+        });
+      }
+
+      const rawShipping = b.shipping_cost !== undefined && b.shipping_cost !== '' ? Number(b.shipping_cost) : 0;
+      const rawDiscount = b.discount_amount !== undefined && b.discount_amount !== '' ? Number(b.discount_amount) : 0;
+      if (!Number.isFinite(rawShipping) || rawShipping < 0 || rawShipping > MAX_MONEY_AMOUNT) {
+        return jsonResponse({ error: 'Shipping cost must be a valid non-negative number.' }, 400);
+      }
+      if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || rawDiscount > MAX_MONEY_AMOUNT) {
+        return jsonResponse({ error: 'Discount amount must be a valid non-negative number.' }, 400);
+      }
+      const shippingCost = roundMoney(rawShipping);
+      const discountAmount = roundMoney(Math.min(subtotal, rawDiscount));
+      const totalAmount = roundMoney(Math.max(0, subtotal - discountAmount + shippingCost));
+      const paymentPlan = b.payment_plan === 'full_100' ? 'full_100' : 'deposit_50';
+      const amountDueNow =
+        b.amount_due_now !== undefined && b.amount_due_now !== '' && Number.isFinite(Number(b.amount_due_now))
+          ? Math.max(0, Math.min(totalAmount, roundMoney(Number(b.amount_due_now))))
+          : paymentPlan === 'full_100'
+          ? totalAmount
+          : Math.round(totalAmount * 0.5);
+      const paymentMethod = String(b.payment_method || 'whatsapp').trim() || 'whatsapp';
+      const paymentMethodLabel = String(b.payment_method_label || '').trim().slice(0, 80);
+      const rawPaymentStatus = String(b.payment_status || 'pending').trim() as PaymentStatus;
+      const paymentStatus: PaymentStatus = ALLOWED_PAYMENT_STATUSES.includes(rawPaymentStatus) ? rawPaymentStatus : 'pending';
+      const rawOrderStatus = String(b.order_status || 'new') as OrderStatus;
+      const orderStatus: OrderStatus = ALLOWED_ORDER_STATUSES.includes(rawOrderStatus) ? rawOrderStatus : 'new';
+      const rawVoiceStatus = String(b.voice_status || 'awaiting_audio') as VoiceStatus;
+      const voiceStatus: VoiceStatus = ALLOWED_VOICE_STATUSES.includes(rawVoiceStatus) ? rawVoiceStatus : 'awaiting_audio';
+      const voiceNote = String(b.voice_note || '').trim().slice(0, 500);
+      const rawOrderSource = String(b.order_source || 'whatsapp') as OrderSource;
+      const orderSource: OrderSource = ALLOWED_ORDER_SOURCES.includes(rawOrderSource) ? rawOrderSource : 'whatsapp';
+      const isClosedManual = ['cancelled', 'refunded'].includes(orderStatus);
+      const codSettled = !isClosedManual && paymentStatus === 'paid' && amountDueNow >= totalAmount ? 1 : 0;
+
+      // Upsert customer
+      const existingCustomer = await db.prepare('SELECT id FROM customers WHERE phone = ?').bind(phone).first<{ id: number }>();
+      let customerId: number;
+      if (existingCustomer) {
+        customerId = existingCustomer.id;
+        await db
+          .prepare("UPDATE customers SET full_name = ?, whatsapp = ?, governorate = ?, city = ?, address = ?, last_order_at = datetime('now') WHERE id = ?")
+          .bind(customerName, whatsapp, governorate, city, address, customerId)
+          .run();
+      } else {
+        const custRes = await db
+          .prepare(
+            "INSERT INTO customers (full_name, phone, whatsapp, governorate, city, address, orders_count, total_spent, last_order_at) VALUES (?, ?, ?, ?, ?, ?, 0, 0, datetime('now'))"
+          )
+          .bind(customerName, phone, whatsapp, governorate, city, address)
+          .run();
+        customerId = Number(custRes.meta.last_row_id);
+      }
+
+      const randSuffix = String(Math.floor(10 + Math.random() * 90));
+      const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}${randSuffix}`;
+      const validActorId = auth.user.id > 0 ? auth.user.id : null;
+
+      const orderRes = await db
+        .prepare(`
+          INSERT INTO orders (
+            order_number, customer_id, customer_name, phone, whatsapp, governorate, city, address, notes,
+            subtotal, discount_amount, coupon_code, shipping_cost, total_amount,
+            payment_method, payment_method_label, payment_plan, amount_due_now, payment_status, order_status,
+            transaction_ref, internal_notes, shipping_carrier, tracking_code, tracking_note,
+            voice_status, voice_note, cod_settled, cod_settled_at, order_source, stock_deducted
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+        `)
+        .bind(
+          orderNumber,
+          customerId,
+          customerName,
+          phone,
+          whatsapp,
+          governorate,
+          city,
+          address,
+          notes,
+          subtotal,
+          discountAmount,
+          b.coupon_code ? String(b.coupon_code).trim().toUpperCase() : null,
+          shippingCost,
+          totalAmount,
+          paymentMethod,
+          paymentMethodLabel,
+          paymentPlan,
+          amountDueNow,
+          paymentStatus,
+          orderStatus,
+          b.transaction_ref ? String(b.transaction_ref).trim() : null,
+          String(b.internal_notes || '').trim(),
+          String(b.shipping_carrier || '').trim(),
+          String(b.tracking_code || '').trim(),
+          String(b.tracking_note || '').trim(),
+          voiceStatus,
+          voiceNote,
+          codSettled,
+          codSettled ? new Date().toISOString().replace('T', ' ').slice(0, 19) : null,
+          orderSource
+        )
+        .run();
+
+      const orderId = Number(orderRes.meta.last_row_id);
+      const stmts: D1PreparedStatement[] = [
+        db
+          .prepare('INSERT INTO order_tracking_events (order_id, status, note, actor_name) VALUES (?, ?, ?, ?)')
+          .bind(orderId, orderStatus, `Manual order (${orderSource})`, auth.user.name),
+      ];
+
+      for (const item of resolvedItems) {
+        stmts.push(
+          db
+            .prepare(`
+              INSERT INTO order_items (
+                order_id, product_id, product_name, product_sku, product_image, variant_label, unit_price, quantity, line_total
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `)
+            .bind(orderId, item.productId, item.name, item.sku, item.image, item.variantLabel, item.unitPrice, item.qty, item.lineTotal)
+        );
+        if (item.productId) {
+          const newStock = Math.max(0, item.prevStock - item.qty);
+          stmts.push(
+            db
+              .prepare(
+                "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?), sales_count = sales_count + ?, updated_at = datetime('now') WHERE id = ?"
+              )
+              .bind(item.qty, item.qty, item.productId),
+            db
+              .prepare(
+                "INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, reference_id, actor_id) VALUES (?, ?, ?, ?, 'Manual Admin Order', ?, ?)"
+              )
+              .bind(item.productId, newStock - item.prevStock, item.prevStock, newStock, orderNumber, validActorId)
+          );
+        }
+      }
+
+      await db.batch(stmts);
+      await recalculateCustomerStatsD1(db, customerId);
+      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+      await logActivity(db, auth.user.id, auth.user.name, 'order_created_manual', 'order', orderNumber, `Manual order (${orderSource}) - ${totalAmount} EGP`);
+
+      const proofSecret = await getHmacSecret(env, db);
+      const createdRow = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<Record<string, unknown>>();
+      const hydratedCreated = createdRow ? await hydrateOrder(db, createdRow, proofSecret) : null;
+      return jsonResponse(
+        hydratedCreated
+          ? redactOrderForPermissions(hydratedCreated as unknown as SharedOrder, auth.user.permissions)
+          : { id: orderId, order_number: orderNumber },
+        201
+      );
     }
 
     const orderPdfGetMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/pdf$/);
     if (method === 'GET' && orderPdfGetMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'orders:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'orders.export');
       if ('error' in auth) return auth.error;
+      if (!hasPermission(auth.user.permissions, 'orders.customer_pii')) {
+        await logSecurityAuditD1(
+          db,
+          auth.user.id,
+          auth.user.name,
+          'PERMISSION_DENIED',
+          'order_pdf',
+          orderPdfGetMatch[1],
+          'Missing orders.customer_pii permission to export full order PDF',
+          'warning'
+        );
+        return jsonResponse(
+          { error: 'Customer contact (PII) and export permissions are required to download order PDFs.' },
+          403
+        );
+      }
 
       const id = Number(orderPdfGetMatch[1]);
       const row = await db
@@ -1712,8 +2968,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       if (!row) return jsonResponse({ error: 'Order not found.' }, 404);
 
       const safeOrderNumber = row.order_number.replace(/[^A-Za-z0-9-_]/g, '');
-      const filename = `13PlayX-Order-${safeOrderNumber}.pdf`;
-      const media = await readMediaFromD1(db, `reports/${filename}`);
+      const filename = `2b-SAYS-Order-${safeOrderNumber}.pdf`;
+      const media =
+        (await readMediaFromD1(db, `reports/${filename}`)) ||
+        (await readMediaFromD1(db, `reports/13PlayX-Order-${safeOrderNumber}.pdf`));
       if (!media) {
         return jsonResponse({ error: 'Stored PDF report not found for this order.' }, 404);
       }
@@ -1728,9 +2986,141 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         headers: {
           'Content-Type': 'application/pdf',
           'Content-Disposition': `attachment; filename="${filename}"`,
-          'X-13PlayX-Runtime': 'cloudflare-pages-d1',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-store',
+          'X-App-Runtime': 'cloudflare-pages-d1',
         },
       });
+    }
+
+    const whatsappLogMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/whatsapp-log$/);
+    if (method === 'POST' && whatsappLogMatch) {
+      const auth = await authenticateAdminRequest(request, env, db, ['orders.edit', 'orders.internal_notes']);
+      if ('error' in auth) return auth.error;
+
+      const id = Number(whatsappLogMatch[1]);
+      const existing = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Record<string, unknown>>();
+      if (!existing) return jsonResponse({ error: 'Order not found.' }, 404);
+
+      const b = await readJsonBody(request);
+      const stage = String(b.stage || '').trim() as WhatsAppMessageStage;
+      if (!ALLOWED_WHATSAPP_STAGES.includes(stage)) {
+        return jsonResponse({ error: 'Invalid WhatsApp notification stage.' }, 400);
+      }
+
+      const includedTrackingLink = Boolean(b.included_tracking_link);
+      const messageHash = String(b.message_hash || '').trim().slice(0, 64);
+      const messagePreview = String(b.message_preview || '').trim().slice(0, 1200);
+      const currentOrderStatus = String(existing.order_status) as OrderStatus;
+      const currentTrackingCode = String(existing.tracking_code || '').trim();
+
+      if (includedTrackingLink) {
+        if (currentOrderStatus !== 'shipped' && currentOrderStatus !== 'out_for_delivery') {
+          return jsonResponse(
+            { error: 'Tracking links cannot be sent before the order status is saved as Shipped or Out for Delivery.' },
+            400
+          );
+        }
+        if (currentTrackingCode.length < 3) {
+          return jsonResponse(
+            { error: 'A valid courier tracking code must be saved on the order before sending a tracking link.' },
+            400
+          );
+        }
+      }
+
+      let existingLogs: WhatsAppMessageLog[] = [];
+      try {
+        const parsed = JSON.parse(String(existing.whatsapp_logs_json || '[]'));
+        if (Array.isArray(parsed)) existingLogs = parsed;
+      } catch {
+        existingLogs = [];
+      }
+
+      const isUtilityStage =
+        stage === 'voice_request' || stage === 'address_confirmation' || stage === 'payment_rejected';
+      if (stage === 'payment_rejected' && String(existing.payment_status) !== 'rejected') {
+        return jsonResponse(
+          { error: 'Payment rejection notification can only be sent when payment status is Rejected.' },
+          400
+        );
+      }
+      if (!isUtilityStage) {
+        const actualStage = getLifecycleStageForOrderStatus(currentOrderStatus);
+        if (stage !== actualStage) {
+          return jsonResponse(
+            { error: `Cannot send "${stage}" message while saved order status is "${currentOrderStatus}" (expected "${actualStage}").` },
+            400
+          );
+        }
+
+        const stageRank = LIFECYCLE_STAGE_RANK[stage] ?? 0;
+        const highestSentRank = existingLogs.reduce((max, log) => {
+          const r = LIFECYCLE_STAGE_RANK[log.stage];
+          return typeof r === 'number' && r > max ? r : max;
+        }, -1);
+
+        if (stage !== 'cancelled' && highestSentRank > stageRank) {
+          return jsonResponse(
+            { error: 'A later stage notification has already been sent to this customer. Earlier stage messages cannot be re-sent.' },
+            409
+          );
+        }
+
+        const priorSameStage = existingLogs.filter((l) => l.stage === stage);
+        if (priorSameStage.length > 0) {
+          const canSendTrackingFollowUp =
+            (stage === 'shipped' || stage === 'out_for_delivery') &&
+            includedTrackingLink &&
+            !priorSameStage.some((l) => l.included_tracking_link);
+          if (!canSendTrackingFollowUp) {
+            return jsonResponse(
+              { error: `A WhatsApp notification for stage "${stage}" has already been sent for order ${String(existing.order_number)}.` },
+              409
+            );
+          }
+        }
+      }
+
+      if (messageHash && existingLogs.some((l) => l.message_hash === messageHash && l.stage === stage)) {
+        return jsonResponse({ error: 'This exact WhatsApp notification has already been sent for this order.' }, 409);
+      }
+
+      const nextLogId = existingLogs.reduce((max, l) => (l.id > max ? l.id : max), 0) + 1;
+      const entry: WhatsAppMessageLog = {
+        id: nextLogId,
+        order_id: id,
+        stage,
+        order_status_at_send: currentOrderStatus,
+        recipient_phone: String(existing.whatsapp || existing.phone || ''),
+        recipient_name: String(existing.customer_name || ''),
+        included_tracking_link: includedTrackingLink,
+        tracking_code_at_send: includedTrackingLink ? currentTrackingCode : '',
+        message_hash: messageHash || `wa_${Date.now().toString(16)}`,
+        message_preview: messagePreview,
+        actor_name: auth.user.name,
+        sent_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      };
+
+      const updatedLogs = [entry, ...existingLogs];
+      await db
+        .prepare("UPDATE orders SET whatsapp_logs_json = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(JSON.stringify(updatedLogs), id)
+        .run();
+
+      await logActivity(
+        db,
+        auth.user.id,
+        auth.user.name,
+        'whatsapp_message_sent',
+        'order',
+        String(existing.order_number),
+        `WhatsApp stage "${stage}" sent to ${String(existing.customer_name)}${includedTrackingLink ? ` (with tracking ${currentTrackingCode})` : ''}`
+      );
+
+      const proofSecret = await getHmacSecret(env, db);
+      const updatedRow = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Record<string, unknown>>();
+      return jsonResponse(updatedRow ? await hydrateOrder(db, updatedRow, proofSecret) : { ok: true }, 201);
     }
 
     const orderIdMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)$/);
@@ -1738,25 +3128,232 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const id = Number(orderIdMatch[1]);
 
       if (method === 'PUT') {
-        const auth = await authenticateAdminRequest(request, env, db, 'orders:manage');
+        const auth = await authenticateAdminRequest(request, env, db, [
+          'orders.edit',
+          'orders.approve_payment',
+          'orders.refunds',
+          'orders.internal_notes',
+          'finance.cod_settle',
+        ]);
         if ('error' in auth) return auth.error;
 
         const existing = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Record<string, unknown>>();
         if (!existing) return jsonResponse({ error: 'Order not found.' }, 404);
 
         const b = await readJsonBody(request);
+        // Granular sub-permission checks matching server.ts
+        const reqPaymentAction = b.paymentAction as 'approve' | 'reject' | undefined;
+        if (reqPaymentAction && !hasPermission(auth.user.permissions, 'orders.approve_payment')) {
+          return jsonResponse({ error: 'Permission orders.approve_payment is required to approve or reject payments.' }, 403);
+        }
+        const wantsRefund =
+          b.refund_amount !== undefined ||
+          b.refunded_amount !== undefined ||
+          b.refund_status !== undefined ||
+          b.order_status === 'refunded';
+        if (wantsRefund && !hasPermission(auth.user.permissions, 'orders.refunds')) {
+          return jsonResponse({ error: 'Permission orders.refunds is required to process refunds.' }, 403);
+        }
+        if (b.cod_settled !== undefined && !hasAnyPermission(auth.user.permissions, ['finance.cod_settle', 'orders.approve_payment'])) {
+          return jsonResponse({ error: 'Permission finance.cod_settle is required to mark COD cash as settled.' }, 403);
+        }
+        const mutatingOrderCore =
+          b.order_status !== undefined ||
+          b.shipping_carrier !== undefined ||
+          b.tracking_code !== undefined ||
+          b.items !== undefined ||
+          b.shipping_cost !== undefined ||
+          b.discount_amount !== undefined;
+        if (mutatingOrderCore && !reqPaymentAction && !wantsRefund && !hasPermission(auth.user.permissions, 'orders.edit')) {
+          return jsonResponse({ error: 'Permission orders.edit is required to modify order status or details.' }, 403);
+        }
+        if (b.expected_updated_at !== undefined && b.expected_updated_at !== null && String(b.expected_updated_at).trim()) {
+          if (String(b.expected_updated_at).trim() !== String(existing.updated_at || '').trim()) {
+            return jsonResponse(
+              { error: 'This order was modified by another administrator. Please refresh and try again.' },
+              409
+            );
+          }
+        }
+
         const rawStatus = String(b.order_status ?? existing.order_status) as OrderStatus;
         if (!ALLOWED_ORDER_STATUSES.includes(rawStatus)) {
           return jsonResponse({ error: 'Invalid order status.' }, 400);
         }
 
-        let finalOrderStatus = rawStatus;
-        let finalPaymentStatus = String(b.payment_status ?? existing.payment_status) as PaymentStatus;
-        const internalNotes = String(b.internal_notes ?? existing.internal_notes ?? '');
-        const shippingCarrier = String(b.shipping_carrier ?? existing.shipping_carrier ?? '').trim();
-        const trackingCode = String(b.tracking_code ?? existing.tracking_code ?? '').trim();
-        const trackingNote = String(b.tracking_note ?? existing.tracking_note ?? '').trim();
         const paymentAction = b.paymentAction as 'approve' | 'reject' | undefined;
+        const curOrderStatus = String(existing.order_status || '');
+        const curPaymentStatus = String(existing.payment_status || '');
+        if (paymentAction === 'approve' || paymentAction === 'reject') {
+          if (['cancelled', 'refunded'].includes(curOrderStatus)) {
+            return jsonResponse({ error: 'Cannot approve or reject payment on a cancelled or refunded order.' }, 400);
+          }
+          if (paymentAction === 'approve' && curPaymentStatus === 'paid') {
+            return jsonResponse({ error: 'Payment for this order has already been approved.' }, 409);
+          }
+          if (paymentAction === 'reject' && curPaymentStatus === 'rejected') {
+            return jsonResponse({ error: 'Payment for this order has already been rejected.' }, 409);
+          }
+          if (paymentAction === 'reject' && curPaymentStatus === 'paid' && curOrderStatus === 'delivered') {
+            return jsonResponse({ error: 'Cannot reject payment on a delivered order. Issue a refund instead.' }, 400);
+          }
+        }
+
+        if (b.shipping_cost !== undefined && b.shipping_cost !== '') {
+          const sc = Number(b.shipping_cost);
+          if (!Number.isFinite(sc) || sc < 0 || sc > MAX_MONEY_AMOUNT) {
+            return jsonResponse({ error: 'Shipping cost must be a valid non-negative number.' }, 400);
+          }
+        }
+        if (b.discount_amount !== undefined && b.discount_amount !== '') {
+          const da = Number(b.discount_amount);
+          if (!Number.isFinite(da) || da < 0 || da > MAX_MONEY_AMOUNT) {
+            return jsonResponse({ error: 'Discount amount must be a valid non-negative number.' }, 400);
+          }
+        }
+
+        const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+        const preFin = computeOrderFinancialsRow(existing);
+
+        const rawRefundAmountInput = b.refund_amount !== undefined ? b.refund_amount : b.refunded_amount;
+        const hasRefundInput =
+          rawRefundAmountInput !== undefined ||
+          b.refund_status !== undefined ||
+          b.refund_reason !== undefined ||
+          rawStatus === 'refunded';
+
+        let nextRefundAmount = Number(existing.refunded_amount || 0);
+        let nextRefundStatus: RefundStatus = String(
+          existing.refund_status || (curOrderStatus === 'refunded' ? 'executed' : 'none')
+        ) as RefundStatus;
+        let nextRefundReason = String(existing.refund_reason || '');
+        let nextRefundedAt = existing.refunded_at ? String(existing.refunded_at) : null;
+        let refundEventNote = '';
+
+        if (hasRefundInput) {
+          const candidateRefundStatus =
+            b.refund_status !== undefined ? (String(b.refund_status) as RefundStatus) : undefined;
+          if (candidateRefundStatus && !ALLOWED_REFUND_STATUSES.includes(candidateRefundStatus)) {
+            return jsonResponse({ error: 'Invalid refund status.' }, 400);
+          }
+          if (b.refund_reason !== undefined) {
+            nextRefundReason = String(b.refund_reason || '').trim().slice(0, 300);
+          }
+          if (rawRefundAmountInput !== undefined && rawRefundAmountInput !== '') {
+            const parsedRefund = Number(rawRefundAmountInput);
+            if (!Number.isFinite(parsedRefund) || parsedRefund < 0 || parsedRefund > MAX_MONEY_AMOUNT) {
+              return jsonResponse({ error: 'Refund amount must be a valid non-negative number.' }, 400);
+            }
+            const roundedRefund = roundMoney(parsedRefund);
+            if (roundedRefund > 0) {
+              if (preFin.confirmedPaidGross <= 0 && curOrderStatus !== 'refunded') {
+                return jsonResponse(
+                  { error: 'Cannot refund an order with no confirmed payment. Cancel the order instead.' },
+                  400
+                );
+              }
+              const maxRefundable =
+                curOrderStatus === 'refunded' ? Math.max(preFin.executedRefund, preFin.total) : preFin.confirmedPaidGross;
+              if (roundedRefund > maxRefundable) {
+                return jsonResponse(
+                  { error: `Refund amount (${roundedRefund} EGP) cannot exceed confirmed paid amount (${maxRefundable} EGP).` },
+                  400
+                );
+              }
+              const targetStatus: RefundStatus = candidateRefundStatus || 'executed';
+              if (String(existing.refund_status || '') === 'executed' && targetStatus !== 'executed') {
+                return jsonResponse(
+                  { error: 'Cannot revert an already-executed refund back to an unexecuted state.' },
+                  409
+                );
+              }
+              if (
+                targetStatus === 'executed' &&
+                String(existing.refund_status || '') === 'executed' &&
+                roundedRefund <= Number(existing.refunded_amount || 0)
+              ) {
+                return jsonResponse(
+                  { error: `A refund of ${existing.refunded_amount} EGP has already been executed for this order.` },
+                  409
+                );
+              }
+              nextRefundAmount = roundedRefund;
+              nextRefundStatus = targetStatus;
+              if (targetStatus === 'executed') {
+                nextRefundedAt = now;
+                refundEventNote = `تم تنفيذ استرداد مبلغ ${roundedRefund.toLocaleString()} ج.م${nextRefundReason ? ` — ${nextRefundReason}` : ''}`;
+              } else {
+                refundEventNote = `حالة الاسترداد: ${targetStatus} (${roundedRefund.toLocaleString()} ج.م)`;
+              }
+            } else {
+              nextRefundAmount = 0;
+              nextRefundStatus = candidateRefundStatus || 'none';
+              if (nextRefundStatus === 'none') {
+                nextRefundedAt = null;
+              }
+            }
+          } else if (rawStatus === 'refunded') {
+            if (curOrderStatus === 'refunded' && String(existing.refund_status || '') === 'executed') {
+              return jsonResponse({ error: 'This order has already been fully refunded.' }, 409);
+            }
+            if (preFin.confirmedPaidGross <= 0) {
+              return jsonResponse(
+                { error: 'Cannot mark an unpaid order as Refunded. Cancel the order instead.' },
+                400
+              );
+            }
+            nextRefundAmount = preFin.confirmedPaidGross;
+            nextRefundStatus = 'executed';
+            nextRefundedAt = now;
+            refundEventNote = `تم تنفيذ استرداد كامل بمبلغ ${nextRefundAmount.toLocaleString()} ج.م${nextRefundReason ? ` — ${nextRefundReason}` : ''}`;
+          } else if (candidateRefundStatus) {
+            if (candidateRefundStatus === 'executed') {
+              if (String(existing.refund_status || '') === 'executed') {
+                return jsonResponse(
+                  { error: `A refund of ${existing.refunded_amount} EGP has already been executed for this order.` },
+                  409
+                );
+              }
+              const pendingAmount = roundMoney(Number(existing.refunded_amount || 0));
+              if (pendingAmount <= 0) {
+                return jsonResponse(
+                  { error: 'Refund amount must be greater than 0 to execute a refund.' },
+                  400
+                );
+              }
+              const maxRefundable =
+                curOrderStatus === 'refunded' ? Math.max(preFin.executedRefund, preFin.total) : preFin.confirmedPaidGross;
+              if (maxRefundable <= 0 || pendingAmount > maxRefundable) {
+                return jsonResponse(
+                  { error: `Refund amount (${pendingAmount} EGP) cannot exceed confirmed paid amount (${maxRefundable} EGP).` },
+                  400
+                );
+              }
+              nextRefundAmount = pendingAmount;
+              nextRefundStatus = 'executed';
+              nextRefundedAt = now;
+              refundEventNote = `تم تنفيذ استرداد مبلغ ${pendingAmount.toLocaleString()} ج.م${nextRefundReason ? ` — ${nextRefundReason}` : ''}`;
+            } else if (String(existing.refund_status || '') === 'executed') {
+              return jsonResponse(
+                { error: 'Cannot revert an already-executed refund back to an unexecuted state.' },
+                409
+              );
+            } else {
+              nextRefundStatus = candidateRefundStatus;
+              if (candidateRefundStatus === 'none') {
+                nextRefundAmount = 0;
+                nextRefundedAt = null;
+              }
+            }
+          }
+        }
+
+        let finalOrderStatus = rawStatus;
+        const candidatePaymentStatus = String(b.payment_status ?? existing.payment_status) as PaymentStatus;
+        if (!ALLOWED_PAYMENT_STATUSES.includes(candidatePaymentStatus)) {
+          return jsonResponse({ error: 'Invalid payment status.' }, 400);
+        }
+        let finalPaymentStatus = candidatePaymentStatus;
 
         const stmts: D1PreparedStatement[] = [];
         const validActorId = auth.user.id > 0 ? auth.user.id : null;
@@ -1781,48 +3378,288 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           );
         }
 
-        let stockDeductedFlag = Number(existing.stock_deducted || 0);
-        if (['cancelled', 'refunded'].includes(finalOrderStatus) && stockDeductedFlag === 1) {
-          const itemsRes = await db
-            .prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ?')
-            .bind(id)
-            .all<{ product_id: number | null; quantity: number }>();
-
-          for (const item of itemsRes.results || []) {
-            if (item.product_id) {
-              const prod = await db
-                .prepare('SELECT stock_quantity FROM products WHERE id = ?')
-                .bind(item.product_id)
-                .first<{ stock_quantity: number }>();
-              if (prod) {
-                const newStock = prod.stock_quantity + item.quantity;
-                stmts.push(
-                  db
-                    .prepare(
-                      "UPDATE products SET stock_quantity = stock_quantity + ?, sales_count = MAX(0, sales_count - ?), updated_at = datetime('now') WHERE id = ?"
-                    )
-                    .bind(item.quantity, item.quantity, item.product_id),
-                  db
-                    .prepare(
-                      'INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, reference_id, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
-                    )
-                    .bind(
-                      item.product_id,
-                      item.quantity,
-                      prod.stock_quantity,
-                      newStock,
-                      `Order ${finalOrderStatus}`,
-                      String(existing.order_number),
-                      validActorId
-                    )
-                );
-              }
-            }
-          }
-          stockDeductedFlag = 0;
+        if (
+          nextRefundStatus === 'executed' &&
+          nextRefundAmount > 0 &&
+          nextRefundAmount >= preFin.confirmedPaidGross &&
+          nextRefundAmount >= preFin.total &&
+          preFin.confirmedPaidGross > 0
+        ) {
+          finalOrderStatus = 'refunded';
+          finalPaymentStatus = 'refunded';
         }
 
-        const statusChanged = finalOrderStatus !== String(existing.order_status);
+        // Delivered order lock: prevent accidental rollback unless Super Admin explicitly overrides
+        if (
+          curOrderStatus === 'delivered' &&
+          finalOrderStatus !== 'delivered' &&
+          finalOrderStatus !== 'refunded' &&
+          !(b.allowDeliveredOverride === true && auth.user.role === 'super_admin')
+        ) {
+          return jsonResponse(
+            { error: 'Delivered orders are locked and can only transition to Refunded (or be overridden by Super Admin).' },
+            400
+          );
+        }
+
+        if (b.cod_settled === true && ['cancelled', 'refunded'].includes(finalOrderStatus)) {
+          return jsonResponse({ error: 'Cannot mark COD as settled on a cancelled or refunded order.' }, 400);
+        }
+
+        // Optional customer, address, items, and financial edits (full parity with server.ts)
+        const nextCustomerName =
+          b.customer_name !== undefined && String(b.customer_name).trim()
+            ? String(b.customer_name).trim().slice(0, 140)
+            : String(existing.customer_name);
+        const nextPhone =
+          b.phone !== undefined && String(b.phone).trim()
+            ? String(b.phone).trim().slice(0, 40)
+            : String(existing.phone);
+        const nextWhatsapp =
+          b.whatsapp !== undefined ? String(b.whatsapp).trim().slice(0, 40) || nextPhone : String(existing.whatsapp || '');
+        const nextGovernorate =
+          b.governorate !== undefined && String(b.governorate).trim()
+            ? String(b.governorate).trim().slice(0, 80)
+            : String(existing.governorate);
+        const nextCity =
+          b.city !== undefined ? String(b.city).trim().slice(0, 100) : String(existing.city || '');
+        const nextAddress =
+          b.address !== undefined && String(b.address).trim()
+            ? String(b.address).trim().slice(0, 400)
+            : String(existing.address);
+        const nextNotes =
+          b.notes !== undefined ? String(b.notes).trim().slice(0, 1000) : String(existing.notes || '');
+        const nextTxRef =
+          b.transaction_ref !== undefined
+            ? String(b.transaction_ref).trim().slice(0, 120) || null
+            : existing.transaction_ref
+            ? String(existing.transaction_ref)
+            : null;
+        const nextOrderSource =
+          b.order_source !== undefined && ALLOWED_ORDER_SOURCES.includes(String(b.order_source) as OrderSource)
+            ? String(b.order_source)
+            : String(existing.order_source || 'storefront');
+
+        let nextSubtotal = Number(existing.subtotal || 0);
+        let stockDeductedFlag = Number(existing.stock_deducted || 0);
+
+        if (Array.isArray(b.items)) {
+          const incomingItems = b.items as Array<Record<string, unknown>>;
+          if (incomingItems.length === 0) {
+            return jsonResponse({ error: 'Order must have at least one item.' }, 400);
+          }
+          for (const rawItem of incomingItems) {
+            const rq = Number(rawItem.quantity ?? 1);
+            const rp = Number(rawItem.unit_price ?? 0);
+            if (!Number.isFinite(rq) || rq < 1 || rq > 1000 || !Number.isFinite(rp) || rp < 0 || rp > MAX_MONEY_AMOUNT) {
+              return jsonResponse({ error: 'Invalid item quantity or unit price.' }, 400);
+            }
+          }
+
+          // Restore old item stock if currently deducted
+          if (stockDeductedFlag === 1) {
+            const oldItemsRes = await db
+              .prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ? AND product_id IS NOT NULL')
+              .bind(id)
+              .all<{ product_id: number; quantity: number }>();
+            for (const oldItem of oldItemsRes.results || []) {
+              stmts.push(
+                db
+                  .prepare(
+                    "UPDATE products SET stock_quantity = stock_quantity + ?, sales_count = MAX(0, sales_count - ?), updated_at = datetime('now') WHERE id = ?"
+                  )
+                  .bind(oldItem.quantity, oldItem.quantity, oldItem.product_id)
+              );
+            }
+          }
+
+          stmts.push(db.prepare('DELETE FROM order_items WHERE order_id = ?').bind(id));
+          nextSubtotal = 0;
+          for (const rawItem of incomingItems) {
+            const qty = Math.max(1, Math.floor(Number(rawItem.quantity) || 1));
+            const prodId = rawItem.product_id ? Number(rawItem.product_id) : null;
+            const unitPrice = roundMoney(Math.max(0, Number(rawItem.unit_price) || 0));
+            const lineTotal = roundMoney(unitPrice * qty);
+            nextSubtotal = roundMoney(nextSubtotal + lineTotal);
+            stmts.push(
+              db
+                .prepare(`
+                  INSERT INTO order_items (
+                    order_id, product_id, product_name, product_sku, product_image, variant_label, unit_price, quantity, line_total
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `)
+                .bind(
+                  id,
+                  prodId,
+                  String(rawItem.product_name || 'Item').trim().slice(0, 180),
+                  String(rawItem.product_sku || 'CUSTOM').trim().slice(0, 80),
+                  String(rawItem.product_image || ''),
+                  String(rawItem.variant_label || '').trim().slice(0, 120),
+                  unitPrice,
+                  qty,
+                  lineTotal
+                )
+            );
+            if (stockDeductedFlag === 1 && prodId) {
+              stmts.push(
+                db
+                  .prepare(
+                    "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?), sales_count = sales_count + ?, updated_at = datetime('now') WHERE id = ?"
+                  )
+                  .bind(qty, qty, prodId)
+              );
+            }
+          }
+        }
+
+        const nextShippingCost =
+          b.shipping_cost !== undefined && b.shipping_cost !== ''
+            ? roundMoney(Math.max(0, Number(b.shipping_cost)))
+            : Number(existing.shipping_cost || 0);
+        const nextDiscountAmount =
+          b.discount_amount !== undefined && b.discount_amount !== ''
+            ? roundMoney(Math.max(0, Math.min(nextSubtotal, Number(b.discount_amount))))
+            : Math.min(nextSubtotal, Number(existing.discount_amount || 0));
+        const nextTotalAmount = roundMoney(Math.max(0, nextSubtotal - nextDiscountAmount + nextShippingCost));
+
+        const nextPaymentMethod =
+          b.payment_method !== undefined && String(b.payment_method).trim()
+            ? String(b.payment_method).trim()
+            : String(existing.payment_method);
+        const nextPaymentMethodLabel =
+          b.payment_method_label !== undefined
+            ? String(b.payment_method_label).trim().slice(0, 80)
+            : String(existing.payment_method_label || '');
+        const nextPaymentPlan =
+          b.payment_plan === 'full_100' || b.payment_plan === 'deposit_50'
+            ? b.payment_plan
+            : String(existing.payment_plan || 'deposit_50');
+        const nextAmountDueNow =
+          b.amount_due_now !== undefined && b.amount_due_now !== '' && Number.isFinite(Number(b.amount_due_now))
+            ? Math.max(0, Math.min(nextTotalAmount, roundMoney(Number(b.amount_due_now))))
+            : b.payment_plan === 'full_100'
+            ? nextTotalAmount
+            : b.payment_plan === 'deposit_50'
+            ? Math.round(nextTotalAmount * 0.5)
+            : Math.min(nextTotalAmount, Number(existing.amount_due_now ?? nextTotalAmount));
+
+        const internalNotes = String(b.internal_notes ?? existing.internal_notes ?? '');
+        const shippingCarrier = String(b.shipping_carrier ?? existing.shipping_carrier ?? '').trim();
+        const trackingCode = String(b.tracking_code ?? existing.tracking_code ?? '').trim();
+        const trackingNote = String(b.tracking_note ?? existing.tracking_note ?? '').trim();
+        const rawVoiceStatus = String(b.voice_status ?? existing.voice_status ?? 'awaiting_audio') as VoiceStatus;
+        const voiceStatus = ALLOWED_VOICE_STATUSES.includes(rawVoiceStatus)
+          ? rawVoiceStatus
+          : (String(existing.voice_status || 'awaiting_audio') as VoiceStatus);
+        const voiceNote = String(b.voice_note ?? existing.voice_note ?? '').trim();
+
+        let codSettled =
+          b.cod_settled !== undefined ? (b.cod_settled ? 1 : 0) : Number(existing.cod_settled || 0);
+        let codSettledAt =
+          b.cod_settled !== undefined
+            ? codSettled
+              ? now
+              : null
+            : existing.cod_settled_at
+            ? String(existing.cod_settled_at)
+            : null;
+
+        if (finalOrderStatus === 'refunded' && finalPaymentStatus === 'paid') {
+          finalPaymentStatus = 'refunded';
+        }
+        if (['cancelled', 'refunded'].includes(finalOrderStatus)) {
+          codSettled = 0;
+          codSettledAt = null;
+        }
+
+        const isCancelling = ['cancelled', 'refunded'].includes(finalOrderStatus);
+        const wasPhysicallyDispatched = ['shipped', 'out_for_delivery', 'delivered'].includes(String(existing.order_status));
+        const inventoryReturnedFlag =
+          b.inventory_returned !== undefined
+            ? b.inventory_returned
+              ? 1
+              : 0
+            : Number(existing.inventory_returned || 0);
+        const shouldRestoreStock =
+          finalOrderStatus === 'cancelled'
+            ? true
+            : finalOrderStatus === 'refunded'
+            ? !wasPhysicallyDispatched || inventoryReturnedFlag === 1
+            : false;
+
+        if (isCancelling && shouldRestoreStock && stockDeductedFlag === 1) {
+          const itemsRes = await db
+            .prepare(`
+              SELECT oi.product_id, oi.quantity, p.stock_quantity
+              FROM order_items oi
+              JOIN products p ON p.id = oi.product_id
+              WHERE oi.order_id = ? AND oi.product_id IS NOT NULL
+            `)
+            .bind(id)
+            .all<{ product_id: number; quantity: number; stock_quantity: number }>();
+
+          for (const item of itemsRes.results || []) {
+            const newStock = Number(item.stock_quantity) + Number(item.quantity);
+            stmts.push(
+              db
+                .prepare(
+                  "UPDATE products SET stock_quantity = stock_quantity + ?, sales_count = MAX(0, sales_count - ?), updated_at = datetime('now') WHERE id = ?"
+                )
+                .bind(item.quantity, item.quantity, item.product_id),
+              db
+                .prepare(
+                  'INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, reference_id, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                )
+                .bind(
+                  item.product_id,
+                  item.quantity,
+                  item.stock_quantity,
+                  newStock,
+                  `Order ${finalOrderStatus}`,
+                  String(existing.order_number),
+                  validActorId
+                )
+            );
+          }
+          stockDeductedFlag = 0;
+        } else if (!isCancelling && stockDeductedFlag === 0) {
+          const itemsRes = await db
+            .prepare(`
+              SELECT oi.product_id, oi.quantity, p.stock_quantity
+              FROM order_items oi
+              JOIN products p ON p.id = oi.product_id
+              WHERE oi.order_id = ? AND oi.product_id IS NOT NULL
+            `)
+            .bind(id)
+            .all<{ product_id: number; quantity: number; stock_quantity: number }>();
+
+          for (const item of itemsRes.results || []) {
+            const newStock = Math.max(0, Number(item.stock_quantity) - Number(item.quantity));
+            stmts.push(
+              db
+                .prepare(
+                  "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?), sales_count = sales_count + ?, updated_at = datetime('now') WHERE id = ?"
+                )
+                .bind(item.quantity, item.quantity, item.product_id),
+              db
+                .prepare(
+                  'INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, reference_id, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                )
+                .bind(
+                  item.product_id,
+                  newStock - Number(item.stock_quantity),
+                  item.stock_quantity,
+                  newStock,
+                  `Order Reopened (${finalOrderStatus})`,
+                  String(existing.order_number),
+                  validActorId
+                )
+            );
+          }
+          stockDeductedFlag = 1;
+        }
+
+        const statusChanged = finalOrderStatus !== curOrderStatus;
         const noteChanged = trackingNote !== String(existing.tracking_note || '');
         const carrierChanged =
           shippingCarrier !== String(existing.shipping_carrier || '') ||
@@ -1832,25 +3669,60 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           db
             .prepare(`
               UPDATE orders SET
-                order_status = ?, payment_status = ?, internal_notes = ?,
-                shipping_carrier = ?, tracking_code = ?, tracking_note = ?,
-                stock_deducted = ?, updated_at = datetime('now')
+                customer_name = ?, phone = ?, whatsapp = ?, governorate = ?, city = ?, address = ?, notes = ?,
+                subtotal = ?, discount_amount = ?, shipping_cost = ?, total_amount = ?,
+                payment_method = ?, payment_method_label = ?, payment_plan = ?, amount_due_now = ?,
+                transaction_ref = ?, order_source = ?,
+                order_status = ?, payment_status = ?,
+                refunded_amount = ?, refund_status = ?, refund_reason = ?, refunded_at = ?,
+                internal_notes = ?, shipping_carrier = ?, tracking_code = ?, tracking_note = ?,
+                voice_status = ?, voice_note = ?, cod_settled = ?, cod_settled_at = ?,
+                inventory_returned = ?, stock_deducted = ?, updated_at = datetime('now')
               WHERE id = ?
             `)
             .bind(
+              nextCustomerName,
+              nextPhone,
+              nextWhatsapp,
+              nextGovernorate,
+              nextCity,
+              nextAddress,
+              nextNotes,
+              nextSubtotal,
+              nextDiscountAmount,
+              nextShippingCost,
+              nextTotalAmount,
+              nextPaymentMethod,
+              nextPaymentMethodLabel,
+              nextPaymentPlan,
+              nextAmountDueNow,
+              nextTxRef,
+              nextOrderSource,
               finalOrderStatus,
               finalPaymentStatus,
+              nextRefundAmount,
+              nextRefundStatus,
+              nextRefundReason,
+              nextRefundedAt,
               internalNotes,
               shippingCarrier,
               trackingCode,
               trackingNote,
+              voiceStatus,
+              voiceNote,
+              codSettled,
+              codSettledAt,
+              inventoryReturnedFlag,
               stockDeductedFlag,
               id
             )
         );
 
-        if (statusChanged || noteChanged || carrierChanged) {
+        if (statusChanged || noteChanged || carrierChanged || paymentAction || refundEventNote) {
           const autoParts: string[] = [];
+          if (paymentAction === 'approve') autoParts.push('تم اعتماد إيصال الدفع');
+          if (paymentAction === 'reject') autoParts.push('تم رفض إيصال الدفع — يرجى إعادة رفع إيصال واضح');
+          if (refundEventNote) autoParts.push(refundEventNote);
           if (shippingCarrier) autoParts.push(shippingCarrier);
           if (trackingCode) autoParts.push(`#${trackingCode}`);
           const eventNote = trackingNote || autoParts.join(' / ');
@@ -1862,6 +3734,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         }
 
         await db.batch(stmts);
+        if (existing.customer_id) {
+          await recalculateCustomerStatsD1(db, Number(existing.customer_id));
+        }
+        if (stockDeductedFlag !== Number(existing.stock_deducted || 0) || Array.isArray(b.items)) {
+          purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+        }
 
         await logActivity(
           db,
@@ -1870,23 +3748,20 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           paymentAction ? `payment_${paymentAction}` : 'order_updated',
           'order',
           String(existing.order_number),
-          `Status: ${finalOrderStatus}, Payment: ${finalPaymentStatus}${trackingCode ? `, Tracking: ${trackingCode}` : ''}`
+          `Status: ${finalOrderStatus}, Payment: ${finalPaymentStatus}${nextRefundAmount > 0 ? `, Refund: ${nextRefundAmount} EGP (${nextRefundStatus})` : ''}${trackingCode ? `, Tracking: ${trackingCode}` : ''}`
         );
 
+        const proofSecret = await getHmacSecret(env, db);
         const updatedRow = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Record<string, unknown>>();
         if (!updatedRow) return jsonResponse({ error: 'Order not found.' }, 404);
-        return jsonResponse(await hydrateOrder(db, updatedRow));
+        return jsonResponse(
+          redactOrderForPermissions((await hydrateOrder(db, updatedRow, proofSecret)) as unknown as SharedOrder, auth.user.permissions)
+        );
       }
 
       if (method === 'DELETE') {
-        const auth = await authenticateAdminRequest(request, env, db);
+        const auth = await authenticateAdminRequest(request, env, db, 'orders.delete');
         if ('error' in auth) return auth.error;
-        if (auth.user.role !== 'super_admin') {
-          return jsonResponse(
-            { error: 'Only the store owner (Super Admin) can delete incomplete or test orders.' },
-            403
-          );
-        }
 
         const existing = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Record<string, unknown>>();
         if (!existing) return jsonResponse({ error: 'Order not found.' }, 404);
@@ -1911,32 +3786,29 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
         if (Number(existing.stock_deducted || 0) === 1) {
           const itemsRes = await db
-            .prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ?')
+            .prepare(`
+              SELECT oi.product_id, oi.quantity, p.stock_quantity
+              FROM order_items oi
+              JOIN products p ON p.id = oi.product_id
+              WHERE oi.order_id = ? AND oi.product_id IS NOT NULL
+            `)
             .bind(id)
-            .all<{ product_id: number | null; quantity: number }>();
+            .all<{ product_id: number; quantity: number; stock_quantity: number }>();
 
           for (const item of itemsRes.results || []) {
-            if (item.product_id) {
-              const prod = await db
-                .prepare('SELECT stock_quantity FROM products WHERE id = ?')
-                .bind(item.product_id)
-                .first<{ stock_quantity: number }>();
-              if (prod) {
-                const newStock = prod.stock_quantity + item.quantity;
-                stmts.push(
-                  db
-                    .prepare(
-                      "UPDATE products SET stock_quantity = stock_quantity + ?, sales_count = MAX(0, sales_count - ?), updated_at = datetime('now') WHERE id = ?"
-                    )
-                    .bind(item.quantity, item.quantity, item.product_id),
-                  db
-                    .prepare(
-                      "INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, reference_id, actor_id) VALUES (?, ?, ?, ?, 'Deleted Incomplete/Test Order', ?, ?)"
-                    )
-                    .bind(item.product_id, item.quantity, prod.stock_quantity, newStock, orderNumber, validActorId)
-                );
-              }
-            }
+            const newStock = Number(item.stock_quantity) + Number(item.quantity);
+            stmts.push(
+              db
+                .prepare(
+                  "UPDATE products SET stock_quantity = stock_quantity + ?, sales_count = MAX(0, sales_count - ?), updated_at = datetime('now') WHERE id = ?"
+                )
+                .bind(item.quantity, item.quantity, item.product_id),
+              db
+                .prepare(
+                  "INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, reference_id, actor_id) VALUES (?, ?, ?, ?, 'Deleted Incomplete/Test Order', ?, ?)"
+                )
+                .bind(item.product_id, item.quantity, item.stock_quantity, newStock, orderNumber, validActorId)
+            );
           }
         }
 
@@ -1947,20 +3819,17 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
               .bind(String(existing.coupon_code))
           );
         }
-        if (existing.customer_id) {
-          stmts.push(
-            db
-              .prepare(
-                'UPDATE customers SET orders_count = MAX(0, orders_count - 1), total_spent = MAX(0, total_spent - ?) WHERE id = ?'
-              )
-              .bind(Number(existing.total_amount || 0), Number(existing.customer_id))
-          );
-        }
 
         stmts.push(db.prepare('DELETE FROM orders WHERE id = ?').bind(id));
         await db.batch(stmts);
 
+        if (existing.customer_id) {
+          await recalculateCustomerStatsD1(db, Number(existing.customer_id));
+        }
+        purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+
         const safeOrderNumber = orderNumber.replace(/[^A-Za-z0-9-_]/g, '');
+        await deleteMediaFromD1(db, `reports/2b-SAYS-Order-${safeOrderNumber}.pdf`);
         await deleteMediaFromD1(db, `reports/13PlayX-Order-${safeOrderNumber}.pdf`);
 
         await logActivity(
@@ -1982,37 +3851,443 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/customers') {
-      const auth = await authenticateAdminRequest(request, env, db, 'customers:read');
+      const auth = await authenticateAdminRequest(request, env, db, 'customers.view');
       if ('error' in auth) return auth.error;
+      const canViewPii = hasPermission(auth.user.permissions, 'customers.pii');
       const search = (urlObj.searchParams.get('search') || '').trim();
+      const { limit, offset } = parsePagination(urlObj, 500, 1000);
       let rowsRes;
       if (search) {
         const like = `%${search}%`;
-        rowsRes = await db
-          .prepare(
-            'SELECT * FROM customers WHERE full_name LIKE ? OR phone LIKE ? OR whatsapp LIKE ? ORDER BY last_order_at DESC, id DESC'
-          )
-          .bind(like, like, like)
-          .all();
+        rowsRes = canViewPii
+          ? await db
+              .prepare(
+                'SELECT * FROM customers WHERE full_name LIKE ? OR phone LIKE ? OR whatsapp LIKE ? OR governorate LIKE ? ORDER BY last_order_at DESC, id DESC LIMIT ? OFFSET ?'
+              )
+              .bind(like, like, like, like, limit, offset)
+              .all()
+          : await db
+              .prepare(
+                'SELECT * FROM customers WHERE full_name LIKE ? OR governorate LIKE ? ORDER BY last_order_at DESC, id DESC LIMIT ? OFFSET ?'
+              )
+              .bind(like, like, limit, offset)
+              .all();
       } else {
-        rowsRes = await db.prepare('SELECT * FROM customers ORDER BY last_order_at DESC, id DESC').all();
+        rowsRes = await db
+          .prepare('SELECT * FROM customers ORDER BY last_order_at DESC, id DESC LIMIT ? OFFSET ?')
+          .bind(limit, offset)
+          .all();
       }
-      return jsonResponse(rowsRes.results || []);
+      return jsonResponse(
+        ((rowsRes.results || []) as unknown as SharedCustomer[]).map((c) =>
+          redactCustomerForPermissions(c, auth.user.permissions)
+        )
+      );
     }
 
     const customerIdMatch = pathname.match(/^\/api\/admin\/customers\/(\d+)$/);
-    if (method === 'GET' && customerIdMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'customers:read');
-      if ('error' in auth) return auth.error;
+    if (customerIdMatch) {
       const id = Number(customerIdMatch[1]);
-      const customer = await db.prepare('SELECT * FROM customers WHERE id = ?').bind(id).first<Record<string, unknown>>();
-      if (!customer) return jsonResponse({ error: 'Customer not found.' }, 404);
-      const ordersRes = await db
-        .prepare('SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC')
-        .bind(id)
-        .all<Record<string, unknown>>();
-      const orders = await hydrateOrders(db, ordersRes.results || []);
-      return jsonResponse({ ...customer, orders });
+
+      if (method === 'GET') {
+        const auth = await authenticateAdminRequest(request, env, db, 'customers.view');
+        if ('error' in auth) return auth.error;
+        const customer = await db.prepare('SELECT * FROM customers WHERE id = ?').bind(id).first<Record<string, unknown>>();
+        if (!customer) return jsonResponse({ error: 'Customer not found.' }, 404);
+        let orders: unknown[] = [];
+        if (hasPermission(auth.user.permissions, 'orders.view')) {
+          const ordersRes = await db
+            .prepare('SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC')
+            .bind(id)
+            .all<Record<string, unknown>>();
+          const proofSecret = await getHmacSecret(env, db);
+          const hydrated = await hydrateOrders(db, ordersRes.results || [], proofSecret);
+          orders = hydrated.map((o) => redactOrderForPermissions(o as unknown as SharedOrder, auth.user.permissions));
+        }
+        return jsonResponse({
+          ...redactCustomerForPermissions(customer as unknown as SharedCustomer, auth.user.permissions),
+          orders,
+        });
+      }
+
+      if (method === 'PUT') {
+        const auth = await authenticateAdminRequest(request, env, db, 'customers.edit');
+        if ('error' in auth) return auth.error;
+        const customer = await db.prepare('SELECT * FROM customers WHERE id = ?').bind(id).first<Record<string, unknown>>();
+        if (!customer) return jsonResponse({ error: 'Customer not found.' }, 404);
+
+        const b = await readJsonBody(request);
+        const segment =
+          b.segment !== undefined && ['normal', 'vip', 'blacklist'].includes(String(b.segment))
+            ? (String(b.segment) as CustomerSegment)
+            : (String(customer.segment || 'normal') as CustomerSegment);
+        const customerNote =
+          b.customer_note !== undefined ? String(b.customer_note).trim().slice(0, 1000) : String(customer.customer_note || '');
+
+        await db
+          .prepare('UPDATE customers SET segment = ?, customer_note = ? WHERE id = ?')
+          .bind(segment, customerNote, id)
+          .run();
+        await recalculateCustomerStatsD1(db, id);
+        await logActivity(db, auth.user.id, auth.user.name, 'customer_updated', 'customer', String(id), `Segment: ${segment}`);
+
+        const updatedCustomer = await db.prepare('SELECT * FROM customers WHERE id = ?').bind(id).first<Record<string, unknown>>();
+        let orders: unknown[] = [];
+        if (hasPermission(auth.user.permissions, 'orders.view')) {
+          const ordersRes = await db
+            .prepare('SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC')
+            .bind(id)
+            .all<Record<string, unknown>>();
+          const proofSecret = await getHmacSecret(env, db);
+          const hydrated = await hydrateOrders(db, ordersRes.results || [], proofSecret);
+          orders = hydrated.map((o) => redactOrderForPermissions(o as unknown as SharedOrder, auth.user.permissions));
+        }
+        return jsonResponse({
+          ...redactCustomerForPermissions((updatedCustomer || customer) as unknown as SharedCustomer, auth.user.permissions),
+          orders,
+        });
+      }
+    }
+
+    // ==========================================
+    // ADMIN FINANCE, MONEY IN/OUT & EXPENSES
+    // ==========================================
+
+    const sanitizeFinanceReceiptUrl = (raw: unknown): string => {
+      const v = String(raw || '').trim().slice(0, 300);
+      if (!v) return '';
+      if (v.startsWith('/uploads/') || v.startsWith('/api/media/') || v.startsWith('/assets/')) return v;
+      return '';
+    };
+    const allowedExpenseCats: ExpenseCategory[] = [
+      'ads',
+      'inventory_purchase',
+      'materials',
+      'packaging',
+      'shipping',
+      'salaries',
+      'operations',
+      'software',
+      'admin',
+      'maintenance',
+      'other',
+    ];
+    const allowedFinanceMethods = ['cash', 'instapay', 'vodafone_cash', 'bank_transfer', 'card', 'cod', 'whatsapp'];
+    const allowedIncomeCats: FinanceIncomeCategory[] = [
+      'custom_order',
+      'wholesale',
+      'event_sales',
+      'refund_received',
+      'other_income',
+    ];
+
+    if (method === 'GET' && pathname === '/api/admin/expenses') {
+      const auth = await authenticateAdminRequest(request, env, db, ['finance.expenses.view_all', 'finance.expenses.view_own']);
+      if ('error' in auth) return auth.error;
+      const canViewAll = hasPermission(auth.user.permissions, 'finance.expenses.view_all');
+      const rows = canViewAll
+        ? await db.prepare('SELECT id, title, category, amount, expense_date, payment_status, payment_method, receipt_url, related_order_id, supporting_doc_ref, transaction_ref, notes, created_by_user_id, created_by_name, created_at FROM expenses ORDER BY expense_date DESC, id DESC LIMIT 500').all()
+        : await db
+            .prepare('SELECT id, title, category, amount, expense_date, payment_status, payment_method, receipt_url, related_order_id, supporting_doc_ref, transaction_ref, notes, created_by_user_id, created_by_name, created_at FROM expenses WHERE created_by_user_id = ? ORDER BY expense_date DESC, id DESC LIMIT 500')
+            .bind(auth.user.id)
+            .all();
+      return jsonResponse(rows.results || []);
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/expenses') {
+      const auth = await authenticateAdminRequest(request, env, db, 'finance.expenses.create');
+      if ('error' in auth) return auth.error;
+
+      const b = await readJsonBody(request);
+      const title = String(b.title || '').trim().slice(0, 180);
+      const rawAmount = Number(b.amount);
+      if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+        return jsonResponse({ error: 'Expense title and a valid positive amount are required.' }, 400);
+      }
+      const amount = roundMoney(rawAmount);
+      const category: ExpenseCategory = allowedExpenseCats.includes(String(b.category) as ExpenseCategory)
+        ? (String(b.category) as ExpenseCategory)
+        : 'other';
+      const expenseDate = String(b.expense_date || new Date().toISOString().slice(0, 10)).trim().slice(0, 10);
+      if (!isValidCalendarDate(expenseDate)) {
+        return jsonResponse({ error: 'Please provide a valid expense date (YYYY-MM-DD).' }, 400);
+      }
+      const notes = String(b.notes || '').trim().slice(0, 1000);
+      const paymentStatus: 'paid' | 'pending' =
+        b.payment_status === 'pending' || b.payment_status === 'unpaid' ? 'pending' : 'paid';
+      const paymentMethod = allowedFinanceMethods.includes(String(b.payment_method || 'cash'))
+        ? String(b.payment_method || 'cash')
+        : 'cash';
+      const receiptUrl = sanitizeFinanceReceiptUrl(b.receipt_url);
+      const relatedOrderId = String(b.related_order_id || '').trim().slice(0, 80);
+      const supportingDocRef = String(b.supporting_doc_ref || '').trim().slice(0, 180);
+      const transactionRef = String(b.transaction_ref || '').trim().slice(0, 120);
+      const idempotencyKey =
+        String(request.headers.get('x-idempotency-key') || b.idempotencyKey || '').trim().slice(0, 128) || null;
+
+      if (idempotencyKey) {
+        const existingDup = await db
+          .prepare('SELECT id, title, category, amount, expense_date, payment_status, payment_method, receipt_url, related_order_id, supporting_doc_ref, transaction_ref, notes, created_by_user_id, created_by_name, created_at FROM expenses WHERE idempotency_key = ?')
+          .bind(idempotencyKey)
+          .first();
+        if (existingDup) {
+          return jsonResponse({ ...(existingDup as Record<string, unknown>), duplicate: true });
+        }
+      }
+
+      const res = await db
+        .prepare('INSERT INTO expenses (title, category, amount, expense_date, payment_status, payment_method, receipt_url, related_order_id, supporting_doc_ref, transaction_ref, notes, idempotency_key, created_by_user_id, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(title, category, amount, expenseDate, paymentStatus, paymentMethod, receiptUrl, relatedOrderId, supportingDocRef, transactionRef, notes, idempotencyKey, auth.user.id > 0 ? auth.user.id : null, auth.user.name)
+        .run();
+      const newId = Number(res.meta.last_row_id);
+      await logActivity(db, auth.user.id, auth.user.name, 'expense_created', 'expense', String(newId), `${title} (${amount} EGP)`);
+      return jsonResponse(
+        await db.prepare('SELECT id, title, category, amount, expense_date, payment_status, payment_method, receipt_url, related_order_id, supporting_doc_ref, transaction_ref, notes, created_by_user_id, created_by_name, created_at FROM expenses WHERE id = ?').bind(newId).first(),
+        201
+      );
+    }
+
+    const expenseIdMatch = pathname.match(/^\/api\/admin\/expenses\/(\d+)$/);
+    if (expenseIdMatch) {
+      const expPerm = method === 'DELETE' ? 'finance.expenses.delete' : 'finance.expenses.edit';
+      const auth = await authenticateAdminRequest(request, env, db, expPerm);
+      if ('error' in auth) return auth.error;
+      const id = Number(expenseIdMatch[1]);
+
+      if (method === 'PUT') {
+        const existing = await db.prepare('SELECT * FROM expenses WHERE id = ?').bind(id).first<Record<string, unknown>>();
+        if (!existing) return jsonResponse({ error: 'Expense not found.' }, 404);
+        if (!hasPermission(auth.user.permissions, 'finance.expenses.view_all') && Number(existing.created_by_user_id) !== auth.user.id) {
+          return jsonResponse({ error: 'You can only edit expenses that you created.' }, 403);
+        }
+        const b = await readJsonBody(request);
+        const title = b.title !== undefined ? String(b.title).trim().slice(0, 180) : String(existing.title);
+        const rawAmount = b.amount !== undefined ? Number(b.amount) : Number(existing.amount);
+        if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+          return jsonResponse({ error: 'Expense title and a valid positive amount are required.' }, 400);
+        }
+        const amount = roundMoney(rawAmount);
+        const category =
+          b.category !== undefined && allowedExpenseCats.includes(String(b.category) as ExpenseCategory)
+            ? String(b.category)
+            : String(existing.category || 'other');
+        const expenseDate =
+          b.expense_date !== undefined && String(b.expense_date).trim()
+            ? String(b.expense_date).trim().slice(0, 10)
+            : String(existing.expense_date);
+        if (!isValidCalendarDate(expenseDate)) {
+          return jsonResponse({ error: 'Please provide a valid expense date (YYYY-MM-DD).' }, 400);
+        }
+        const notes = b.notes !== undefined ? String(b.notes).trim().slice(0, 1000) : String(existing.notes || '');
+        const paymentStatus: 'paid' | 'pending' =
+          b.payment_status !== undefined
+            ? b.payment_status === 'pending' || b.payment_status === 'unpaid'
+              ? 'pending'
+              : 'paid'
+            : String(existing.payment_status || 'paid') === 'pending' || String(existing.payment_status || 'paid') === 'unpaid'
+            ? 'pending'
+            : 'paid';
+        const paymentMethod =
+          b.payment_method !== undefined && allowedFinanceMethods.includes(String(b.payment_method))
+            ? String(b.payment_method)
+            : String(existing.payment_method || 'cash');
+        const receiptUrl =
+          b.receipt_url !== undefined ? sanitizeFinanceReceiptUrl(b.receipt_url) : String(existing.receipt_url || '');
+        const relatedOrderId =
+          b.related_order_id !== undefined ? String(b.related_order_id).trim().slice(0, 80) : String(existing.related_order_id || '');
+        const supportingDocRef =
+          b.supporting_doc_ref !== undefined
+            ? String(b.supporting_doc_ref).trim().slice(0, 180)
+            : String(existing.supporting_doc_ref || '');
+        const transactionRef =
+          b.transaction_ref !== undefined
+            ? String(b.transaction_ref).trim().slice(0, 120)
+            : String(existing.transaction_ref || '');
+
+        await db
+          .prepare('UPDATE expenses SET title = ?, category = ?, amount = ?, expense_date = ?, payment_status = ?, payment_method = ?, receipt_url = ?, related_order_id = ?, supporting_doc_ref = ?, transaction_ref = ?, notes = ? WHERE id = ?')
+          .bind(title, category, amount, expenseDate, paymentStatus, paymentMethod, receiptUrl, relatedOrderId, supportingDocRef, transactionRef, notes, id)
+          .run();
+        await logActivity(db, auth.user.id, auth.user.name, 'expense_updated', 'expense', String(id), `${title} (${amount} EGP)`);
+        return jsonResponse(
+          await db.prepare('SELECT id, title, category, amount, expense_date, payment_status, payment_method, receipt_url, related_order_id, supporting_doc_ref, transaction_ref, notes, created_by_user_id, created_by_name, created_at FROM expenses WHERE id = ?').bind(id).first()
+        );
+      }
+
+      if (method === 'DELETE') {
+        const existing = await db.prepare('SELECT id, title, created_by_user_id FROM expenses WHERE id = ?').bind(id).first<{ id: number; title: string; created_by_user_id?: number | null }>();
+        if (!existing) return jsonResponse({ error: 'Expense not found.' }, 404);
+        if (!hasPermission(auth.user.permissions, 'finance.expenses.view_all') && Number(existing.created_by_user_id) !== auth.user.id) {
+          return jsonResponse({ error: 'You can only delete expenses that you created.' }, 403);
+        }
+        await db.prepare('DELETE FROM expenses WHERE id = ?').bind(id).run();
+        await logActivity(db, auth.user.id, auth.user.name, 'expense_deleted', 'expense', String(id), existing.title);
+        return jsonResponse({ success: true });
+      }
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/finance/incomes') {
+      const auth = await authenticateAdminRequest(request, env, db, ['finance.metrics.revenue']);
+      if ('error' in auth) return auth.error;
+      const rows = await db
+        .prepare('SELECT id, title, category, amount, income_date, payment_method, status, related_order_id, receipt_url, notes, created_by_user_id, created_by_name, created_at FROM finance_incomes ORDER BY income_date DESC, id DESC LIMIT 500')
+        .all();
+      return jsonResponse(rows.results || []);
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/finance/incomes') {
+      const auth = await authenticateAdminRequest(request, env, db, 'finance.expenses.create');
+      if ('error' in auth) return auth.error;
+      if (!hasPermission(auth.user.permissions, 'finance.metrics.revenue')) {
+        return jsonResponse({ error: 'You do not have permission to record business income.' }, 403);
+      }
+      const b = await readJsonBody(request);
+      const title = String(b.title || '').trim().slice(0, 180);
+      const rawAmount = Number(b.amount);
+      if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+        return jsonResponse({ error: 'Income title and a valid positive amount are required.' }, 400);
+      }
+      const amount = roundMoney(rawAmount);
+      const category: FinanceIncomeCategory = allowedIncomeCats.includes(String(b.category) as FinanceIncomeCategory)
+        ? (String(b.category) as FinanceIncomeCategory)
+        : 'other_income';
+      const incomeDate = String(b.income_date || new Date().toISOString().slice(0, 10)).trim().slice(0, 10);
+      if (!isValidCalendarDate(incomeDate)) {
+        return jsonResponse({ error: 'Please provide a valid date (YYYY-MM-DD).' }, 400);
+      }
+      const paymentMethod = allowedFinanceMethods.includes(String(b.payment_method || 'cash'))
+        ? String(b.payment_method || 'cash')
+        : 'cash';
+      const status: FinanceIncomeStatus = b.status === 'pending' ? 'pending' : 'confirmed';
+      const relatedOrderId = String(b.related_order_id || '').trim().slice(0, 80);
+      const receiptUrl = sanitizeFinanceReceiptUrl(b.receipt_url);
+      const notes = String(b.notes || '').trim().slice(0, 1000);
+      const idempotencyKey =
+        String(request.headers.get('x-idempotency-key') || b.idempotencyKey || '').trim().slice(0, 128) || null;
+      if (idempotencyKey) {
+        const dup = await db
+          .prepare('SELECT id, title, category, amount, income_date, payment_method, status, related_order_id, receipt_url, notes, created_by_user_id, created_by_name, created_at FROM finance_incomes WHERE idempotency_key = ?')
+          .bind(idempotencyKey)
+          .first();
+        if (dup) {
+          return jsonResponse({ ...(dup as Record<string, unknown>), duplicate: true });
+        }
+      }
+      const res = await db
+        .prepare('INSERT INTO finance_incomes (title, category, amount, income_date, payment_method, status, related_order_id, receipt_url, notes, idempotency_key, created_by_user_id, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(title, category, amount, incomeDate, paymentMethod, status, relatedOrderId, receiptUrl, notes, idempotencyKey, auth.user.id > 0 ? auth.user.id : null, auth.user.name)
+        .run();
+      const newId = Number(res.meta.last_row_id);
+      await logActivity(db, auth.user.id, auth.user.name, 'income_created', 'income', String(newId), `${title} (${amount} EGP - ${status})`);
+      return jsonResponse(
+        await db.prepare('SELECT id, title, category, amount, income_date, payment_method, status, related_order_id, receipt_url, notes, created_by_user_id, created_by_name, created_at FROM finance_incomes WHERE id = ?').bind(newId).first(),
+        201
+      );
+    }
+
+    const incomeIdMatch = pathname.match(/^\/api\/admin\/finance\/incomes\/(\d+)$/);
+    if (incomeIdMatch) {
+      const incPerm = method === 'DELETE' ? 'finance.expenses.delete' : 'finance.expenses.edit';
+      const auth = await authenticateAdminRequest(request, env, db, incPerm);
+      if ('error' in auth) return auth.error;
+      if (!hasPermission(auth.user.permissions, 'finance.metrics.revenue')) {
+        return jsonResponse({ error: 'You do not have permission to manage business income.' }, 403);
+      }
+      const id = Number(incomeIdMatch[1]);
+      if (method === 'PUT') {
+        const existing = await db.prepare('SELECT * FROM finance_incomes WHERE id = ?').bind(id).first<Record<string, unknown>>();
+        if (!existing) return jsonResponse({ error: 'Income record not found.' }, 404);
+        const b = await readJsonBody(request);
+        const title = b.title !== undefined ? String(b.title).trim().slice(0, 180) : String(existing.title);
+        const rawAmount = b.amount !== undefined ? Number(b.amount) : Number(existing.amount);
+        if (!title || !Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > MAX_MONEY_AMOUNT) {
+          return jsonResponse({ error: 'Income title and a valid positive amount are required.' }, 400);
+        }
+        const amount = roundMoney(rawAmount);
+        const category =
+          b.category !== undefined && allowedIncomeCats.includes(String(b.category) as FinanceIncomeCategory)
+            ? String(b.category)
+            : String(existing.category || 'other_income');
+        const incomeDate =
+          b.income_date !== undefined && String(b.income_date).trim()
+            ? String(b.income_date).trim().slice(0, 10)
+            : String(existing.income_date);
+        if (!isValidCalendarDate(incomeDate)) {
+          return jsonResponse({ error: 'Please provide a valid date (YYYY-MM-DD).' }, 400);
+        }
+        const paymentMethod =
+          b.payment_method !== undefined && allowedFinanceMethods.includes(String(b.payment_method))
+            ? String(b.payment_method)
+            : String(existing.payment_method || 'cash');
+        const status: FinanceIncomeStatus =
+          b.status === 'pending' || b.status === 'confirmed'
+            ? b.status
+            : String(existing.status) === 'pending'
+            ? 'pending'
+            : 'confirmed';
+        const relatedOrderId =
+          b.related_order_id !== undefined ? String(b.related_order_id).trim().slice(0, 80) : String(existing.related_order_id || '');
+        const receiptUrl =
+          b.receipt_url !== undefined ? sanitizeFinanceReceiptUrl(b.receipt_url) : String(existing.receipt_url || '');
+        const notes = b.notes !== undefined ? String(b.notes).trim().slice(0, 1000) : String(existing.notes || '');
+        await db
+          .prepare('UPDATE finance_incomes SET title = ?, category = ?, amount = ?, income_date = ?, payment_method = ?, status = ?, related_order_id = ?, receipt_url = ?, notes = ? WHERE id = ?')
+          .bind(title, category, amount, incomeDate, paymentMethod, status, relatedOrderId, receiptUrl, notes, id)
+          .run();
+        await logActivity(db, auth.user.id, auth.user.name, 'income_updated', 'income', String(id), `${title} (${amount} EGP - ${status})`);
+        return jsonResponse(
+          await db.prepare('SELECT id, title, category, amount, income_date, payment_method, status, related_order_id, receipt_url, notes, created_by_user_id, created_by_name, created_at FROM finance_incomes WHERE id = ?').bind(id).first()
+        );
+      }
+      if (method === 'DELETE') {
+        const existing = await db.prepare('SELECT id, title FROM finance_incomes WHERE id = ?').bind(id).first<{ id: number; title: string }>();
+        if (!existing) return jsonResponse({ error: 'Income record not found.' }, 404);
+        await db.prepare('DELETE FROM finance_incomes WHERE id = ?').bind(id).run();
+        await logActivity(db, auth.user.id, auth.user.name, 'income_deleted', 'income', String(id), existing.title);
+        return jsonResponse({ success: true });
+      }
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/finance/summary') {
+      const auth = await authenticateAdminRequest(request, env, db, [
+        'finance.view',
+        'finance.metrics.revenue',
+        'finance.metrics.profit',
+        'finance.metrics.cod',
+      ]);
+      if ('error' in auth) return auth.error;
+
+      const from = urlObj.searchParams.get('from')?.trim() || undefined;
+      const to = urlObj.searchParams.get('to')?.trim() || undefined;
+
+      const [ordersRes, productsRes, expensesRes, incomesRes] = await db.batch([
+        db.prepare('SELECT * FROM orders ORDER BY created_at DESC, id DESC'),
+        db.prepare('SELECT * FROM products'),
+        db.prepare('SELECT * FROM expenses ORDER BY expense_date DESC, id DESC'),
+        db.prepare('SELECT * FROM finance_incomes ORDER BY income_date DESC, id DESC'),
+      ]);
+
+      const hydratedOrders = await hydrateOrders(
+        db,
+        (ordersRes.results || []) as Array<Record<string, unknown>>,
+        undefined,
+        { includeTrackingEvents: false }
+      );
+      const products = (productsRes.results || []) as unknown as SharedProduct[];
+      const expenses = (expensesRes.results || []) as unknown as SharedExpense[];
+      const otherIncomes = (incomesRes.results || []) as unknown as SharedFinanceIncome[];
+
+      const summary = computeFinanceSummary({
+        orders: hydratedOrders as unknown as SharedOrder[],
+        products,
+        expenses,
+        otherIncomes,
+        from,
+        to,
+        isSandbox: false,
+        costAssumptionNote: null,
+      });
+      return jsonResponse(redactFinanceSummaryForPermissions(summary as unknown as Record<string, unknown>, auth.user.permissions));
     }
 
     // ==========================================
@@ -2020,12 +4295,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/inventory') {
-      const auth = await authenticateAdminRequest(request, env, db, 'inventory:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'inventory.view');
       if ('error' in auth) return auth.error;
+      const canViewValuation = hasAnyPermission(auth.user.permissions, ['inventory.valuation', 'products.view_cost']);
 
       const [productsRes, logsRes] = await db.batch([
         db.prepare(`
-          SELECT p.id, p.name, p.sku, p.main_image, p.stock_quantity, p.low_stock_threshold, p.status, c.name as category_name
+          SELECT p.id, p.name, p.sku, p.main_image, p.stock_quantity, p.low_stock_threshold, p.status, p.cost_price, c.name as category_name
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           ORDER BY p.stock_quantity ASC, p.id ASC
@@ -2039,11 +4315,39 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           LIMIT 50
         `),
       ]);
-      return jsonResponse({ products: productsRes.results || [], logs: logsRes.results || [] });
+      const rawProducts = (productsRes.results || []) as Array<Record<string, unknown>>;
+      const products = rawProducts.map((p) => {
+        const qty = Number(p.stock_quantity || 0);
+        const unitCost = Number(p.cost_price || 0);
+        const out: Record<string, unknown> = {
+          id: p.id,
+          name: p.name,
+          sku: p.sku,
+          main_image: p.main_image,
+          stock_quantity: qty,
+          low_stock_threshold: p.low_stock_threshold,
+          status: p.status,
+          category_name: p.category_name || '',
+        };
+        if (canViewValuation) {
+          out.cost_price = p.cost_price ?? null;
+          out.stock_valuation = roundMoney(qty * unitCost);
+        }
+        return out;
+      });
+      const totalValuation = canViewValuation
+        ? roundMoney(rawProducts.reduce((sum, p) => sum + Number(p.stock_quantity || 0) * Number(p.cost_price || 0), 0))
+        : undefined;
+      return jsonResponse(
+        redactInventoryForPermissions(
+          { products, logs: logsRes.results || [], ...(canViewValuation ? { totalValuation } : {}) },
+          auth.user.permissions
+        )
+      );
     }
 
     if (method === 'POST' && pathname === '/api/admin/inventory/adjust') {
-      const auth = await authenticateAdminRequest(request, env, db, 'inventory:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'inventory.adjust');
       if ('error' in auth) return auth.error;
 
       const b = await readJsonBody(request);
@@ -2089,6 +4393,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         );
       }
       await db.batch(stmts);
+      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
 
       await logActivity(
         db,
@@ -2107,14 +4412,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/homepage') {
-      const auth = await authenticateAdminRequest(request, env, db, 'homepage:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'homepage.view');
       if ('error' in auth) return auth.error;
       const rows = await db.prepare('SELECT * FROM homepage_sections ORDER BY sort_order ASC, id ASC').all<Record<string, unknown>>();
       return jsonResponse((rows.results || []).map(hydrateHomepageSection));
     }
 
     if (method === 'PUT' && pathname === '/api/admin/homepage') {
-      const auth = await authenticateAdminRequest(request, env, db, 'homepage:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'homepage.edit');
       if ('error' in auth) return auth.error;
 
       const b = await readJsonBody(request);
@@ -2139,20 +4444,21 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         await db.batch(stmts);
       }
 
+      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, 'homepage_updated', 'homepage', 'layout', 'Updated homepage sections');
       const rows = await db.prepare('SELECT * FROM homepage_sections ORDER BY sort_order ASC, id ASC').all<Record<string, unknown>>();
       return jsonResponse((rows.results || []).map(hydrateHomepageSection));
     }
 
     if (method === 'GET' && pathname === '/api/admin/cms') {
-      const auth = await authenticateAdminRequest(request, env, db, 'cms:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'cms.view');
       if ('error' in auth) return auth.error;
       const rows = await db.prepare('SELECT * FROM cms_pages ORDER BY slug ASC').all();
       return jsonResponse(rows.results || []);
     }
 
     if (method === 'PUT' && pathname.startsWith('/api/admin/cms/')) {
-      const auth = await authenticateAdminRequest(request, env, db, 'cms:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'cms.edit');
       if ('error' in auth) return auth.error;
       const slug = slugify(decodeURIComponent(pathname.slice('/api/admin/cms/'.length)));
       const b = await readJsonBody(request);
@@ -2173,12 +4479,17 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         .bind(slug, title, String(b.subtitle || '').trim(), String(b.body_markdown || ''), String(b.hero_image_url || ''))
         .run();
 
+      purgeStorefrontEdgeCache(
+        urlObj.origin,
+        [`/api/store/pages/${encodeURIComponent(slug)}`, `/page/${encodeURIComponent(slug)}`],
+        waitUntil
+      );
       await logActivity(db, auth.user.id, auth.user.name, 'cms_updated', 'cms_page', slug, title);
       return jsonResponse(await db.prepare('SELECT * FROM cms_pages WHERE slug = ?').bind(slug).first());
     }
 
     if (method === 'DELETE' && pathname.startsWith('/api/admin/cms/')) {
-      const auth = await authenticateAdminRequest(request, env, db, 'cms:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'cms.delete');
       if ('error' in auth) return auth.error;
       const slug = slugify(decodeURIComponent(pathname.slice('/api/admin/cms/'.length)));
       const protectedSlugs = new Set(['about-us', 'contact-us', 'privacy-policy', 'terms-conditions', 'shipping-policy', 'return-policy']);
@@ -2190,6 +4501,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         return jsonResponse({ error: 'CMS page not found.' }, 404);
       }
       await db.prepare('DELETE FROM cms_pages WHERE slug = ?').bind(slug).run();
+      purgeStorefrontEdgeCache(
+        urlObj.origin,
+        [`/api/store/pages/${encodeURIComponent(slug)}`, `/page/${encodeURIComponent(slug)}`],
+        waitUntil
+      );
       await logActivity(db, auth.user.id, auth.user.name, 'cms_deleted', 'cms_page', slug, existing.title || slug);
       return jsonResponse({ ok: true, slug });
     }
@@ -2199,14 +4515,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/coupons') {
-      const auth = await authenticateAdminRequest(request, env, db, 'coupons:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'coupons.view');
       if ('error' in auth) return auth.error;
       const rows = await db.prepare('SELECT * FROM coupons ORDER BY created_at DESC, id DESC').all();
       return jsonResponse(rows.results || []);
     }
 
     if (method === 'POST' && pathname === '/api/admin/coupons') {
-      const auth = await authenticateAdminRequest(request, env, db, 'coupons:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'coupons.create');
       if ('error' in auth) return auth.error;
 
       try {
@@ -2253,7 +4569,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
     const couponIdMatch = pathname.match(/^\/api\/admin\/coupons\/(\d+)$/);
     if (couponIdMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'coupons:manage');
+      const cPerm = method === 'DELETE' ? 'coupons.delete' : 'coupons.edit';
+      const auth = await authenticateAdminRequest(request, env, db, cPerm);
       if ('error' in auth) return auth.error;
       const id = Number(couponIdMatch[1]);
 
@@ -2311,22 +4628,234 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     // ==========================================
+    // ADMIN PRODUCT REVIEWS MANAGEMENT
+    // ==========================================
+
+    if (method === 'GET' && pathname === '/api/admin/reviews') {
+      const auth = await authenticateAdminRequest(request, env, db, 'reviews.view');
+      if ('error' in auth) return auth.error;
+
+      const statusFilter = (urlObj.searchParams.get('status') || '').trim().toLowerCase();
+      const search = (urlObj.searchParams.get('search') || '').trim().toLowerCase();
+
+      const [countsRow, rowsRes] = await db.batch([
+        db.prepare(`
+          SELECT
+            COUNT(*) as allCount,
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pendingCount,
+            SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approvedCount,
+            SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejectedCount
+          FROM product_reviews
+        `),
+        statusFilter === 'pending' || statusFilter === 'approved' || statusFilter === 'rejected'
+          ? db
+              .prepare(`
+                SELECT r.id, r.product_id, r.customer_name, r.avatar_id, r.rating, r.message, r.status, r.created_at, r.updated_at,
+                       COALESCE(p.name, 'Deleted Product') as product_name,
+                       COALESCE(p.slug, '') as product_slug,
+                       COALESCE(p.main_image, '') as product_image
+                FROM product_reviews r
+                LEFT JOIN products p ON p.id = r.product_id
+                WHERE r.status = ?
+                ORDER BY r.created_at DESC, r.id DESC
+              `)
+              .bind(statusFilter)
+          : db.prepare(`
+              SELECT r.id, r.product_id, r.customer_name, r.avatar_id, r.rating, r.message, r.status, r.created_at, r.updated_at,
+                     COALESCE(p.name, 'Deleted Product') as product_name,
+                     COALESCE(p.slug, '') as product_slug,
+                     COALESCE(p.main_image, '') as product_image
+              FROM product_reviews r
+              LEFT JOIN products p ON p.id = r.product_id
+              ORDER BY r.created_at DESC, r.id DESC
+            `),
+      ]);
+
+      const c = (countsRow.results?.[0] || {}) as Record<string, unknown>;
+      const counts = {
+        all: Number(c.allCount || 0),
+        pending: Number(c.pendingCount || 0),
+        approved: Number(c.approvedCount || 0),
+        rejected: Number(c.rejectedCount || 0),
+      };
+
+      let reviews = (rowsRes.results || []) as Array<Record<string, unknown>>;
+      if (search) {
+        reviews = reviews.filter(
+          (r) =>
+            String(r.customer_name || '').toLowerCase().includes(search) ||
+            String(r.message || '').toLowerCase().includes(search) ||
+            String(r.product_name || '').toLowerCase().includes(search)
+        );
+      }
+
+      return jsonResponse({ reviews, counts });
+    }
+
+    const reviewIdMatch = pathname.match(/^\/api\/admin\/reviews\/(\d+)$/);
+    if (reviewIdMatch) {
+      const rPerm = method === 'DELETE' ? 'reviews.delete' : 'reviews.moderate';
+      const auth = await authenticateAdminRequest(request, env, db, rPerm);
+      if ('error' in auth) return auth.error;
+      const id = Number(reviewIdMatch[1]);
+
+      if (method === 'PATCH') {
+        const existing = await db
+          .prepare(`
+            SELECT r.*, p.slug as product_slug
+            FROM product_reviews r
+            LEFT JOIN products p ON p.id = r.product_id
+            WHERE r.id = ?
+          `)
+          .bind(id)
+          .first<Record<string, unknown>>();
+        if (!existing) return jsonResponse({ error: 'Review not found.' }, 404);
+
+        const b = await readJsonBody(request);
+        const nextStatus = String(b.status || '').trim().toLowerCase();
+        if (!['pending', 'approved', 'rejected'].includes(nextStatus)) {
+          return jsonResponse({ error: 'Invalid review status.' }, 400);
+        }
+
+        await db
+          .prepare("UPDATE product_reviews SET status = ?, updated_at = datetime('now') WHERE id = ?")
+          .bind(nextStatus, id)
+          .run();
+
+        await logActivity(
+          db,
+          auth.user.id,
+          auth.user.name,
+          `review_${nextStatus}`,
+          'review',
+          String(id),
+          `${String(existing.customer_name || '')} (${Number(existing.rating || 0)}/5) -> ${nextStatus}`
+        );
+
+        const slug = String(existing.product_slug || '');
+        if (slug) {
+          purgeStorefrontEdgeCache(
+            urlObj.origin,
+            [`/api/store/products/${encodeURIComponent(slug)}`, `/api/store/products/${encodeURIComponent(slug)}/reviews`],
+            waitUntil
+          );
+        }
+
+        const [updatedRow, countsRow] = await db.batch([
+          db
+            .prepare(`
+              SELECT r.id, r.product_id, r.customer_name, r.avatar_id, r.rating, r.message, r.status, r.created_at, r.updated_at,
+                     COALESCE(p.name, 'Deleted Product') as product_name,
+                     COALESCE(p.slug, '') as product_slug,
+                     COALESCE(p.main_image, '') as product_image
+              FROM product_reviews r
+              LEFT JOIN products p ON p.id = r.product_id
+              WHERE r.id = ?
+            `)
+            .bind(id),
+          db.prepare(`
+            SELECT
+              COUNT(*) as allCount,
+              SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pendingCount,
+              SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approvedCount,
+              SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejectedCount
+            FROM product_reviews
+          `),
+        ]);
+        const c = (countsRow.results?.[0] || {}) as Record<string, unknown>;
+        return jsonResponse({
+          review: updatedRow.results?.[0] || null,
+          counts: {
+            all: Number(c.allCount || 0),
+            pending: Number(c.pendingCount || 0),
+            approved: Number(c.approvedCount || 0),
+            rejected: Number(c.rejectedCount || 0),
+          },
+        });
+      }
+
+      if (method === 'DELETE') {
+        const existing = await db
+          .prepare(`
+            SELECT r.id, r.customer_name, r.rating, p.slug as product_slug
+            FROM product_reviews r
+            LEFT JOIN products p ON p.id = r.product_id
+            WHERE r.id = ?
+          `)
+          .bind(id)
+          .first<Record<string, unknown>>();
+        if (!existing) return jsonResponse({ error: 'Review not found.' }, 404);
+
+        await db.prepare('DELETE FROM product_reviews WHERE id = ?').bind(id).run();
+        await logActivity(
+          db,
+          auth.user.id,
+          auth.user.name,
+          'review_deleted',
+          'review',
+          String(id),
+          `${String(existing.customer_name || '')} (${Number(existing.rating || 0)}/5)`
+        );
+
+        const slug = String(existing.product_slug || '');
+        if (slug) {
+          purgeStorefrontEdgeCache(
+            urlObj.origin,
+            [`/api/store/products/${encodeURIComponent(slug)}`, `/api/store/products/${encodeURIComponent(slug)}/reviews`],
+            waitUntil
+          );
+        }
+
+        const countsRow = await db
+          .prepare(`
+            SELECT
+              COUNT(*) as allCount,
+              SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pendingCount,
+              SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approvedCount,
+              SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejectedCount
+            FROM product_reviews
+          `)
+          .first<Record<string, unknown>>();
+        return jsonResponse({
+          success: true,
+          counts: {
+            all: Number(countsRow?.allCount || 0),
+            pending: Number(countsRow?.pendingCount || 0),
+            approved: Number(countsRow?.approvedCount || 0),
+            rejected: Number(countsRow?.rejectedCount || 0),
+          },
+        });
+      }
+    }
+
+    // ==========================================
     // ADMIN SETTINGS & NEWSLETTER
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/settings') {
-      const auth = await authenticateAdminRequest(request, env, db, 'settings:manage');
+      const auth = await authenticateAdminRequest(request, env, db, ['settings.view', 'settings.edit', 'settings.payment_config']);
       if ('error' in auth) return auth.error;
       return jsonResponse(await getStoreSettings(db));
     }
 
     if (method === 'PUT' && pathname === '/api/admin/settings') {
-      const auth = await authenticateAdminRequest(request, env, db, 'settings:manage');
+      const auth = await authenticateAdminRequest(request, env, db, ['settings.edit', 'settings.payment_config']);
       if ('error' in auth) return auth.error;
 
       const current = await getStoreSettings(db);
       const incoming = (await readJsonBody(request)) as Partial<StoreSettings>;
-      const rawPayment = { ...current.payment, ...(incoming.payment || {}) };
+      const canEditPaymentConfig = hasPermission(auth.user.permissions, 'settings.payment_config');
+
+      if (incoming.payment && !canEditPaymentConfig) {
+        const paymentChanged = JSON.stringify({ ...current.payment, ...incoming.payment }) !== JSON.stringify(current.payment);
+        if (paymentChanged) {
+          return jsonResponse({ error: 'Permission settings.payment_config is required to modify payment accounts and checkout payment settings.' }, 403);
+        }
+      }
+
+      const rawPayment = canEditPaymentConfig
+        ? { ...current.payment, ...(incoming.payment || {}) }
+        : { ...current.payment };
 
       if (rawPayment.instapayLink && !/^https?:\/\//i.test(rawPayment.instapayLink.trim())) {
         return jsonResponse({ error: 'InstaPay payment link must start with https:// or http://' }, 400);
@@ -2356,6 +4885,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         .bind(JSON.stringify(merged))
         .run();
 
+      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(
         db,
         auth.user.id,
@@ -2369,7 +4899,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     if (method === 'GET' && pathname === '/api/admin/newsletter') {
-      const auth = await authenticateAdminRequest(request, env, db, 'settings:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'newsletter.view');
       if ('error' in auth) return auth.error;
       const rows = await db.prepare('SELECT * FROM newsletter_subscribers ORDER BY created_at DESC').all();
       return jsonResponse(rows.results || []);
@@ -2377,40 +4907,262 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
     const newsletterIdMatch = pathname.match(/^\/api\/admin\/newsletter\/(\d+)$/);
     if (method === 'DELETE' && newsletterIdMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'settings:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'newsletter.delete');
       if ('error' in auth) return auth.error;
       await db.prepare('DELETE FROM newsletter_subscribers WHERE id = ?').bind(Number(newsletterIdMatch[1])).run();
       return jsonResponse({ success: true });
     }
 
     // ==========================================
-    // ADMIN USERS & ROLES
+    // ADMIN USERS, CUSTOM ROLES, PERMISSIONS & AUDIT LOGS
     // ==========================================
 
-    if (method === 'GET' && pathname === '/api/admin/users') {
-      const auth = await authenticateAdminRequest(request, env, db, 'users:manage');
+    if (method === 'GET' && pathname === '/api/admin/permissions/catalog') {
+      const auth = await authenticateAdminRequest(request, env, db, ['users.view', 'users.manage', 'roles.manage']);
       if ('error' in auth) return auth.error;
-      const rows = await db
-        .prepare('SELECT id, email, name, role, is_active, created_at, last_login_at FROM users ORDER BY id ASC')
-        .all();
-      return jsonResponse(rows.results || []);
+      return jsonResponse({
+        categories: PERMISSION_CATEGORIES,
+        permissions: PERMISSION_CATALOG,
+        presets: Object.values(BUILTIN_ROLE_PRESETS),
+        sensitiveKeys: Array.from(SENSITIVE_PERMISSION_KEYS),
+        criticalKeys: Array.from(CRITICAL_PERMISSION_KEYS),
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/roles') {
+      const auth = await authenticateAdminRequest(request, env, db, ['users.view', 'users.manage', 'roles.manage']);
+      if ('error' in auth) return auth.error;
+      const [customRoles, usersRes] = await Promise.all([
+        loadCustomRolesFromD1(db),
+        db.prepare('SELECT role, custom_role_id FROM users').all<{ role: string; custom_role_id?: string | null }>(),
+      ]);
+      const roleCounts = new Map<string, number>();
+      for (const u of usersRes.results || []) {
+        const key = u.custom_role_id ? `custom:${u.custom_role_id}` : `preset:${u.role}`;
+        roleCounts.set(key, (roleCounts.get(key) || 0) + 1);
+      }
+      return jsonResponse({
+        presets: Object.values(BUILTIN_ROLE_PRESETS).map((p) => ({
+          ...p,
+          users_count: roleCounts.get(`preset:${p.id}`) || 0,
+        })),
+        customRoles: customRoles.map((r) => ({
+          ...r,
+          users_count: roleCounts.get(`custom:${r.id}`) || 0,
+        })),
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/roles') {
+      const auth = await authenticateAdminRequest(request, env, db, 'roles.manage');
+      if ('error' in auth) return auth.error;
+      const b = await readJsonBody(request);
+      const name = String(b.name || '').trim().slice(0, 80);
+      const nameAr = String(b.name_ar || name).trim().slice(0, 80);
+      const description = String(b.description || '').trim().slice(0, 260);
+      const descriptionAr = String(b.description_ar || description).trim().slice(0, 260);
+      const permissions = sanitizePermissionList(b.permissions);
+      if (!name) return jsonResponse({ error: 'Role name is required.' }, 400);
+      if (auth.user.role !== 'super_admin') {
+        const escalating = permissions.filter((p) => !auth.user.permissions.includes(p));
+        if (escalating.length > 0) {
+          return jsonResponse({ error: 'You cannot assign permissions that you do not hold yourself.' }, 403);
+        }
+      }
+      const dup = await db.prepare('SELECT id FROM custom_roles WHERE LOWER(name) = LOWER(?)').bind(name).first();
+      if (dup) return jsonResponse({ error: `A custom role named "${name}" already exists.` }, 400);
+      const id = `role_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+      const now = new Date().toISOString();
+      await db
+        .prepare(
+          'INSERT INTO custom_roles (id, name, name_ar, description, description_ar, permissions_json, is_system, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)'
+        )
+        .bind(id, name, nameAr, description, descriptionAr, JSON.stringify(permissions), now, now)
+        .run();
+      const sensitiveGranted = permissions.filter((p) => SENSITIVE_PERMISSION_KEYS.has(p));
+      await logSecurityAuditD1(
+        db,
+        auth.user.id,
+        auth.user.name,
+        'role_created',
+        'custom_role',
+        id,
+        `Created custom role "${name}" with ${permissions.length} permissions`,
+        sensitiveGranted.length > 0 ? 'warning' : 'info',
+        { added_permissions: permissions, sensitive_granted: sensitiveGranted, role_after: id }
+      );
+      await logActivity(db, auth.user.id, auth.user.name, 'role_created', 'custom_role', id, name);
+      return jsonResponse({ id, name, name_ar: nameAr, description, description_ar: descriptionAr, permissions, is_system: false, created_at: now, updated_at: now }, 201);
+    }
+
+    const customRoleIdMatch = pathname.match(/^\/api\/admin\/roles\/([^/]+)$/);
+    if (customRoleIdMatch) {
+      const auth = await authenticateAdminRequest(request, env, db, 'roles.manage');
+      if ('error' in auth) return auth.error;
+      const roleId = decodeURIComponent(customRoleIdMatch[1]).trim();
+      const existing = await db.prepare('SELECT * FROM custom_roles WHERE id = ?').bind(roleId).first<Record<string, unknown>>();
+      if (!existing) return jsonResponse({ error: 'Custom role not found.' }, 404);
+
+      if (method === 'PUT') {
+        const b = await readJsonBody(request);
+        const name = b.name !== undefined ? String(b.name).trim().slice(0, 80) : String(existing.name);
+        if (!name) return jsonResponse({ error: 'Role name is required.' }, 400);
+        const dup = await db.prepare('SELECT id FROM custom_roles WHERE LOWER(name) = LOWER(?) AND id != ?').bind(name, roleId).first();
+        if (dup) return jsonResponse({ error: `Another custom role is already named "${name}".` }, 400);
+        const prevPerms = sanitizePermissionList(JSON.parse(String(existing.permissions_json || '[]')));
+        const nextPerms = b.permissions !== undefined ? sanitizePermissionList(b.permissions) : prevPerms;
+        if (auth.user.role !== 'super_admin') {
+          const escalating = nextPerms.filter((p) => !auth.user.permissions.includes(p));
+          if (escalating.length > 0) {
+            return jsonResponse({ error: 'You cannot assign permissions that you do not hold yourself.' }, 403);
+          }
+        }
+        const nameAr = b.name_ar !== undefined ? String(b.name_ar).trim().slice(0, 80) || name : String(existing.name_ar || name);
+        const description = b.description !== undefined ? String(b.description).trim().slice(0, 260) : String(existing.description || '');
+        const descriptionAr = b.description_ar !== undefined ? String(b.description_ar).trim().slice(0, 260) : String(existing.description_ar || '');
+        const now = new Date().toISOString();
+        const diff = diffPermissions(prevPerms, nextPerms);
+        await db
+          .prepare('UPDATE custom_roles SET name = ?, name_ar = ?, description = ?, description_ar = ?, permissions_json = ?, updated_at = ? WHERE id = ?')
+          .bind(name, nameAr, description, descriptionAr, JSON.stringify(nextPerms), now, roleId)
+          .run();
+        if (diff.added.length > 0 || diff.removed.length > 0) {
+          await db.prepare('UPDATE users SET session_revoked_at = ? WHERE custom_role_id = ?').bind(Date.now(), roleId).run();
+        }
+        await logSecurityAuditD1(
+          db,
+          auth.user.id,
+          auth.user.name,
+          'role_updated',
+          'custom_role',
+          roleId,
+          `Updated custom role "${name}" (+${diff.added.length} / -${diff.removed.length} perms)`,
+          diff.sensitiveAdded.length > 0 ? 'critical' : 'info',
+          { added_permissions: diff.added, removed_permissions: diff.removed, sensitive_granted: diff.sensitiveAdded }
+        );
+        return jsonResponse({ id: roleId, name, name_ar: nameAr, description, description_ar: descriptionAr, permissions: nextPerms, is_system: false, created_at: String(existing.created_at), updated_at: now });
+      }
+
+      if (method === 'DELETE') {
+        const assignedRow = await db.prepare('SELECT COUNT(*) as cnt FROM users WHERE custom_role_id = ?').bind(roleId).first<{ cnt: number }>();
+        if ((assignedRow?.cnt || 0) > 0) {
+          return jsonResponse({ error: `Cannot delete role while ${assignedRow?.cnt} team member(s) are assigned to it.` }, 400);
+        }
+        await db.prepare('DELETE FROM custom_roles WHERE id = ?').bind(roleId).run();
+        await logSecurityAuditD1(db, auth.user.id, auth.user.name, 'role_deleted', 'custom_role', roleId, `Deleted custom role "${String(existing.name)}"`, 'warning');
+        return jsonResponse({ success: true });
+      }
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/audit-logs') {
+      const auth = await authenticateAdminRequest(request, env, db, 'audit_logs.view');
+      if ('error' in auth) return auth.error;
+      const actionFilter = (urlObj.searchParams.get('action') || '').trim().toLowerCase();
+      const severityFilter = (urlObj.searchParams.get('severity') || '').trim().toLowerCase();
+      const search = (urlObj.searchParams.get('search') || '').trim().toLowerCase();
+      const limit = Math.min(500, Math.max(10, Number(urlObj.searchParams.get('limit')) || 150));
+
+      const rowsRes = await db
+        .prepare('SELECT * FROM security_audit_logs ORDER BY created_at DESC, id DESC LIMIT 500')
+        .all<Record<string, unknown>>();
+      let logs = (rowsRes.results || []).map((r) => {
+        let metadata: Record<string, unknown> | undefined = undefined;
+        try {
+          if (r.metadata_json) metadata = JSON.parse(String(r.metadata_json));
+        } catch {
+          metadata = undefined;
+        }
+        return {
+          id: Number(r.id),
+          user_id: r.user_id !== null && r.user_id !== undefined ? Number(r.user_id) : null,
+          user_name: String(r.user_name || 'System'),
+          action: String(r.action),
+          entity_type: String(r.entity_type || ''),
+          entity_id: String(r.entity_id || ''),
+          details: String(r.details || ''),
+          severity: String(r.severity || 'info'),
+          metadata,
+          created_at: String(r.created_at || ''),
+        };
+      });
+      if (actionFilter && actionFilter !== 'all') {
+        logs = logs.filter((l) => l.action.toLowerCase() === actionFilter);
+      }
+      if (severityFilter && ['info', 'warning', 'critical'].includes(severityFilter)) {
+        logs = logs.filter((l) => l.severity === severityFilter);
+      }
+      if (search) {
+        logs = logs.filter(
+          (l) =>
+            l.user_name.toLowerCase().includes(search) ||
+            l.entity_id.toLowerCase().includes(search) ||
+            l.details.toLowerCase().includes(search) ||
+            l.action.toLowerCase().includes(search)
+        );
+      }
+      return jsonResponse({ logs: logs.slice(0, limit), total: logs.length });
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/users') {
+      const auth = await authenticateAdminRequest(request, env, db, ['users.view', 'users.manage']);
+      if ('error' in auth) return auth.error;
+      const [rows, customRoles] = await Promise.all([
+        db
+          .prepare('SELECT id, email, name, role, custom_role_id, permission_overrides_json, is_active, created_at, last_login_at FROM users ORDER BY id ASC')
+          .all<Record<string, unknown>>(),
+        loadCustomRolesFromD1(db),
+      ]);
+      const hydrated = (rows.results || []).map((u) => {
+        const role = String(u.role) as AdminRole;
+        const customRoleId = u.custom_role_id ? String(u.custom_role_id) : null;
+        const overrides = parsePermissionOverridesJson(u.permission_overrides_json);
+        return {
+          id: Number(u.id),
+          email: String(u.email),
+          name: String(u.name),
+          role,
+          custom_role_id: customRoleId,
+          permission_overrides: overrides,
+          effective_permissions: resolveEffectivePermissions(role, customRoleId, overrides, customRoles),
+          is_active: Number(u.is_active ?? 1),
+          created_at: String(u.created_at || ''),
+          last_login_at: u.last_login_at ? String(u.last_login_at) : null,
+        };
+      });
+      return jsonResponse(hydrated);
     }
 
     if (method === 'POST' && pathname === '/api/admin/users') {
-      const auth = await authenticateAdminRequest(request, env, db, 'users:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'users.manage');
       if ('error' in auth) return auth.error;
 
       const b = await readJsonBody(request);
       const email = String(b.email || '').trim().toLowerCase();
       const name = String(b.name || '').trim();
       const password = String(b.password || '');
-      const role = String(b.role || 'admin') as AdminRole;
+      const role = String(b.role || 'order_manager') as AdminRole;
+      const customRoleId = b.custom_role_id ? String(b.custom_role_id).trim() : null;
+      const overrides = sanitizePermissionOverrides(b.permission_overrides);
 
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || password.length < 6) {
         return jsonResponse({ error: 'Name, valid email, and password (6+ chars) are required.' }, 400);
       }
-      if (!ALLOWED_ROLES.includes(role)) {
+      if (!isValidAdminRole(role)) {
         return jsonResponse({ error: 'Invalid role selected.' }, 400);
+      }
+      const customRoles = await loadCustomRolesFromD1(db);
+      if (customRoleId && !customRoles.some((r) => r.id === customRoleId)) {
+        return jsonResponse({ error: 'Selected custom role does not exist.' }, 400);
+      }
+      if (role === 'super_admin' && auth.user.role !== 'super_admin') {
+        return jsonResponse({ error: 'Only a Super Admin can create another Super Admin account.' }, 403);
+      }
+      const candidatePerms = resolveEffectivePermissions(role, customRoleId, overrides, customRoles);
+      if (auth.user.role !== 'super_admin') {
+        const escalating = candidatePerms.filter((p) => !auth.user.permissions.includes(p));
+        if (escalating.length > 0) {
+          return jsonResponse({ error: 'You cannot grant permissions that you do not possess yourself.' }, 403);
+        }
       }
 
       const dup = await db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').bind(email).first();
@@ -2418,21 +5170,39 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
       const hash = await hashPassword(password);
       const res = await db
-        .prepare('INSERT INTO users (email, name, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)')
-        .bind(email, name, hash, role)
+        .prepare('INSERT INTO users (email, name, password_hash, role, custom_role_id, permission_overrides_json, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)')
+        .bind(email, name, hash, role, customRoleId, JSON.stringify(overrides))
         .run();
 
       const newId = Number(res.meta.last_row_id);
-      await logActivity(db, auth.user.id, auth.user.name, 'staff_created', 'user', String(newId), `${email} (${role})`);
+      const sensitiveGranted = candidatePerms.filter((p) => SENSITIVE_PERMISSION_KEYS.has(p));
+      await logSecurityAuditD1(
+        db,
+        auth.user.id,
+        auth.user.name,
+        sensitiveGranted.length > 0 ? 'sensitive_access_granted' : 'staff_created',
+        'user',
+        `${name} <${email}>`,
+        `Created staff account (${customRoleId || role}) with ${candidatePerms.length} effective permissions`,
+        sensitiveGranted.length > 0 ? 'critical' : 'info',
+        { target_user_id: newId, target_email: email, role_after: customRoleId || role, added_permissions: candidatePerms, sensitive_granted: sensitiveGranted }
+      );
+      await logActivity(db, auth.user.id, auth.user.name, 'staff_created', 'user', String(newId), `${email} (${customRoleId || role})`);
+      const created = await db.prepare('SELECT id, email, name, role, custom_role_id, permission_overrides_json, is_active, created_at, last_login_at FROM users WHERE id = ?').bind(newId).first<Record<string, unknown>>();
       return jsonResponse(
-        await db.prepare('SELECT id, email, name, role, is_active, created_at, last_login_at FROM users WHERE id = ?').bind(newId).first(),
+        {
+          ...(created || { id: newId, email, name, role, is_active: 1 }),
+          custom_role_id: customRoleId,
+          permission_overrides: overrides,
+          effective_permissions: candidatePerms,
+        },
         201
       );
     }
 
     const userIdMatch = pathname.match(/^\/api\/admin\/users\/(\d+)$/);
     if (userIdMatch) {
-      const auth = await authenticateAdminRequest(request, env, db, 'users:manage');
+      const auth = await authenticateAdminRequest(request, env, db, 'users.manage');
       if ('error' in auth) return auth.error;
       const id = Number(userIdMatch[1]);
 
@@ -2442,8 +5212,41 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
         const b = await readJsonBody(request);
         const role = String(b.role ?? existing.role) as AdminRole;
-        if (!ALLOWED_ROLES.includes(role)) {
+        if (!isValidAdminRole(role)) {
           return jsonResponse({ error: 'Invalid role selected.' }, 400);
+        }
+        const customRoleId =
+          b.custom_role_id !== undefined
+            ? b.custom_role_id
+              ? String(b.custom_role_id).trim()
+              : null
+            : existing.custom_role_id
+            ? String(existing.custom_role_id)
+            : null;
+        const customRoles = await loadCustomRolesFromD1(db);
+        if (customRoleId && !customRoles.some((r) => r.id === customRoleId)) {
+          return jsonResponse({ error: 'Selected custom role does not exist.' }, 400);
+        }
+        const prevOverrides = parsePermissionOverridesJson(existing.permission_overrides_json);
+        const nextOverrides =
+          b.permission_overrides !== undefined ? sanitizePermissionOverrides(b.permission_overrides) : prevOverrides;
+
+        if ((String(existing.role) === 'super_admin' || role === 'super_admin') && auth.user.role !== 'super_admin') {
+          return jsonResponse({ error: 'Only a Super Admin can modify or assign Super Admin accounts.' }, 403);
+        }
+
+        const beforePerms = resolveEffectivePermissions(
+          String(existing.role) as AdminRole,
+          existing.custom_role_id ? String(existing.custom_role_id) : null,
+          prevOverrides,
+          customRoles
+        );
+        const afterPerms = resolveEffectivePermissions(role, customRoleId, nextOverrides, customRoles);
+        if (auth.user.role !== 'super_admin') {
+          const escalating = afterPerms.filter((p) => !auth.user.permissions.includes(p));
+          if (escalating.length > 0) {
+            return jsonResponse({ error: 'You cannot grant permissions that you do not possess yourself.' }, 403);
+          }
         }
 
         const isActive =
@@ -2465,35 +5268,80 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           }
         }
 
+        const permDiff = diffPermissions(beforePerms, afterPerms);
+        const accessChanged =
+          String(existing.role) !== role ||
+          (existing.custom_role_id ? String(existing.custom_role_id) : null) !== customRoleId ||
+          permDiff.added.length > 0 ||
+          permDiff.removed.length > 0;
         const newPassword = b.password ? String(b.password) : '';
+        const shouldRevoke = isActive === 0 || (id !== auth.user.id && (Boolean(newPassword) || accessChanged));
+
         if (newPassword) {
           if (newPassword.length < 6) {
             return jsonResponse({ error: 'Password must be at least 6 characters.' }, 400);
           }
           const hash = await hashPassword(newPassword);
           await db
-            .prepare('UPDATE users SET name = ?, role = ?, is_active = ?, password_hash = ? WHERE id = ?')
-            .bind(name, role, isActive, hash, id)
+            .prepare('UPDATE users SET name = ?, role = ?, custom_role_id = ?, permission_overrides_json = ?, is_active = ?, password_hash = ?, session_revoked_at = ? WHERE id = ?')
+            .bind(name, role, customRoleId, JSON.stringify(nextOverrides), isActive, hash, Date.now(), id)
+            .run();
+        } else if (shouldRevoke) {
+          await db
+            .prepare('UPDATE users SET name = ?, role = ?, custom_role_id = ?, permission_overrides_json = ?, is_active = ?, session_revoked_at = ? WHERE id = ?')
+            .bind(name, role, customRoleId, JSON.stringify(nextOverrides), isActive, Date.now(), id)
             .run();
         } else {
           await db
-            .prepare('UPDATE users SET name = ?, role = ?, is_active = ? WHERE id = ?')
-            .bind(name, role, isActive, id)
+            .prepare('UPDATE users SET name = ?, role = ?, custom_role_id = ?, permission_overrides_json = ?, is_active = ? WHERE id = ?')
+            .bind(name, role, customRoleId, JSON.stringify(nextOverrides), isActive, id)
             .run();
         }
 
-        await logActivity(db, auth.user.id, auth.user.name, 'staff_updated', 'user', String(id), `${name} (${role})`);
-        return jsonResponse(
-          await db.prepare('SELECT id, email, name, role, is_active, created_at, last_login_at FROM users WHERE id = ?').bind(id).first()
-        );
+        const beforeRoleLabel = existing.custom_role_id ? String(existing.custom_role_id) : String(existing.role);
+        const afterRoleLabel = customRoleId || role;
+        if (accessChanged) {
+          await logSecurityAuditD1(
+            db,
+            auth.user.id,
+            auth.user.name,
+            permDiff.sensitiveAdded.length > 0 ? 'sensitive_access_granted' : 'permission_changed',
+            'user',
+            `${name} <${String(existing.email)}>`,
+            `Updated access (${beforeRoleLabel} -> ${afterRoleLabel}): +${permDiff.added.length} / -${permDiff.removed.length} permissions`,
+            permDiff.sensitiveAdded.length > 0 ? 'critical' : 'warning',
+            {
+              target_user_id: id,
+              target_email: String(existing.email),
+              role_before: beforeRoleLabel,
+              role_after: afterRoleLabel,
+              added_permissions: permDiff.added,
+              removed_permissions: permDiff.removed,
+              sensitive_granted: permDiff.sensitiveAdded,
+            }
+          );
+        } else {
+          await logSecurityAuditD1(db, auth.user.id, auth.user.name, 'staff_updated', 'user', `${name} <${String(existing.email)}>`, `Updated profile/status (active=${isActive === 1})`, isActive === 0 ? 'warning' : 'info');
+        }
+        await logActivity(db, auth.user.id, auth.user.name, 'staff_updated', 'user', String(id), `${name} (${afterRoleLabel})`);
+        const updated = await db.prepare('SELECT id, email, name, role, custom_role_id, permission_overrides_json, is_active, created_at, last_login_at FROM users WHERE id = ?').bind(id).first<Record<string, unknown>>();
+        return jsonResponse({
+          ...(updated || {}),
+          custom_role_id: customRoleId,
+          permission_overrides: nextOverrides,
+          effective_permissions: afterPerms,
+        });
       }
 
       if (method === 'DELETE') {
         if (auth.user.id === id) {
           return jsonResponse({ error: 'You cannot delete your own active session account.' }, 400);
         }
-        const existing = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<{ id: number; email: string; role: string }>();
+        const existing = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<{ id: number; name: string; email: string; role: string; custom_role_id?: string | null }>();
         if (!existing) return jsonResponse({ error: 'User not found.' }, 404);
+        if (existing.role === 'super_admin' && auth.user.role !== 'super_admin') {
+          return jsonResponse({ error: 'Only a Super Admin can delete a Super Admin account.' }, 403);
+        }
         if (existing.role === 'super_admin') {
           const otherSuper = await db
             .prepare("SELECT COUNT(*) as cnt FROM users WHERE role = 'super_admin' AND is_active = 1 AND id != ?")
@@ -2504,6 +5352,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           }
         }
         await db.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
+        await logSecurityAuditD1(db, auth.user.id, auth.user.name, 'staff_deleted', 'user', `${existing.name} <${existing.email}>`, `Deleted staff account (${existing.custom_role_id || existing.role})`, 'warning');
         await logActivity(db, auth.user.id, auth.user.name, 'staff_deleted', 'user', String(id), existing.email);
         return jsonResponse({ success: true });
       }
@@ -2514,9 +5363,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     // ==========================================
 
     if (method === 'GET' && pathname === '/api/admin/reports') {
-      const auth = await authenticateAdminRequest(request, env, db, 'reports:read');
+      const auth = await authenticateAdminRequest(request, env, db, 'reports.view');
       if ('error' in auth) return auth.error;
 
+      const hasDateFilter = Boolean(urlObj.searchParams.get('from') || urlObj.searchParams.get('to'));
       const from = urlObj.searchParams.get('from') || '2000-01-01';
       const to = urlObj.searchParams.get('to') || '2099-12-31';
 
@@ -2525,10 +5375,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           .prepare(`
             SELECT substr(created_at, 1, 10) as date,
                    COUNT(*) as orders_count,
-                   COALESCE(SUM(subtotal), 0) as gross_subtotal,
-                   COALESCE(SUM(discount_amount), 0) as total_discounts,
-                   COALESCE(SUM(shipping_cost), 0) as total_shipping,
-                   COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN total_amount ELSE 0 END), 0) as net_revenue
+                   COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN subtotal ELSE 0 END), 0) as gross_subtotal,
+                   COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN discount_amount ELSE 0 END), 0) as total_discounts,
+                   COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN shipping_cost ELSE 0 END), 0) as total_shipping,
+                   COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN MAX(0, total_amount - CASE WHEN refund_status = 'executed' THEN COALESCE(refunded_amount, 0) ELSE 0 END) ELSE 0 END), 0) as net_revenue
             FROM orders
             WHERE substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?
             GROUP BY substr(created_at, 1, 10)
@@ -2537,7 +5387,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           .bind(from, to),
         db
           .prepare(`
-            SELECT order_status, COUNT(*) as count, COALESCE(SUM(total_amount), 0) as amount
+            SELECT order_status, COUNT(*) as count,
+                   COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN MAX(0, total_amount - CASE WHEN refund_status = 'executed' THEN COALESCE(refunded_amount, 0) ELSE 0 END) ELSE total_amount END), 0) as amount
             FROM orders
             WHERE substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?
             GROUP BY order_status
@@ -2545,7 +5396,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
           .bind(from, to),
         db
           .prepare(`
-            SELECT payment_method, payment_status, COUNT(*) as count, COALESCE(SUM(total_amount), 0) as amount
+            SELECT payment_method, payment_status, COUNT(*) as count,
+                   COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN MAX(0, total_amount - CASE WHEN refund_status = 'executed' THEN COALESCE(refunded_amount, 0) ELSE 0 END) ELSE total_amount END), 0) as amount
             FROM orders
             WHERE substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?
             GROUP BY payment_method, payment_status
@@ -2563,9 +5415,23 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
             LIMIT 20
           `)
           .bind(from, to),
-        db.prepare(
-          'SELECT full_name, phone, governorate, orders_count, total_spent, last_order_at FROM customers ORDER BY total_spent DESC LIMIT 50'
-        ),
+        hasDateFilter
+          ? db
+              .prepare(`
+                SELECT customer_name as full_name, phone, governorate,
+                       COUNT(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN 1 END) as orders_count,
+                       COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN MAX(0, total_amount - CASE WHEN refund_status = 'executed' THEN COALESCE(refunded_amount, 0) ELSE 0 END) ELSE 0 END), 0) as total_spent,
+                       MAX(created_at) as last_order_at
+                FROM orders
+                WHERE substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?
+                GROUP BY phone
+                ORDER BY total_spent DESC
+                LIMIT 50
+              `)
+              .bind(from, to)
+          : db.prepare(
+              'SELECT full_name, phone, governorate, orders_count, total_spent, last_order_at FROM customers ORDER BY total_spent DESC LIMIT 50'
+            ),
         db.prepare(`
           SELECT p.name, p.sku, COALESCE(c.name, '') as category_name, p.stock_quantity, p.low_stock_threshold, p.regular_price, p.sale_price, p.status
           FROM products p
@@ -2574,14 +5440,63 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
         `),
       ]);
 
-      return jsonResponse({
-        salesByDay: salesRes.results || [],
-        ordersSummary: statusRes.results || [],
-        paymentMethods: paymentRes.results || [],
-        topProducts: topProductsRes.results || [],
-        customersReport: customersRes.results || [],
-        inventoryReport: inventoryRes.results || [],
+      return jsonResponse(
+        redactReportsForPermissions(
+          {
+            salesByDay: (salesRes.results || []) as Array<Record<string, unknown>>,
+            ordersSummary: (statusRes.results || []) as Array<Record<string, unknown>>,
+            paymentMethods: (paymentRes.results || []) as Array<Record<string, unknown>>,
+            topProducts: (topProductsRes.results || []) as Array<Record<string, unknown>>,
+            customersReport: (customersRes.results || []) as Array<Record<string, unknown>>,
+            inventoryReport: (inventoryRes.results || []) as Array<Record<string, unknown>>,
+          },
+          auth.user.permissions
+        )
+      );
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/intelligence') {
+      const auth = await authenticateAdminRequest(request, env, db, 'reports.financial_metrics');
+      if ('error' in auth) return auth.error;
+
+      const from = urlObj.searchParams.get('from')?.trim() || undefined;
+      const to = urlObj.searchParams.get('to')?.trim() || undefined;
+
+      const [ordersRes, productsRes, categoriesRes, customersRes, expensesRes, incomesRes] = await db.batch([
+        db.prepare('SELECT * FROM orders ORDER BY created_at DESC, id DESC'),
+        db.prepare('SELECT * FROM products'),
+        db.prepare('SELECT * FROM categories'),
+        db.prepare('SELECT * FROM customers'),
+        db.prepare('SELECT * FROM expenses ORDER BY expense_date DESC, id DESC'),
+        db.prepare('SELECT * FROM finance_incomes ORDER BY income_date DESC, id DESC'),
+      ]);
+
+      const hydratedOrders = await hydrateOrders(
+        db,
+        (ordersRes.results || []) as Array<Record<string, unknown>>,
+        undefined,
+        { includeTrackingEvents: false }
+      );
+
+      const report = computeBusinessIntelligence({
+        environment: 'production',
+        orders: hydratedOrders as unknown as SharedOrder[],
+        products: (productsRes.results || []) as unknown as SharedProduct[],
+        categories: (categoriesRes.results || []) as unknown as SharedCategory[],
+        customers: (customersRes.results || []) as unknown as SharedCustomer[],
+        expenses: (expensesRes.results || []) as unknown as SharedExpense[],
+        otherIncomes: (incomesRes.results || []) as unknown as SharedFinanceIncome[],
+        from,
+        to,
+        costAssumptionNote: null,
       });
+
+      return jsonResponse(
+        redactBusinessIntelligenceForPermissions(
+          report as unknown as Record<string, unknown>,
+          auth.user.permissions
+        )
+      );
     }
 
     return jsonResponse({ error: `API route not found: ${method} ${pathname}` }, 404);

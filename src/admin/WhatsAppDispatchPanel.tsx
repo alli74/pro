@@ -54,7 +54,7 @@ export function WhatsAppDispatchPanel({
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const storeName = settings?.general.storeName || 'bimmypo';
+  const storeName = settings?.general.storeName || '2b SAYS';
 
   const evaluation = useMemo(
     () =>

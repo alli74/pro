@@ -1,4 +1,4 @@
-# bimmypo Storefront Robots Policy (Search Engines & AI Answer Crawlers)
+# 2b SAYS Storefront Robots Policy (Search Engines & AI Answer Crawlers)
 User-agent: *
 Allow: /
 Allow: /llms.txt

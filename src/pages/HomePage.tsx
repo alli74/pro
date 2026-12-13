@@ -174,12 +174,13 @@ export function HomePage() {
         );
         const secondaryLink = resolveSafeCtaHref(String(content.secondaryCtaLink || '/shop'), '/shop');
         const kicker = String(
-          content.kicker || (lang === 'ar' ? 'استوديو bimmypo للتصميم الخاص' : 'BIMMYPO CUSTOM STUDIO')
+          content.kicker || (lang === 'ar' ? 'استوديو 2b SAYS للتصميم الخاص' : '2b SAYS CUSTOM STUDIO')
         );
 
         const whatsappNumber = (settings?.payment.whatsappNumber || settings?.general.whatsapp || '201554941515').replace(/\D/g, '');
+        const customOrderPrice = 1650;
         const customFigurineMsg =
-          'أهلاً بفريق bimmypo، حابب أطلب مجسم مخصص بالصوت، ومعايا الصورة والتسجيل الصوتي جاهزين للإرسال في أي وقت.';
+          'أهلاً بفريق 2b SAYS، حابب أطلب مجسم مخصص بالصوت، ومعايا الصورة والتسجيل الصوتي جاهزين للإرسال في أي وقت.';
         const customWhatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(customFigurineMsg)}`;
 
         const handleHeroPrimary = () => {
@@ -188,6 +189,7 @@ export function HomePage() {
               url: primaryLink.startsWith('https://wa.me') ? primaryLink : customWhatsappUrl,
               productName:
                 lang === 'ar' ? 'مجسم خاص بصورتك وصوتك عبر واتساب' : 'Custom Photo & Voice Figurine',
+              totalAmount: customOrderPrice,
             });
           } else if (/^https?:\/\//i.test(primaryLink)) {
             window.location.assign(primaryLink);
@@ -269,18 +271,41 @@ export function HomePage() {
 
                   {/* Desktop & Tablet Sharp Architectural CTAs */}
                   <div className="hidden sm:flex flex-wrap items-center gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleHeroPrimary}
-                      className={`inline-flex items-center justify-center gap-2.5 min-h-[48px] px-7 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white transition-studio whitespace-nowrap shrink-0 cursor-pointer ${
-                        lang === 'ar'
-                          ? 'text-xs sm:text-[13px] font-semibold'
-                          : 'text-[11px] uppercase tracking-[0.14em] font-semibold'
-                      }`}
-                    >
-                      <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.8} />
-                      <span>{primaryLabel}</span>
-                    </button>
+                    <div className="inline-flex items-stretch shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleHeroPrimary}
+                        className={`inline-flex items-center justify-center gap-2.5 min-h-[48px] px-6 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white transition-studio whitespace-nowrap shrink-0 cursor-pointer ${
+                          lang === 'ar'
+                            ? 'text-xs sm:text-[13px] font-semibold'
+                            : 'text-[11px] uppercase tracking-[0.14em] font-semibold'
+                        }`}
+                      >
+                        <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+                        <span>{primaryLabel}</span>
+                      </button>
+                      <div
+                        className="flex flex-col justify-center px-4 py-1.5 min-h-[48px] rounded-none bg-white border border-[#111111] border-s-0 shrink-0"
+                        aria-label={
+                          lang === 'ar'
+                            ? `سعر الطلب المخصص ${customOrderPrice.toLocaleString()} ${t('currency')}`
+                            : `Custom order price ${customOrderPrice.toLocaleString()} ${t('currency')}`
+                        }
+                      >
+                        <span
+                          className={
+                            lang === 'ar'
+                              ? 'text-[10px] leading-none text-neutral-500 font-medium whitespace-nowrap'
+                              : 'text-[9px] leading-none uppercase tracking-[0.14em] text-neutral-500 font-medium whitespace-nowrap'
+                          }
+                        >
+                          {lang === 'ar' ? 'سعر الطلب المخصص' : 'Custom Order'}
+                        </span>
+                        <span className="mt-1 text-[15px] leading-none font-bold text-[#111111] tabular-nums whitespace-nowrap">
+                          {customOrderPrice.toLocaleString()} {t('currency')}
+                        </span>
+                      </div>
+                    </div>
                     <a
                       href={secondaryLink}
                       onClick={spaLink(secondaryLink)}
@@ -369,8 +394,8 @@ export function HomePage() {
                       imageSrc={activeSlide.image}
                       alt={
                         lang === 'ar'
-                          ? `${activeSlide.name}، مجسم bimmypo على قاعدة صوتية خشبية`
-                          : `${activeSlide.name}, bimmypo figurine on wooden speaker base`
+                          ? `${activeSlide.name}، مجسم 2b SAYS على قاعدة صوتية خشبية`
+                          : `${activeSlide.name}, 2b SAYS figurine on wooden speaker base`
                       }
                       ariaLabel={activeSlide.subtitle}
                       lang={lang}
@@ -396,14 +421,37 @@ export function HomePage() {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={handleHeroPrimary}
-                    className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.8} />
-                    <span>{primaryLabel}</span>
-                  </button>
+                  <div className="flex items-stretch w-full">
+                    <button
+                      type="button"
+                      onClick={handleHeroPrimary}
+                      className="flex-1 min-w-0 inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+                      <span className="truncate">{primaryLabel}</span>
+                    </button>
+                    <div
+                      className="flex flex-col items-center justify-center px-3 py-1.5 min-h-[48px] rounded-none bg-white border border-[#111111] border-s-0 shrink-0"
+                      aria-label={
+                        lang === 'ar'
+                          ? `سعر الطلب المخصص ${customOrderPrice.toLocaleString()} ${t('currency')}`
+                          : `Custom order price ${customOrderPrice.toLocaleString()} ${t('currency')}`
+                      }
+                    >
+                      <span
+                        className={
+                          lang === 'ar'
+                            ? 'text-[9px] leading-none text-neutral-500 font-medium whitespace-nowrap'
+                            : 'text-[8px] leading-none uppercase tracking-[0.12em] text-neutral-500 font-medium whitespace-nowrap'
+                        }
+                      >
+                        {lang === 'ar' ? 'سعر المخصص' : 'Custom'}
+                      </span>
+                      <span className="mt-1 text-[13px] leading-none font-bold text-[#111111] tabular-nums whitespace-nowrap">
+                        {customOrderPrice.toLocaleString()} {t('currency')}
+                      </span>
+                    </div>
+                  </div>
                   <a
                     href={secondaryLink}
                     onClick={spaLink(secondaryLink)}
@@ -524,7 +572,7 @@ export function HomePage() {
                         </span>
                         <ResilientImage
                           src={cat.image_url}
-                          alt={`${localizedCat.name}, bimmypo`}
+                          alt={`${localizedCat.name}, 2b SAYS`}
                           seamless
                           className="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
                         />
@@ -583,7 +631,7 @@ export function HomePage() {
                       <div className="my-5 sm:my-7 flex-1 flex items-center justify-center min-h-[240px] p-2 bg-[#F4F5F7] overflow-hidden">
                         <ResilientImage
                           src={keychainCat.image_url}
-                          alt={`${localizedKeychain.name}, bimmypo`}
+                          alt={`${localizedKeychain.name}, 2b SAYS`}
                           seamless
                           className="max-h-[280px] w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1.5"
                         />

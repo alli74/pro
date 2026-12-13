@@ -64,7 +64,7 @@ export async function generateAndUploadOrderPdf(
 
     const blob = await exportOrderElementToPdfBlob(element);
     const fd = new FormData();
-    fd.append('file', blob, `bimmypo-Order-${order.order_number}.pdf`);
+    fd.append('file', blob, `2b-SAYS-Order-${order.order_number}.pdf`);
     fd.append('idempotencyKey', idempotencyKey);
 
     const res = await apiFetch(`/api/store/orders/${encodeURIComponent(order.order_number)}/pdf`, {

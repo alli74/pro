@@ -1,18 +1,61 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/Header';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
-import { ShopPage } from './pages/ShopPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
-import { CmsPageView, TrackOrderPage, WishlistPage } from './pages/SecondaryPages';
-import { AdminAuthGate } from './admin/AdminAuthGate';
-import { AdminLayout } from './admin/AdminLayout';
 import type { Order } from './types';
 import { safeDecodeUriSegment } from './utils/urlSafety';
+
+const ShopPage = lazy(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })));
+const ProductDetailPage = lazy(() =>
+  import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+);
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
+const OrderConfirmationPage = lazy(() =>
+  import('./pages/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage }))
+);
+const CmsPageView = lazy(() => import('./pages/SecondaryPages').then((m) => ({ default: m.CmsPageView })));
+const TrackOrderPage = lazy(() => import('./pages/SecondaryPages').then((m) => ({ default: m.TrackOrderPage })));
+const WishlistPage = lazy(() => import('./pages/SecondaryPages').then((m) => ({ default: m.WishlistPage })));
+const AdminAuthGate = lazy(() => import('./admin/AdminAuthGate').then((m) => ({ default: m.AdminAuthGate })));
+const AdminLayout = lazy(() => import('./admin/AdminLayout').then((m) => ({ default: m.AdminLayout })));
+
+function RouteFallback({ admin = false }: { admin?: boolean }) {
+  if (admin) {
+    return (
+      <div className="min-h-screen bg-[#0D0F12] flex flex-col items-center justify-center gap-4 p-6">
+        <img
+          src="/assets/aistudio/image_e5ac2ea5.png"
+          alt="2b SAYS"
+          width={48}
+          height={60}
+          className="w-12 h-[60px] rounded-lg bg-[#F3F0EE] object-contain p-1 shadow-md"
+        />
+        <div className="w-6 h-6 border-2 border-neutral-700 border-t-[#A8F000] rounded-full animate-spin" />
+      </div>
+    );
+  }
+  return (
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-16 space-y-8">
+      <div className="flex flex-col items-center justify-center gap-3 py-6">
+        <img
+          src="/assets/aistudio/image_e5ac2ea5.png"
+          alt="2b SAYS"
+          width={44}
+          height={55}
+          className="w-11 h-14 object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10"
+        />
+        <span className="font-editorial text-sm tracking-[0.16em] text-neutral-500">2b SAYS</span>
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 animate-pulse">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="aspect-[4/5] bg-[#F4F5F7]" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function NotFoundPage() {
   const { navigate, lang, t } = useStore();
@@ -59,12 +102,14 @@ function AppRouter() {
 
   const pathname = route.split('?')[0] || '/';
 
-  // Admin Portal Route (/admin)
+  // Admin Portal Route (/admin) — lazy-loaded so storefront visitors never download admin or PDF/barcode bundles
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return (
-      <AdminAuthGate>
-        <AdminLayout />
-      </AdminAuthGate>
+      <Suspense fallback={<RouteFallback admin />}>
+        <AdminAuthGate>
+          <AdminLayout />
+        </AdminAuthGate>
+      </Suspense>
     );
   }
 
@@ -154,7 +199,9 @@ function AppRouter() {
             : 'Demo Preview Notice: Storefront demo notice mode is currently enabled in Admin Settings.'}
         </div>
       )}
-      <main className="flex-1">{renderStorefrontPage()}</main>
+      <main className="flex-1">
+        <Suspense fallback={<RouteFallback />}>{renderStorefrontPage()}</Suspense>
+      </main>
       <Footer />
       <CartDrawer />
     </div>

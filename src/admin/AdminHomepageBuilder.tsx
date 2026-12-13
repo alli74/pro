@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Save, Trash2, Upload } from 'lucide-react';
-import { useAdminApi } from './adminApi';
+import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import type { HomepageSection } from '../types';
 
@@ -11,6 +11,8 @@ interface FeatureCardItem {
 
 export function AdminHomepageBuilder() {
   const { adminFetch } = useAdminApi();
+  const { can } = useAdminPermissions();
+  const canEdit = can('homepage.edit');
   const { showToast, refreshStore } = useStore();
   const [sections, setSections] = useState<HomepageSection[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,16 +96,22 @@ export function AdminHomepageBuilder() {
             Reorder sections, toggle visibility, and edit Hero, Grids, Banner, Features, and Newsletter.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={saving || loading}
-          onClick={handleSaveAll}
-          className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-50 min-h-[44px]"
-          style={{ backgroundColor: 'var(--brand-accent)' }}
-        >
-          <Save className="w-4 h-4" />
-          <span>{saving ? 'Publishing...' : 'Save & Publish Homepage'}</span>
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            disabled={saving || loading}
+            onClick={handleSaveAll}
+            className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-50 min-h-[44px]"
+            style={{ backgroundColor: 'var(--brand-accent)' }}
+          >
+            <Save className="w-4 h-4" />
+            <span>{saving ? 'Publishing...' : 'Save & Publish Homepage'}</span>
+          </button>
+        ) : (
+          <span className="inline-flex items-center px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500">
+            View-only access
+          </span>
+        )}
       </div>
 
       {loading ? (
@@ -113,7 +121,7 @@ export function AdminHomepageBuilder() {
           ))}
         </div>
       ) : (
-        <div className="space-y-4">
+        <fieldset disabled={!canEdit} className="space-y-4 min-w-0">
           {sections.map((sec, idx) => {
             const isGridSection = ['categories', 'new_arrivals', 'keychains_collection', 'best_sellers', 'featured_products'].includes(
               sec.section_key
@@ -136,28 +144,35 @@ export function AdminHomepageBuilder() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {canEdit && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => moveSection(idx, -1)}
+                          disabled={idx === 0}
+                          className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 disabled:opacity-30 cursor-pointer"
+                          title="Move Up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveSection(idx, 1)}
+                          disabled={idx === sections.length - 1}
+                          className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 disabled:opacity-30 cursor-pointer"
+                          title="Move Down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
-                      onClick={() => moveSection(idx, -1)}
-                      disabled={idx === 0}
-                      className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 disabled:opacity-30 cursor-pointer"
-                      title="Move Up"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveSection(idx, 1)}
-                      disabled={idx === sections.length - 1}
-                      className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 disabled:opacity-30 cursor-pointer"
-                      title="Move Down"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateSection(idx, { is_visible: sec.is_visible ? 0 : 1 })}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer min-h-[36px] ${
+                      disabled={!canEdit}
+                      onClick={() => canEdit && updateSection(idx, { is_visible: sec.is_visible ? 0 : 1 })}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold min-h-[36px] ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-85'
+                      } ${
                         sec.is_visible
                           ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
                           : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
@@ -205,16 +220,18 @@ export function AdminHomepageBuilder() {
                           onChange={(e) => updateContent(idx, 'imageUrl', e.target.value)}
                           className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
                         />
-                        <label className="px-3 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Upload</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => handleImageUpload(idx, 'imageUrl', e)}
-                          />
-                        </label>
+                        {canEdit && (
+                          <label className="px-3 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => handleImageUpload(idx, 'imageUrl', e)}
+                            />
+                          </label>
+                        )}
                       </div>
                     </div>
                     <div>
@@ -300,16 +317,18 @@ export function AdminHomepageBuilder() {
                           onChange={(e) => updateContent(idx, 'imageUrl', e.target.value)}
                           className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
                         />
-                        <label className="px-3 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Upload</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => handleImageUpload(idx, 'imageUrl', e)}
-                          />
-                        </label>
+                        {canEdit && (
+                          <label className="px-3 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => handleImageUpload(idx, 'imageUrl', e)}
+                            />
+                          </label>
+                        )}
                       </div>
                     </div>
                     <div>
@@ -359,16 +378,18 @@ export function AdminHomepageBuilder() {
                   <div className="space-y-3 pt-2 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-zinc-700 dark:text-zinc-300">Feature Highlight Cards</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateContent(idx, 'items', [...whyItems, { title: '', description: '' }])
-                        }
-                        className="inline-flex items-center gap-1 font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Card</span>
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateContent(idx, 'items', [...whyItems, { title: '', description: '' }])
+                          }
+                          className="inline-flex items-center gap-1 font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Card</span>
+                        </button>
+                      )}
                     </div>
                     <div className="grid sm:grid-cols-2 gap-3">
                       {whyItems.map((item, cIdx) => (
@@ -389,19 +410,21 @@ export function AdminHomepageBuilder() {
                               placeholder="Card title"
                               className="flex-1 h-8 px-2.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white font-semibold"
                             />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateContent(
-                                  idx,
-                                  'items',
-                                  whyItems.filter((_, i) => i !== cIdx)
-                                )
-                              }
-                              className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateContent(
+                                    idx,
+                                    'items',
+                                    whyItems.filter((_, i) => i !== cIdx)
+                                  )
+                                }
+                                className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                           <input
                             type="text"
@@ -450,7 +473,7 @@ export function AdminHomepageBuilder() {
               </div>
             );
           })}
-        </div>
+        </fieldset>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -9,11 +9,13 @@ import {
   Globe,
   LayoutDashboard,
   LayoutTemplate,
+  Lock,
   LogOut,
   Menu,
   Package,
   Settings,
   ShoppingCart,
+  Star,
   Tag,
   Truck,
   UserCog,
@@ -23,22 +25,30 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { TranslationKey } from '../i18n';
-import { canAccessModule, useAdminApi, useAdminLiveSync, type AdminModuleKey } from './adminApi';
-import { AdminOverview } from './AdminOverview';
-import { AdminProducts } from './AdminProducts';
-import { AdminCategories } from './AdminCategories';
-import { AdminOrders } from './AdminOrders';
-import { AdminTracking } from './AdminTracking';
-import { AdminCustomers } from './AdminCustomers';
-import { AdminInventory } from './AdminInventory';
-import { AdminHomepageBuilder } from './AdminHomepageBuilder';
-import { AdminCmsPages } from './AdminCmsPages';
-import { AdminCoupons } from './AdminCoupons';
-import { AdminSettings } from './AdminSettings';
-import { AdminUsers } from './AdminUsers';
-import { AdminReports } from './AdminReports';
-import { AdminFinance } from './AdminFinance';
-import type { AdminRole, NotificationItem } from '../types';
+import {
+  useAdminApi,
+  useAdminLiveSync,
+  useAdminPermissions,
+  type AdminModuleKey,
+} from './adminApi';
+import { getRoleDisplayName } from '../lib/rbac';
+import type { NotificationItem } from '../types';
+
+const AdminOverview = lazy(() => import('./AdminOverview').then((m) => ({ default: m.AdminOverview })));
+const AdminProducts = lazy(() => import('./AdminProducts').then((m) => ({ default: m.AdminProducts })));
+const AdminCategories = lazy(() => import('./AdminCategories').then((m) => ({ default: m.AdminCategories })));
+const AdminOrders = lazy(() => import('./AdminOrders').then((m) => ({ default: m.AdminOrders })));
+const AdminTracking = lazy(() => import('./AdminTracking').then((m) => ({ default: m.AdminTracking })));
+const AdminCustomers = lazy(() => import('./AdminCustomers').then((m) => ({ default: m.AdminCustomers })));
+const AdminInventory = lazy(() => import('./AdminInventory').then((m) => ({ default: m.AdminInventory })));
+const AdminHomepageBuilder = lazy(() => import('./AdminHomepageBuilder').then((m) => ({ default: m.AdminHomepageBuilder })));
+const AdminCmsPages = lazy(() => import('./AdminCmsPages').then((m) => ({ default: m.AdminCmsPages })));
+const AdminCoupons = lazy(() => import('./AdminCoupons').then((m) => ({ default: m.AdminCoupons })));
+const AdminSettings = lazy(() => import('./AdminSettings').then((m) => ({ default: m.AdminSettings })));
+const AdminUsers = lazy(() => import('./AdminUsers').then((m) => ({ default: m.AdminUsers })));
+const AdminReports = lazy(() => import('./AdminReports').then((m) => ({ default: m.AdminReports })));
+const AdminFinance = lazy(() => import('./AdminFinance').then((m) => ({ default: m.AdminFinance })));
+const AdminReviews = lazy(() => import('./AdminReviews').then((m) => ({ default: m.AdminReviews })));
 
 const NAV_ITEMS: Array<{ key: AdminModuleKey; labelKey: TranslationKey; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', labelKey: 'adminOverview', icon: LayoutDashboard },
@@ -46,6 +56,7 @@ const NAV_ITEMS: Array<{ key: AdminModuleKey; labelKey: TranslationKey; icon: Re
   { key: 'tracking', labelKey: 'adminTracking', icon: Truck },
   { key: 'finance', labelKey: 'adminFinance', icon: Wallet },
   { key: 'products', labelKey: 'adminProducts', icon: Package },
+  { key: 'reviews', labelKey: 'adminReviews', icon: Star },
   { key: 'categories', labelKey: 'adminCategories', icon: FolderTree },
   { key: 'inventory', labelKey: 'adminInventory', icon: Boxes },
   { key: 'customers', labelKey: 'adminCustomers', icon: Users },
@@ -57,25 +68,21 @@ const NAV_ITEMS: Array<{ key: AdminModuleKey; labelKey: TranslationKey; icon: Re
   { key: 'users', labelKey: 'adminUsers', icon: UserCog },
 ];
 
-function getRoleLabel(role: AdminRole, isAr: boolean): string {
-  if (!isAr) return role.replace(/_/g, ' ');
-  switch (role) {
-    case 'super_admin':
-      return 'المدير العام';
-    case 'admin':
-      return 'مشرف المتجر';
-    case 'order_manager':
-      return 'مدير الطلبات';
-    case 'product_manager':
-      return 'مدير المنتجات';
-    default:
-      return role;
-  }
-}
-
 export function AdminLayout() {
-  const { adminUser, logoutAdmin, navigate, refreshStore, route, settings, toggleLang, lang, t } = useStore();
+  const {
+    adminUser,
+    logoutAdmin,
+    refreshAdminSession,
+    navigate,
+    refreshStore,
+    route,
+    settings,
+    toggleLang,
+    lang,
+    t,
+  } = useStore();
   const { adminFetch } = useAdminApi();
+  const { can, canAccessModule } = useAdminPermissions();
   const isAr = lang === 'ar';
 
   const resolveModuleFromRoute = (r: string): AdminModuleKey => {
@@ -90,38 +97,69 @@ export function AdminLayout() {
   const [activeMod, setActiveMod] = useState<AdminModuleKey>(() => resolveModuleFromRoute(route));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const [totalOrdersCount, setTotalOrdersCount] = useState(0);
+  const [pendingReviewsCount, setPendingReviewsCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const selectModule = (mod: AdminModuleKey) => {
-    setActiveMod(mod);
-    const targetPath = mod === 'overview' ? '/admin' : `/admin/${mod}`;
-    if (route.split('?')[0] !== targetPath) {
-      navigate(targetPath);
-    }
-  };
+  const permittedNav = useMemo(
+    () => NAV_ITEMS.filter((item) => canAccessModule(item.key)),
+    [canAccessModule]
+  );
+
+  const selectModule = useCallback(
+    (mod: AdminModuleKey) => {
+      setActiveMod(mod);
+      const targetPath = mod === 'overview' ? '/admin' : `/admin/${mod}`;
+      if (route.split('?')[0] !== targetPath) {
+        navigate(targetPath);
+      }
+    },
+    [navigate, route]
+  );
 
   useEffect(() => {
     document.documentElement.classList.remove('dark');
   }, []);
 
   useEffect(() => {
+    void refreshAdminSession();
+  }, [refreshAdminSession]);
+
+  useEffect(() => {
     const nextMod = resolveModuleFromRoute(route);
+    const cleanRoute = route.split('?')[0];
+    // If user lands on /admin root without overview.view, open their first permitted module automatically
+    if (cleanRoute === '/admin' && !canAccessModule('overview') && permittedNav.length > 0) {
+      const firstAllowed = permittedNav[0].key;
+      setActiveMod(firstAllowed);
+      navigate(`/admin/${firstAllowed}`);
+      return;
+    }
     setActiveMod((prev) => (prev === nextMod ? prev : nextMod));
-  }, [route]);
+  }, [route, canAccessModule, permittedNav, navigate]);
+
+  const canLoadOverviewMeta = can('overview.view');
+  const canViewNotifications = can('overview.view') && can('overview.notifications');
 
   const loadNotifications = useCallback(async () => {
+    if (!canLoadOverviewMeta) {
+      setNotifications([]);
+      setTotalOrdersCount(0);
+      setPendingReviewsCount(0);
+      return;
+    }
     try {
       const res = await adminFetch<{
         notifications: NotificationItem[];
-        kpis?: { newOrders?: number };
+        kpis?: { totalOrders?: number; newOrders?: number; pendingReviews?: number };
       }>('/api/admin/overview');
-      setNotifications(res.notifications || []);
-      setPendingOrdersCount(Number(res.kpis?.newOrders || 0));
+      setNotifications(canViewNotifications ? res.notifications || [] : []);
+      setTotalOrdersCount(Number(res.kpis?.totalOrders || 0));
+      setPendingReviewsCount(Number(res.kpis?.pendingReviews || 0));
     } catch {
-      // ignore if user lacks overview permission
+      // ignore if user lacks overview permission or transient failure
     }
-  }, [adminFetch]);
+  }, [adminFetch, canLoadOverviewMeta, canViewNotifications]);
 
   useEffect(() => {
     void loadNotifications();
@@ -129,11 +167,13 @@ export function AdminLayout() {
 
   useAdminLiveSync(() => {
     void loadNotifications();
-  }, 8000);
+    void refreshAdminSession();
+  }, 25000);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   const markNotificationsRead = async () => {
+    if (!canViewNotifications) return;
     try {
       await adminFetch('/api/admin/notifications/read', { method: 'POST' });
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
@@ -142,8 +182,8 @@ export function AdminLayout() {
     }
   };
 
-  const role = adminUser?.role || 'admin';
-  const permittedNav = NAV_ITEMS.filter((item) => canAccessModule(role, item.key));
+  const role = adminUser?.role || 'custom';
+  const roleLabel = getRoleDisplayName(role, isAr, adminUser?.custom_role_id);
   const currentLabelKey = NAV_ITEMS.find((i) => i.key === activeMod)?.labelKey || 'adminOverview';
 
   const handleNotificationClick = (n: NotificationItem) => {
@@ -151,27 +191,69 @@ export function AdminLayout() {
     const link = (n.link || '').trim();
     if (link.startsWith('/admin/')) {
       const seg = link.slice('/admin/'.length).split('/')[0] as AdminModuleKey;
-      if (NAV_ITEMS.some((i) => i.key === seg) && canAccessModule(role, seg)) {
+      if (NAV_ITEMS.some((i) => i.key === seg) && canAccessModule(seg)) {
         selectModule(seg);
         return;
       }
     }
-    if (n.type === 'low_stock' && canAccessModule(role, 'inventory')) {
+    if (n.type === 'new_review' && canAccessModule('reviews')) {
+      selectModule('reviews');
+    } else if (n.type === 'low_stock' && canAccessModule('inventory')) {
       selectModule('inventory');
-    } else if (canAccessModule(role, 'orders')) {
+    } else if (canAccessModule('orders')) {
       selectModule('orders');
     }
   };
 
+  const renderRestrictedView = () => {
+    const firstAllowed = permittedNav[0];
+    return (
+      <div className="max-w-lg mx-auto my-12 bg-white border border-neutral-200 rounded-2xl p-8 text-center space-y-4">
+        <div className="w-12 h-12 rounded-xl bg-neutral-100 border border-neutral-200 text-neutral-600 mx-auto flex items-center justify-center">
+          <Lock className="w-5 h-5" />
+        </div>
+        <div className="space-y-1.5">
+          <h2 className="font-display text-lg font-bold text-[#111111]">
+            {isAr ? 'الوصول مقيد حسب الصلاحيات' : 'Access Restricted'}
+          </h2>
+          <p className="text-xs text-neutral-600 leading-relaxed">
+            {isAr
+              ? 'حسابك لا يمتلك صلاحية الدخول إلى هذا القسم. تواصل مع المدير العام إذا كنت بحاجة إلى توسيع صلاحياتك.'
+              : 'Your account does not have permission to view this workspace. Contact a Super Admin if you need access.'}
+          </p>
+        </div>
+        {firstAllowed ? (
+          <button
+            type="button"
+            onClick={() => selectModule(firstAllowed.key)}
+            className="inline-flex items-center justify-center px-5 h-10 rounded-lg bg-[#111111] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+          >
+            {isAr ? `الانتقال إلى ${t(firstAllowed.labelKey)}` : `Go to ${t(firstAllowed.labelKey)}`}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={logoutAdmin}
+            className="inline-flex items-center justify-center px-5 h-10 rounded-lg border border-neutral-300 text-neutral-700 text-xs font-semibold hover:bg-neutral-50 cursor-pointer"
+          >
+            {t('adminSignOut')}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const renderModule = () => {
-    if (!canAccessModule(role, activeMod)) {
-      return <AdminOverview onNavigateModule={selectModule} />;
+    if (!canAccessModule(activeMod)) {
+      return renderRestrictedView();
     }
     switch (activeMod) {
       case 'overview':
         return <AdminOverview onNavigateModule={selectModule} />;
       case 'products':
         return <AdminProducts />;
+      case 'reviews':
+        return <AdminReviews />;
       case 'categories':
         return <AdminCategories />;
       case 'orders':
@@ -197,7 +279,7 @@ export function AdminLayout() {
       case 'reports':
         return <AdminReports />;
       default:
-        return <AdminOverview onNavigateModule={selectModule} />;
+        return renderRestrictedView();
     }
   };
 
@@ -206,13 +288,13 @@ export function AdminLayout() {
       <div className="h-16 px-5 border-b border-neutral-200 flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src={settings?.general.logoUrl || '/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg'}
-            alt="bimmypo"
-            className="w-8 h-8 rounded-lg bg-black object-cover shrink-0"
+            src={settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png'}
+            alt="2b SAYS"
+            className="w-8 h-10 rounded-lg bg-[#F3F0EE] object-contain ring-1 ring-neutral-200 shrink-0"
           />
           <div className="min-w-0">
             <span className="font-display font-bold text-base text-[#111111] block leading-none truncate">
-              {settings?.general.storeName || 'bimmypo'}
+              {settings?.general.storeName || '2b SAYS'}
             </span>
             <span className="text-[11px] text-neutral-500 block mt-0.5 truncate">{t('adminSub')}</span>
           </div>
@@ -231,7 +313,13 @@ export function AdminLayout() {
         {permittedNav.map((item) => {
           const Icon = item.icon;
           const isActive = activeMod === item.key;
-          const showBadge = item.key === 'orders' && pendingOrdersCount > 0;
+          const badgeCount =
+            item.key === 'orders'
+              ? totalOrdersCount
+              : item.key === 'reviews'
+              ? pendingReviewsCount
+              : 0;
+          const showBadge = badgeCount > 0;
           return (
             <button
               key={item.key}
@@ -252,11 +340,11 @@ export function AdminLayout() {
               </span>
               {showBadge && (
                 <span
-                  className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold tabular-nums flex items-center justify-center ${
+                  className={`min-w-[20px] h-5 px-1.5 rounded-md text-[10px] font-bold tabular-nums flex items-center justify-center ${
                     isActive ? 'bg-[#EC4858] text-white' : 'bg-[#FFF1F2] text-[#EC4858]'
                   }`}
                 >
-                  {pendingOrdersCount}
+                  {badgeCount.toLocaleString()}
                 </span>
               )}
             </button>
@@ -317,7 +405,7 @@ export function AdminLayout() {
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-neutral-500 min-w-0">
-              <span className="hidden sm:inline shrink-0">{settings?.general.storeName || 'bimmypo'}</span>
+              <span className="hidden sm:inline shrink-0">{settings?.general.storeName || '2b SAYS'}</span>
               <span className="hidden sm:inline shrink-0">/</span>
               <span className="font-display font-bold text-sm sm:text-xs text-[#111111] truncate">
                 {t(currentLabelKey)}
@@ -337,67 +425,69 @@ export function AdminLayout() {
               <span>{t('langSwitchBtn')}</span>
             </button>
 
-            {/* Notifications */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setNotifOpen((o) => !o)}
-                aria-label={t('adminNotifications')}
-                className="relative w-9 h-9 rounded-lg border border-neutral-200 bg-white flex items-center justify-center text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-              >
-                <Bell className="w-4 h-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full bg-[#EC4858] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
+            {/* Notifications (shown only when user has notification permission) */}
+            {canViewNotifications && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((o) => !o)}
+                  aria-label={t('adminNotifications')}
+                  className="relative w-9 h-9 rounded-lg border border-neutral-200 bg-white flex items-center justify-center text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-md bg-[#EC4858] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
 
-              {notifOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                  <div className="fixed sm:absolute top-16 sm:top-full sm:mt-2 inset-x-3 sm:inset-x-auto sm:end-0 sm:w-80 bg-white border border-neutral-200 rounded-xl shadow-xl p-3 z-50">
-                    <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-                      <span className="text-xs font-bold text-[#111111]">{t('adminNotifications')}</span>
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={markNotificationsRead}
-                          className="text-[11px] font-semibold text-neutral-500 hover:text-[#111111] cursor-pointer"
-                        >
-                          {t('adminMarkAllRead')}
-                        </button>
-                      )}
-                    </div>
-                    <div className="max-h-64 overflow-y-auto divide-y divide-neutral-100">
-                      {notifications.length === 0 ? (
-                        <p className="py-6 text-center text-xs text-neutral-500">{t('adminNoNotifications')}</p>
-                      ) : (
-                        notifications.map((n) => (
+                {notifOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
+                    <div className="fixed sm:absolute top-16 sm:top-full sm:mt-2 inset-x-3 sm:inset-x-auto sm:end-0 sm:w-80 bg-white border border-neutral-200 rounded-xl shadow-xl p-3 z-50">
+                      <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
+                        <span className="text-xs font-bold text-[#111111]">{t('adminNotifications')}</span>
+                        {unreadCount > 0 && (
                           <button
-                            key={n.id}
                             type="button"
-                            onClick={() => handleNotificationClick(n)}
-                            className="w-full text-start py-2.5 px-1.5 rounded-lg hover:bg-neutral-50 transition-colors text-xs cursor-pointer"
+                            onClick={markNotificationsRead}
+                            className="text-[11px] font-semibold text-neutral-500 hover:text-[#111111] cursor-pointer"
                           >
-                            <p className={`font-semibold ${n.is_read ? 'text-neutral-500' : 'text-[#111111]'}`}>
-                              {n.title}
-                            </p>
-                            <p className="text-neutral-500 mt-0.5">{n.message}</p>
+                            {t('adminMarkAllRead')}
                           </button>
-                        ))
-                      )}
+                        )}
+                      </div>
+                      <div className="max-h-64 overflow-y-auto divide-y divide-neutral-100">
+                        {notifications.length === 0 ? (
+                          <p className="py-6 text-center text-xs text-neutral-500">{t('adminNoNotifications')}</p>
+                        ) : (
+                          notifications.map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => handleNotificationClick(n)}
+                              className="w-full text-start py-2.5 px-1.5 rounded-lg hover:bg-neutral-50 transition-colors text-xs cursor-pointer"
+                            >
+                              <p className={`font-semibold ${n.is_read ? 'text-neutral-500' : 'text-[#111111]'}`}>
+                                {n.title}
+                              </p>
+                              <p className="text-neutral-500 mt-0.5">{n.message}</p>
+                            </button>
+                          ))
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </>
-              )}
-            </div>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Staff Badge */}
             <div className="hidden sm:flex items-center gap-2 ps-2 border-s border-neutral-200">
               <div className="text-end">
                 <p className="text-xs font-semibold text-[#111111] leading-none">{adminUser?.name}</p>
-                <p className="text-[11px] text-neutral-500 capitalize mt-0.5">{getRoleLabel(role, isAr)}</p>
+                <p className="text-[11px] text-neutral-500 mt-0.5">{roleLabel}</p>
               </div>
             </div>
           </div>
@@ -409,7 +499,13 @@ export function AdminLayout() {
             {permittedNav.map((item) => {
               const Icon = item.icon;
               const isActive = activeMod === item.key;
-              const showBadge = item.key === 'orders' && pendingOrdersCount > 0;
+              const badgeCount =
+                item.key === 'orders'
+                  ? totalOrdersCount
+                  : item.key === 'reviews'
+                  ? pendingReviewsCount
+                  : 0;
+              const showBadge = badgeCount > 0;
               return (
                 <button
                   key={item.key}
@@ -424,8 +520,8 @@ export function AdminLayout() {
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{t(item.labelKey)}</span>
                   {showBadge && (
-                    <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#EC4858] text-white text-[10px] font-bold tabular-nums flex items-center justify-center">
-                      {pendingOrdersCount}
+                    <span className="min-w-[16px] h-4 px-1 rounded-md bg-[#EC4858] text-white text-[10px] font-bold tabular-nums flex items-center justify-center">
+                      {badgeCount.toLocaleString()}
                     </span>
                   )}
                 </button>
@@ -436,7 +532,16 @@ export function AdminLayout() {
 
         {/* Active Module Viewport */}
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto min-w-0">
-          {renderModule()}
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-20 text-xs font-semibold text-neutral-500">
+                <span className="inline-block w-4 h-4 rounded-full border-2 border-neutral-300 border-t-[#111111] animate-spin me-2.5" />
+                {isAr ? 'جاري تحميل القسم...' : 'Loading module...'}
+              </div>
+            }
+          >
+            {renderModule()}
+          </Suspense>
         </main>
       </div>
     </div>

@@ -366,7 +366,7 @@ export function ShopPage() {
                 : 'text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400'
             }
           >
-            {lang === 'ar' ? 'كتالوج bimmypo' : 'BIMMYPO CATALOG'}
+            {lang === 'ar' ? 'كتالوج 2b SAYS' : '2b SAYS CATALOG'}
           </p>
           <h1
             className={`font-display text-[#111111] text-balance ${

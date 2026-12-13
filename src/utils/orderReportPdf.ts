@@ -61,7 +61,7 @@ export function buildFullWhatsappReportText(order: Order, _lang: Lang, origin: s
     .join('\n');
 
   return [
-    `*ملخص طلب من bimmypo*`,
+    `*ملخص طلب من 2b SAYS*`,
     `--------------------------------`,
     `*رقم الطلب:* ${order.order_number}`,
     `*التاريخ:* ${order.created_at.slice(0, 16)}`,
@@ -209,5 +209,5 @@ export async function exportOrderElementToPdfBlob(element: HTMLElement): Promise
 
 export async function exportOrderElementToPdf(element: HTMLElement, orderNumber: string): Promise<void> {
   const pdf = await buildOrderReportPdfDocument(element);
-  pdf.save(`bimmypo-Order-${orderNumber}.pdf`);
+  pdf.save(`2b-SAYS-Order-${orderNumber}.pdf`);
 }

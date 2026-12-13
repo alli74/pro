@@ -320,7 +320,7 @@ export function buildOrderStageWhatsAppMessage(
   stage: WhatsAppMessageStage,
   options?: { storeName?: string; origin?: string }
 ): BuiltWhatsAppMessage {
-  const brand = normalizeSpacing(options?.storeName || 'bimmypo') || 'bimmypo';
+  const brand = normalizeSpacing(options?.storeName || '2b SAYS') || '2b SAYS';
   const { total, paidNow, remainingCod } = getOrderPaymentSummary(order);
   const orderNumber = String(order.order_number || '').trim();
   const carrier = normalizeSpacing(order.shipping_carrier || '');
@@ -556,6 +556,38 @@ export function buildOrderStageWhatsAppMessage(
         .join('\n');
       break;
     }
+
+    case 'payment_rejected': {
+      titleEn = 'Payment Proof Rejected — Request Replacement';
+      titleAr = 'رفض إيصال الدفع — طلب إيصال بديل';
+      const { greeting, usedMode } = buildGreeting(order, 'first_name');
+      usedNameMode = usedMode;
+
+      const resolvedOrigin = (options?.origin || (typeof window !== 'undefined' ? window.location.origin : ''))
+        .trim()
+        .replace(/\/+$/, '');
+      const resubmitUrl =
+        /^https?:\/\/[^/\s]+/i.test(resolvedOrigin) && orderNumber && order.phone
+          ? `${resolvedOrigin}/track-order?order=${encodeURIComponent(orderNumber)}&phone=${encodeURIComponent(order.phone)}`
+          : '';
+
+      body = [
+        greeting,
+        '',
+        `راجعنا إيصال التحويل المرفق لطلبك رقم *${orderNumber}* من ${brand}، وللأسف ما قدرناش نأكد عملية التحويل منه (قد تكون الصورة غير واضحة أو بيانات المرجع غير مكتملة).`,
+        '',
+        `محتاجين من حضرتك رفع إيصال تحويل واضح أو إرسال رقم مرجع التحويل عشان نأكد الطلب ونبدأ التجهيز فوراً:`,
+        resubmitUrl ? resubmitUrl : '',
+        '',
+        `لو في أي استفسار، إحنا موجودين لمساعدتك في أي وقت.`,
+        '',
+        `تحياتنا،`,
+        `فريق ${brand}`,
+      ]
+        .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+        .join('\n');
+      break;
+    }
   }
 
   return {
@@ -592,7 +624,7 @@ export interface EvaluatedOrderWhatsAppState {
   recommended: EvaluatedStageItem | null;
   stages: EvaluatedStageItem[];
   utilities: Array<{
-    stage: 'voice_request' | 'address_confirmation';
+    stage: 'voice_request' | 'address_confirmation' | 'payment_rejected';
     message: BuiltWhatsAppMessage;
     alreadySent: boolean;
     lastSentLog: WhatsAppMessageLog | null;
@@ -817,6 +849,16 @@ export function evaluateOrderWhatsAppState(
     });
   }
 
+  if (order.payment_status === 'rejected' && isPreShip) {
+    const rejLogs = logs.filter((l) => l.stage === 'payment_rejected');
+    utilities.unshift({
+      stage: 'payment_rejected',
+      message: buildOrderStageWhatsAppMessage(order, 'payment_rejected', options),
+      alreadySent: rejLogs.length > 0,
+      lastSentLog: rejLogs[0] || null,
+    });
+  }
+
   return {
     currentStage,
     recommended,
@@ -835,7 +877,7 @@ export function evaluateOrderWhatsAppState(
  * - NEVER includes a tracking link (order has only just been placed, not shipped).
  */
 export function buildCheckoutCustomerWhatsAppMessage(order: Order, storeName?: string): string {
-  const brand = normalizeSpacing(storeName || 'bimmypo') || 'bimmypo';
+  const brand = normalizeSpacing(storeName || '2b SAYS') || '2b SAYS';
   const parsed = parseCustomerName(order.customer_name);
   const { total, paidNow, remainingCod } = getOrderPaymentSummary(order);
   const itemsText = (order.items || [])
@@ -876,7 +918,7 @@ export function buildCustomerFollowUpWhatsAppMessage(
   storeName?: string,
   context: 'confirmation' | 'tracking' = 'confirmation'
 ): string {
-  const brand = normalizeSpacing(storeName || 'bimmypo') || 'bimmypo';
+  const brand = normalizeSpacing(storeName || '2b SAYS') || '2b SAYS';
   const parsed = parseCustomerName(customerName);
   const nameIntro = parsed.hasName ? ` أنا ${parsed.firstName}،` : '';
   if (context === 'tracking') {

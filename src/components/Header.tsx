@@ -11,8 +11,8 @@ export function Header() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
-  const storeName = settings?.general.storeName || 'bimmypo';
-  const logoUrl = settings?.general.logoUrl || '/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg';
+  const storeName = settings?.general.storeName || '2b SAYS';
+  const logoUrl = settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png';
   const pathname = route.split('?')[0] || '/';
   const isHome = pathname === '/' || pathname === '';
 
@@ -98,11 +98,11 @@ export function Header() {
               <img
                 src={logoUrl}
                 alt={`${storeName} logo`}
-                width={32}
-                height={32}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-none object-cover bg-black ring-1 ring-neutral-900/15 group-hover:ring-[var(--brand-accent)] transition-studio shrink-0"
+                width={36}
+                height={44}
+                className="w-8 h-10 sm:w-9 sm:h-11 rounded-none object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10 group-hover:ring-[var(--brand-accent)] transition-studio shrink-0"
               />
-              <span className="font-editorial text-[19px] sm:text-[23px] font-semibold tracking-[0.2em] uppercase leading-none text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors">
+              <span className="font-editorial text-[19px] sm:text-[23px] font-semibold tracking-[0.14em] leading-none text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors">
                 {storeName}
               </span>
             </a>
@@ -272,9 +272,9 @@ export function Header() {
                 <img
                   src={logoUrl}
                   alt={storeName}
-                  className="w-7 h-7 rounded-none bg-black object-cover ring-1 ring-neutral-900/15"
+                  className="w-8 h-10 rounded-none bg-[#F3F0EE] object-contain ring-1 ring-neutral-900/10"
                 />
-                <span className="font-editorial text-lg font-semibold tracking-[0.2em] uppercase text-[#111111]">
+                <span className="font-editorial text-lg font-semibold tracking-[0.14em] text-[#111111]">
                   {storeName}
                 </span>
               </button>

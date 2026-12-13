@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Edit2, Plus, Trash2, X } from 'lucide-react';
-import { useAdminApi } from './adminApi';
+import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import type { Category, Coupon, Product } from '../types';
 
@@ -45,10 +45,16 @@ function getCouponComputedState(c: Coupon): { label: string; tone: string } {
 
 export function AdminCoupons() {
   const { adminFetch } = useAdminApi();
-  const { showToast, refreshStore } = useStore();
+  const { can } = useAdminPermissions();
+  const canCreate = can('coupons.create');
+  const canEdit = can('coupons.edit');
+  const canDelete = can('coupons.delete');
+  const canViewCategories = can('categories.view');
+  const canViewProducts = can('products.view');
+  const { showToast, refreshStore, categories: storeCategories, products: storeProducts } = useStore();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>(storeCategories);
+  const [products, setProducts] = useState<Product[]>(storeProducts);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<CouponFormState | null>(null);
@@ -59,8 +65,8 @@ export function AdminCoupons() {
     try {
       const [cp, cats, prods] = await Promise.all([
         adminFetch<Coupon[]>('/api/admin/coupons'),
-        adminFetch<Category[]>('/api/admin/categories'),
-        adminFetch<Product[]>('/api/admin/products'),
+        canViewCategories ? adminFetch<Category[]>('/api/admin/categories') : Promise.resolve(storeCategories),
+        canViewProducts ? adminFetch<Product[]>('/api/admin/products') : Promise.resolve(storeProducts),
       ]);
       setCoupons(cp);
       setCategories(cats);
@@ -74,7 +80,7 @@ export function AdminCoupons() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [canViewCategories, canViewProducts]);
 
   const openCreate = () => {
     setEditing({
@@ -232,15 +238,17 @@ export function AdminCoupons() {
             Create percentage or fixed EGP promo codes with minimum order thresholds, expiry dates, and usage limits.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer shrink-0"
-          style={{ backgroundColor: 'var(--brand-accent)' }}
-        >
-          <Plus className="w-4 h-4" />
-          <span>Create Coupon</span>
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer shrink-0"
+            style={{ backgroundColor: 'var(--brand-accent)' }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Coupon</span>
+          </button>
+        )}
       </div>
 
       {/* Mobile Coupon Cards */}
@@ -252,15 +260,17 @@ export function AdminCoupons() {
         ) : coupons.length === 0 ? (
           <div className="p-8 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3 text-xs">
             <p className="text-zinc-500">No promo codes created yet.</p>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--brand-accent)' }}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create First Coupon</span>
-            </button>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--brand-accent)' }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create First Coupon</span>
+              </button>
+            )}
           </div>
         ) : (
           coupons.map((c) => {
@@ -291,32 +301,48 @@ export function AdminCoupons() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleActive(c)}
-                    className={`flex-1 h-9 rounded-lg text-xs font-semibold cursor-pointer ${
-                      c.is_active
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
-                    }`}
-                  >
-                    {c.is_active ? 'Active' : 'Disabled'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(c)}
-                    className="h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    <span>Edit</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(c)}
-                    className="h-9 px-3 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleActive(c)}
+                      className={`flex-1 h-9 rounded-lg text-xs font-semibold cursor-pointer ${
+                        c.is_active
+                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                      }`}
+                    >
+                      {c.is_active ? 'Active' : 'Disabled'}
+                    </button>
+                  ) : (
+                    <span
+                      className={`flex-1 h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center ${
+                        c.is_active
+                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                      }`}
+                    >
+                      {c.is_active ? 'Active' : 'Disabled'}
+                    </span>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => openEdit(c)}
+                      className="h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(c)}
+                      className="h-9 px-3 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -351,15 +377,17 @@ export function AdminCoupons() {
                 <tr>
                   <td colSpan={8} className="p-10 text-center space-y-3">
                     <p className="text-zinc-500">No promo codes created yet.</p>
-                    <button
-                      type="button"
-                      onClick={openCreate}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
-                      style={{ backgroundColor: 'var(--brand-accent)' }}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Create First Coupon</span>
-                    </button>
+                    {canCreate && (
+                      <button
+                        type="button"
+                        onClick={openCreate}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
+                        style={{ backgroundColor: 'var(--brand-accent)' }}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Create First Coupon</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -387,17 +415,29 @@ export function AdminCoupons() {
                       </td>
                       <td className="p-3.5">
                         <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleActive(c)}
-                            className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
-                              c.is_active
-                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
-                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
-                            }`}
-                          >
-                            {c.is_active ? 'Active' : 'Disabled'}
-                          </button>
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleActive(c)}
+                              className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                                c.is_active
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
+                                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                              }`}
+                            >
+                              {c.is_active ? 'Active' : 'Disabled'}
+                            </button>
+                          ) : (
+                            <span
+                              className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
+                                c.is_active
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
+                                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                              }`}
+                            >
+                              {c.is_active ? 'Active' : 'Disabled'}
+                            </span>
+                          )}
                           {computed.label !== 'Valid Now' && computed.label !== 'Disabled' && (
                             <span className={`text-[11px] font-semibold ${computed.tone}`}>{computed.label}</span>
                           )}
@@ -405,22 +445,26 @@ export function AdminCoupons() {
                       </td>
                       <td className="p-3.5 text-end">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(c)}
-                            title="Edit Coupon"
-                            className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(c)}
-                            title="Delete Coupon"
-                            className="p-1.5 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEdit(c)}
+                              title="Edit Coupon"
+                              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(c)}
+                              title="Delete Coupon"
+                              className="p-1.5 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -432,7 +476,7 @@ export function AdminCoupons() {
         </div>
       </div>
 
-      {editing && (
+      {editing && (editing.id ? canEdit : canCreate) && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSave}
@@ -601,7 +645,7 @@ export function AdminCoupons() {
         </div>
       )}
 
-      {deleteTarget && (
+      {deleteTarget && canDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
             <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">Delete Coupon?</h3>

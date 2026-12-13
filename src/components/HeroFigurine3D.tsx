@@ -475,7 +475,7 @@ export default function HeroFigurine3D({
             >
               <div className="min-w-0">
                 <p className="font-editorial text-base sm:text-lg font-medium tracking-[0.12em] uppercase text-[#111111] truncate">
-                  {isAr ? 'معاينة المجسم بدقة استوديو' : 'bimmypo Studio Inspector'}
+                  {isAr ? 'معاينة المجسم بدقة استوديو' : '2b SAYS Studio Inspector'}
                 </p>
                 <p className="text-[11px] text-neutral-500 truncate">
                   {isAr

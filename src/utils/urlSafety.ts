@@ -1,4 +1,5 @@
 const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_PDF_DATA_URL_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i;
 const SAFE_HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function safeExternalHref(raw: string | null | undefined): string | null {
@@ -34,6 +35,16 @@ export function safeImageSrc(raw: string | null | undefined, fallback = ''): str
     }
   }
   if (SAFE_RASTER_DATA_IMAGE_RE.test(val)) {
+    return val;
+  }
+  return fallback;
+}
+
+export function safeProofSrc(raw: string | null | undefined, fallback = ''): string {
+  const img = safeImageSrc(raw, '');
+  if (img) return img;
+  const val = String(raw || '').trim();
+  if (SAFE_PDF_DATA_URL_RE.test(val)) {
     return val;
   }
   return fallback;

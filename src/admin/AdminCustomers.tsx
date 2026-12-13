@@ -10,15 +10,19 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useAdminApi, useAdminLiveSync } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { getOrderStatusLabel } from '../i18n';
 import type { Customer, CustomerSegment } from '../types';
 
 export function AdminCustomers() {
   const { adminFetch } = useAdminApi();
+  const { can } = useAdminPermissions();
   const { showToast, lang } = useStore();
   const isAr = lang === 'ar';
+  const canPii = can('customers.pii');
+  const canSpend = can('customers.spend_metrics');
+  const canEdit = can('customers.edit');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -249,17 +253,25 @@ export function AdminCustomers() {
                     <p className="font-display font-bold text-sm text-zinc-950 truncate">{c.full_name}</p>
                     {renderBadges(c)}
                   </div>
-                  <a href={`tel:${c.phone}`} dir="ltr" className="tabular-nums text-zinc-500 hover:underline inline-block">
-                    {c.phone}
-                  </a>
+                  {canPii ? (
+                    <a href={`tel:${c.phone}`} dir="ltr" className="tabular-nums text-zinc-500 hover:underline inline-block">
+                      {c.phone}
+                    </a>
+                  ) : (
+                    <span dir="ltr" className="tabular-nums text-zinc-400 inline-block">
+                      {c.phone}
+                    </span>
+                  )}
                   <p className="text-[11px] text-zinc-500">
                     {c.city}، {c.governorate}
                   </p>
                 </div>
                 <div className="text-end shrink-0 tabular-nums">
-                  <p className="font-extrabold text-sm text-zinc-950">
-                    {c.total_spent.toLocaleString()} {currencyLabel}
-                  </p>
+                  {canSpend && typeof c.total_spent === 'number' && (
+                    <p className="font-extrabold text-sm text-zinc-950">
+                      {c.total_spent.toLocaleString()} {currencyLabel}
+                    </p>
+                  )}
                   <p className="text-[11px] text-zinc-500">
                     {c.orders_count} {isAr ? 'طلب' : 'order(s)'}
                   </p>
@@ -272,9 +284,9 @@ export function AdminCustomers() {
                   onClick={() => void openProfile(c.id)}
                   className="flex-1 h-9 rounded-lg bg-zinc-950 text-white font-bold cursor-pointer"
                 >
-                  {isAr ? 'إدارة الملف والتصنيف' : 'Manage Profile'}
+                  {canEdit ? (isAr ? 'إدارة الملف والتصنيف' : 'Manage Profile') : isAr ? 'عرض الملف' : 'View Profile'}
                 </button>
-                {toWhatsappUrl(c.whatsapp || c.phone) && (
+                {canPii && toWhatsappUrl(c.whatsapp || c.phone) && (
                   <a
                     href={toWhatsappUrl(c.whatsapp || c.phone)}
                     target="_blank"
@@ -302,7 +314,7 @@ export function AdminCustomers() {
                 <th className="p-3.5 text-start">{isAr ? 'المدينة' : 'City'}</th>
                 <th className="p-3.5 text-end">{isAr ? 'الطلبات' : 'Orders'}</th>
                 <th className="p-3.5 text-end">{isAr ? 'المرتجعات' : 'Returns'}</th>
-                <th className="p-3.5 text-end">{isAr ? 'إجمالي الإنفاق' : 'Total Spent'}</th>
+                {canSpend && <th className="p-3.5 text-end">{isAr ? 'إجمالي الإنفاق' : 'Total Spent'}</th>}
                 <th className="p-3.5 text-start">{isAr ? 'آخر طلب' : 'Last Order'}</th>
                 <th className="p-3.5 text-end">{isAr ? 'الملف' : 'Profile'}</th>
               </tr>
@@ -346,9 +358,11 @@ export function AdminCustomers() {
                         {Number(c.returned_orders_count || 0)}
                       </span>
                     </td>
-                    <td className="p-3.5 text-end tabular-nums font-bold text-zinc-950">
-                      {c.total_spent.toLocaleString()} {currencyLabel}
-                    </td>
+                    {canSpend && (
+                      <td className="p-3.5 text-end tabular-nums font-bold text-zinc-950">
+                        {typeof c.total_spent === 'number' ? `${c.total_spent.toLocaleString()} ${currencyLabel}` : '—'}
+                      </td>
+                    )}
                     <td className="p-3.5 font-mono text-zinc-500">
                       {c.last_order_at ? c.last_order_at.slice(0, 10) : '-'}
                     </td>
@@ -394,7 +408,7 @@ export function AdminCustomers() {
                   <p className="text-zinc-500 tabular-nums" dir="ltr">
                     WA: {selected.whatsapp || selected.phone}
                   </p>
-                  {toWhatsappUrl(selected.whatsapp || selected.phone) && (
+                  {canPii && toWhatsappUrl(selected.whatsapp || selected.phone) && (
                     <a
                       href={toWhatsappUrl(selected.whatsapp || selected.phone)}
                       target="_blank"
@@ -414,11 +428,15 @@ export function AdminCustomers() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-zinc-500">{isAr ? 'إجمالي الإنفاق' : 'Lifetime Spend'}</p>
-                  <p className="font-display text-lg font-bold text-zinc-950 tabular-nums mt-0.5">
-                    {selected.total_spent.toLocaleString()} {currencyLabel}
+                  <p className="text-zinc-500">
+                    {canSpend ? (isAr ? 'إجمالي الإنفاق' : 'Lifetime Spend') : isAr ? 'نشاط الطلبات' : 'Order Activity'}
                   </p>
-                  <p className="text-zinc-500 tabular-nums">
+                  {canSpend && typeof selected.total_spent === 'number' && (
+                    <p className="font-display text-lg font-bold text-zinc-950 tabular-nums mt-0.5">
+                      {selected.total_spent.toLocaleString()} {currencyLabel}
+                    </p>
+                  )}
+                  <p className="text-zinc-500 tabular-nums mt-1">
                     {selected.orders_count} {isAr ? 'طلب مكتمل/نشط' : 'active'} ·{' '}
                     <span className={Number(selected.returned_orders_count || 0) > 0 ? 'text-rose-600 font-bold' : ''}>
                       {Number(selected.returned_orders_count || 0)} {isAr ? 'مرتجع/ملغي' : 'returned'}
@@ -427,7 +445,8 @@ export function AdminCustomers() {
                 </div>
               </div>
 
-              {/* Segment & Note Editor — Explicit Save Only */}
+              {/* Segment & Note Editor — Only when user holds customers.edit */}
+              {canEdit && (
               <div className="p-4 rounded-xl border border-zinc-200 space-y-3 bg-white">
                 <p className="font-display font-bold text-sm text-zinc-950">
                   {isAr ? 'تصنيف العميل والملاحظات الداخلية' : 'Customer Tag & Internal Note'}
@@ -497,6 +516,7 @@ export function AdminCustomers() {
                   </button>
                 </div>
               </div>
+              )}
 
               <div>
                 <h3 className="font-display text-sm font-bold text-zinc-950 mb-2">
@@ -511,9 +531,11 @@ export function AdminCustomers() {
                           {getOrderStatusLabel(o.order_status, lang)} · {o.created_at.slice(0, 10)}
                         </p>
                       </div>
-                      <span className="font-bold tabular-nums text-zinc-950 shrink-0">
-                        {o.total_amount.toLocaleString()} {currencyLabel}
-                      </span>
+                      {canSpend && typeof o.total_amount === 'number' && (
+                        <span className="font-bold tabular-nums text-zinc-950 shrink-0">
+                          {o.total_amount.toLocaleString()} {currencyLabel}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

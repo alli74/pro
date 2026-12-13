@@ -8,7 +8,18 @@ export interface Env {
   BING_VERIFICATION?: string;
 }
 
-export type AdminRole = 'super_admin' | 'admin' | 'order_manager' | 'product_manager';
+export type AdminRole =
+  | 'super_admin'
+  | 'admin'
+  | 'finance_manager'
+  | 'accountant'
+  | 'order_manager'
+  | 'customer_support'
+  | 'inventory_manager'
+  | 'product_manager'
+  | 'marketing_manager'
+  | 'content_manager'
+  | 'custom';
 
 export type OrderStatus =
   | 'new'
@@ -24,8 +35,102 @@ export type OrderStatus =
   | 'refunded';
 
 export type PaymentStatus = 'pending' | 'pending_verification' | 'paid' | 'rejected' | 'refunded';
-export type PaymentMethod = 'instapay' | 'whatsapp';
+export type PaymentMethod =
+  | 'instapay'
+  | 'whatsapp'
+  | 'cash'
+  | 'cod'
+  | 'vodafone_cash'
+  | 'bank_transfer'
+  | 'other';
 export type PaymentPlan = 'deposit_50' | 'full_100';
+export type VoiceStatus = 'awaiting_audio' | 'audio_received' | 'audio_embedded' | 'not_required';
+export type OrderSource = 'storefront' | 'whatsapp' | 'instagram' | 'facebook' | 'phone' | 'walk_in';
+export type CustomerSegment = 'normal' | 'vip' | 'blacklist';
+export type ExpenseCategory =
+  | 'ads'
+  | 'inventory_purchase'
+  | 'materials'
+  | 'packaging'
+  | 'shipping'
+  | 'salaries'
+  | 'operations'
+  | 'software'
+  | 'admin'
+  | 'maintenance'
+  | 'other';
+
+export type FinanceIncomeCategory =
+  | 'custom_order'
+  | 'wholesale'
+  | 'event_sales'
+  | 'refund_received'
+  | 'other_income';
+
+export type FinanceIncomeStatus = 'confirmed' | 'pending';
+
+export type RefundStatus = 'none' | 'requested' | 'approved' | 'executed';
+
+export type WhatsAppMessageStage =
+  | 'order_placed'
+  | 'order_confirmed'
+  | 'processing'
+  | 'shipped'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'cancelled'
+  | 'voice_request'
+  | 'address_confirmation'
+  | 'payment_rejected';
+
+export interface WhatsAppMessageLog {
+  id: number;
+  order_id: number;
+  stage: WhatsAppMessageStage;
+  order_status_at_send: OrderStatus;
+  recipient_phone: string;
+  recipient_name: string;
+  included_tracking_link: boolean;
+  tracking_code_at_send: string;
+  message_hash: string;
+  message_preview: string;
+  actor_name: string;
+  sent_at: string;
+}
+
+export interface Expense {
+  id: number;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  expense_date: string;
+  payment_status?: 'paid' | 'pending' | 'unpaid';
+  payment_method?: PaymentMethod | string;
+  receipt_url?: string;
+  related_order_id?: string;
+  supporting_doc_ref?: string;
+  transaction_ref?: string;
+  notes: string;
+  created_by_user_id?: number | null;
+  created_by_name?: string;
+  created_at: string;
+}
+
+export interface FinanceIncome {
+  id: number;
+  title: string;
+  category: FinanceIncomeCategory;
+  amount: number;
+  income_date: string;
+  payment_method: PaymentMethod | string;
+  status: FinanceIncomeStatus;
+  related_order_id?: string;
+  receipt_url?: string;
+  notes: string;
+  created_by_user_id?: number | null;
+  created_by_name?: string;
+  created_at: string;
+}
 
 export interface ProductImage {
   id: number;
@@ -62,6 +167,7 @@ export interface Product {
   full_description: string;
   regular_price: number;
   sale_price: number | null;
+  cost_price?: number;
   stock_quantity: number;
   low_stock_threshold: number;
   status: 'published' | 'draft' | 'hidden';
@@ -79,6 +185,37 @@ export interface Product {
   tags: string[];
   sales_count: number;
   views_count: number;
+  average_rating?: number;
+  reviews_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export type ReviewAvatarId =
+  | 'avatar_leo'
+  | 'avatar_maya'
+  | 'avatar_omar'
+  | 'avatar_layla'
+  | 'avatar_zoe'
+  | 'avatar_6'
+  | 'avatar_7'
+  | 'avatar_8'
+  | 'avatar_9'
+  | 'avatar_10';
+
+export interface ProductReview {
+  id: number;
+  product_id: number;
+  product_name?: string;
+  product_slug?: string;
+  product_image?: string;
+  customer_name: string;
+  avatar_id: ReviewAvatarId;
+  rating: number;
+  message: string;
+  status: ReviewStatus;
   created_at: string;
   updated_at: string;
 }
@@ -176,18 +313,37 @@ export interface Order {
   shipping_cost: number;
   total_amount: number;
   payment_method: PaymentMethod;
+  payment_method_label?: string;
   payment_plan?: PaymentPlan;
   amount_due_now?: number;
+  remaining_amount?: number;
   payment_status: PaymentStatus;
   order_status: OrderStatus;
   transaction_ref: string | null;
   payment_proof_url: string | null;
+  payment_proof_hash?: string | null;
+  duplicate_proof_warning?: string | null;
+  refunded_amount?: number;
+  refund_status?: RefundStatus;
+  refund_reason?: string;
+  refunded_at?: string | null;
+  invoice_ref?: string;
+  payment_verified_at?: string | null;
+  fulfilled_at?: string | null;
+  delivered_at?: string | null;
   internal_notes: string;
   shipping_carrier: string;
   tracking_code: string;
   tracking_note: string;
   pdf_report_url?: string;
+  voice_status?: VoiceStatus;
+  voice_note?: string;
+  cod_settled?: boolean;
+  cod_settled_at?: string | null;
+  order_source?: OrderSource;
+  whatsapp_logs?: WhatsAppMessageLog[];
   stock_deducted: number;
+  inventory_returned?: boolean;
   items?: OrderItem[];
   tracking_events?: OrderTrackingEvent[];
   created_at: string;

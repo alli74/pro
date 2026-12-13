@@ -1,4 +1,5 @@
 import { ensureDatabaseInitialized } from './lib/db';
+import { getEdgeCachedResponse, putEdgeCachedResponse } from './lib/helpers';
 import { escapeXml, isPreviewOrStagingHost, resolveSiteOrigin, toAbsoluteUrl } from './lib/seo';
 import type { Env } from './lib/types';
 
@@ -9,7 +10,7 @@ function toIsoDate(value?: string | null): string {
   return parsed.toISOString();
 }
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const url = new URL(request.url);
   const origin = resolveSiteOrigin(url, env);
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -27,6 +28,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       }
     );
   }
+
+  const cached = await getEdgeCachedResponse(url.toString());
+  if (cached) return cached;
 
   let categories: Array<{ slug: string; name: string }> = [];
   let products: Array<{ slug: string; name: string; main_image: string; updated_at: string }> = [];
@@ -75,7 +79,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   pushUrl(`${origin}/`, todayIso, 'daily', '1.0', {
     url: toAbsoluteUrl(origin, '/src/assets/images/fig_trend_creator_base_1796463561386.jpg'),
-    title: '13PlayX Egyptian Comedy Audio Figures & 3D Keychains',
+    title: '2b SAYS — Toys & Games | Egyptian Comedy Audio Figures & 3D Keychains',
   });
 
   pushUrl(`${origin}/shop`, todayIso, 'daily', '0.9');
@@ -116,7 +120,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     '',
   ].join('\n');
 
-  return new Response(xml, {
+  const response = new Response(xml, {
     status: 200,
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
@@ -124,4 +128,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       'X-Content-Type-Options': 'nosniff',
     },
   });
+
+  putEdgeCachedResponse(url.toString(), response, waitUntil);
+  return response;
 };

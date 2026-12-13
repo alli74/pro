@@ -1,24 +1,37 @@
 import { DEFAULT_STORE_SETTINGS, ensureDatabaseInitialized } from '../lib/db';
-import { getStoreSettings } from '../lib/helpers';
-import { buildBreadcrumbJsonLd, renderSeoHtml, resolveSiteOrigin } from '../lib/seo';
+import { getEdgeCachedResponse, getStoreSettings, putEdgeCachedResponse } from '../lib/helpers';
+import { buildBreadcrumbJsonLd, isPreviewOrStagingHost, renderSeoHtml, resolveSiteOrigin } from '../lib/seo';
 import type { Env } from '../lib/types';
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, next }) => {
+export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, next, waitUntil }) => {
   const url = new URL(request.url);
+  const isStaging = isPreviewOrStagingHost(url.hostname);
+  if (!isStaging) {
+    const cached = await getEdgeCachedResponse(url.toString());
+    if (cached) return cached;
+  }
+
   const origin = resolveSiteOrigin(url, env);
   const langParam = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
   const isAr = langParam === 'ar';
 
   const rawSlug = params.slug;
   const segments = Array.isArray(rawSlug) ? rawSlug : typeof rawSlug === 'string' ? [rawSlug] : [];
-  const slug = segments.length === 1 ? decodeURIComponent(segments[0]).trim() : '';
+  let slug = '';
+  if (segments.length === 1) {
+    try {
+      slug = decodeURIComponent(segments[0]).trim();
+    } catch {
+      slug = '';
+    }
+  }
 
   if (!slug || !env.DB) {
     return renderSeoHtml(
       request,
       env,
       {
-        title: isAr ? 'الصفحة غير موجودة | 13PlayX' : 'Page Not Found | 13PlayX',
+        title: isAr ? 'الصفحة غير موجودة | 2b SAYS' : 'Page Not Found | 2b SAYS',
         description: isAr ? 'الصفحة المطلوبة غير متوفرة.' : 'The requested page could not be found.',
         canonicalUrl: `${origin}${url.pathname}`,
         robots: 'noindex, nofollow',
@@ -50,7 +63,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, n
       request,
       env,
       {
-        title: isAr ? 'الصفحة غير موجودة | 13PlayX' : 'Page Not Found | 13PlayX',
+        title: isAr ? 'الصفحة غير موجودة | 2b SAYS' : 'Page Not Found | 2b SAYS',
         description: isAr ? 'الصفحة المطلوبة غير متوفرة.' : 'The requested page could not be found.',
         canonicalUrl: `${origin}${url.pathname}`,
         robots: 'noindex, nofollow',
@@ -66,7 +79,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, n
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 160);
-  const title = `${page.title} | ${settings.general.storeName || '13PlayX'}`;
+  const title = `${page.title} | ${settings.general.storeName || '2b SAYS'}`;
   const schemaType =
     page.slug === 'about-us' ? 'AboutPage' : page.slug === 'contact-us' ? 'ContactPage' : 'WebPage';
 
@@ -86,7 +99,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, n
     { name: page.title, item: canonicalUrl },
   ];
 
-  return renderSeoHtml(
+  const response = await renderSeoHtml(
     request,
     env,
     {
@@ -105,4 +118,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, n
     },
     next
   );
+
+  if (!isStaging && response.status === 200) {
+    putEdgeCachedResponse(url.toString(), response, waitUntil);
+  }
+  return response;
 };

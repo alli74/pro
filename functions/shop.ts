@@ -1,14 +1,15 @@
 import { DEFAULT_STORE_SETTINGS, ensureDatabaseInitialized } from './lib/db';
-import { getStoreSettings } from './lib/helpers';
+import { getEdgeCachedResponse, getStoreSettings, putEdgeCachedResponse } from './lib/helpers';
 import {
   buildBreadcrumbJsonLd,
+  isPreviewOrStagingHost,
   renderSeoHtml,
   resolveSiteOrigin,
   toAbsoluteUrl,
 } from './lib/seo';
 import type { Env } from './lib/types';
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) => {
+export const onRequestGet: PagesFunction<Env> = async ({ request, env, next, waitUntil }) => {
   const url = new URL(request.url);
   const origin = resolveSiteOrigin(url, env);
   const langParam = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
@@ -25,6 +26,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
       url.searchParams.get('isBestSeller')?.trim() ||
       url.searchParams.get('onSale')?.trim()
   );
+  const canEdgeCache = !isPreviewOrStagingHost(url.hostname) && !hasFacetedQuery;
+  if (canEdgeCache) {
+    const cached = await getEdgeCachedResponse(url.toString());
+    if (cached) return cached;
+  }
 
   let settings = DEFAULT_STORE_SETTINGS;
   let categoryName = '';
@@ -77,16 +83,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
   const canonicalUrl = `${origin}${canonicalPath}`;
 
   const title = categoryName
-    ? `${categoryName} | ${settings.general.storeName || '13PlayX'}`
+    ? `${categoryName} | ${settings.general.storeName || '2b SAYS'}`
     : isAr
-    ? `المنتجات | ${settings.general.storeName || '13PlayX'}`
-    : `Collector Catalog | ${settings.general.storeName || '13PlayX'}`;
+    ? `المنتجات | ${settings.general.storeName || '2b SAYS'}`
+    : `Collector Catalog | ${settings.general.storeName || '2b SAYS'}`;
 
   const description =
     categoryDescription ||
     (isAr
-      ? 'تصفح جميع مجسمات الشخصيات المصرية الكوميدية بقاعدة صوتية خشبية وميداليات الأبطال ثلاثية الأبعاد من 13PlayX مع التوصيل لجميع المحافظات.'
-      : 'Browse hand-painted Egyptian comedy audio figurines and 3D superhero keychains from 13PlayX Studio.');
+      ? 'تصفح جميع مجسمات الشخصيات المصرية الكوميدية بقاعدة صوتية خشبية وميداليات الأبطال ثلاثية الأبعاد من 2b SAYS مع التوصيل لجميع المحافظات.'
+      : 'Browse hand-painted Egyptian comedy audio figurines and 3D superhero keychains from 2b SAYS — Toys & Games.');
 
   const breadcrumbs = [
     { name: isAr ? 'الرئيسية' : 'Home', item: `${origin}/` },
@@ -117,7 +123,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
 
   const sep = categorySlug ? '&' : '?';
 
-  return renderSeoHtml(
+  const response = await renderSeoHtml(
     request,
     env,
     {
@@ -137,4 +143,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
     },
     next
   );
+
+  if (canEdgeCache && response.status === 200) {
+    putEdgeCachedResponse(url.toString(), response, waitUntil);
+  }
+  return response;
 };

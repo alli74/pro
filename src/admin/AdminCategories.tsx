@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Edit2, Plus, Trash2, Upload, X } from 'lucide-react';
-import { useAdminApi } from './adminApi';
+import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
 import type { Category } from '../types';
 
 export function AdminCategories() {
   const { adminFetch } = useAdminApi();
+  const { can, canAny } = useAdminPermissions();
+  const canCreate = can('categories.create');
+  const canEdit = can('categories.edit');
+  const canDelete = can('categories.delete');
+  const canUpload = canAny(['products.media_upload', 'categories.create', 'categories.edit']);
   const { showToast, refreshStore } = useStore();
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,24 +104,26 @@ export function AdminCategories() {
             Organize collections displayed on the homepage and shop filter.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            setEditing({
-              name: '',
-              slug: '',
-              description: '',
-              image_url: '',
-              sort_order: categories.length + 1,
-              is_visible: 1,
-            })
-          }
-          className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[44px]"
-          style={{ backgroundColor: 'var(--brand-accent)' }}
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Category</span>
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() =>
+              setEditing({
+                name: '',
+                slug: '',
+                description: '',
+                image_url: '',
+                sort_order: categories.length + 1,
+                is_visible: 1,
+              })
+            }
+            className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[44px]"
+            style={{ backgroundColor: 'var(--brand-accent)' }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Category</span>
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -128,17 +135,19 @@ export function AdminCategories() {
       ) : categories.length === 0 ? (
         <div className="p-10 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-3">
           <p className="text-xs text-zinc-500">No categories yet.</p>
-          <button
-            type="button"
-            onClick={() =>
-              setEditing({ name: '', slug: '', description: '', image_url: '', sort_order: 1, is_visible: 1 })
-            }
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
-            style={{ backgroundColor: 'var(--brand-accent)' }}
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add First Category</span>
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() =>
+                setEditing({ name: '', slug: '', description: '', image_url: '', sort_order: 1, is_visible: 1 })
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--brand-accent)' }}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add First Category</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -163,22 +172,26 @@ export function AdminCategories() {
                 <div className="flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800 text-xs">
                   <span className="text-zinc-500 tabular-nums">{cat.product_count || 0} products</span>
                   <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditing({ ...cat })}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer min-h-[36px]"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(cat)}
-                      className="inline-flex items-center justify-center p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer min-w-[36px] min-h-[36px]"
-                      aria-label={`Delete ${cat.name}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ ...cat })}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer min-h-[36px]"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(cat)}
+                        className="inline-flex items-center justify-center p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer min-w-[36px] min-h-[36px]"
+                        aria-label={`Delete ${cat.name}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -187,7 +200,7 @@ export function AdminCategories() {
         </div>
       )}
 
-      {editing && (
+      {editing && (editing.id ? canEdit : canCreate) && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSave}
@@ -249,11 +262,13 @@ export function AdminCategories() {
                   placeholder="/uploads/..."
                   className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono text-zinc-950 dark:text-white"
                 />
-                <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{uploading ? 'Uploading...' : 'Upload'}</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-                </label>
+                {canUpload && (
+                  <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploading ? 'Uploading...' : 'Upload'}</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                  </label>
+                )}
               </div>
             </div>
 
@@ -298,7 +313,7 @@ export function AdminCategories() {
         </div>
       )}
 
-      {deleteTarget && (
+      {deleteTarget && canDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
             <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">Delete Category?</h3>

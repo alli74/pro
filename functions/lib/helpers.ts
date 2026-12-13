@@ -1,3 +1,4 @@
+import { signProofUrl } from './auth';
 import { DEFAULT_STORE_SETTINGS } from './db';
 import type {
   Coupon,
@@ -9,17 +10,101 @@ import type {
   ProductImage,
   ProductSpec,
   ProductVariant,
+  RefundStatus,
   StoreSettings,
 } from './types';
 
-export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
-  const row = await db
-    .prepare('SELECT value_json FROM store_settings WHERE key = ?')
-    .bind('store_settings')
-    .first<{ value_json: string }>();
-  if (!row) return DEFAULT_STORE_SETTINGS;
+export const MAX_MONEY_AMOUNT = 100_000_000;
+
+export function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function isValidCalendarDate(raw: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const [yStr, mStr, dStr] = raw.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+}
+
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function computeOrderFinancialsRow(o: Record<string, unknown>) {
+  const total = roundMoney(Math.max(0, Number(o.total_amount || 0)));
+  const dueNow =
+    o.amount_due_now !== null &&
+    o.amount_due_now !== undefined &&
+    Number.isFinite(Number(o.amount_due_now)) &&
+    Number(o.amount_due_now) >= 0
+      ? Math.min(total, roundMoney(Number(o.amount_due_now)))
+      : o.payment_plan === 'full_100'
+      ? total
+      : Math.round(total * 0.5);
+  const remainingCod = roundMoney(Math.max(0, total - dueNow));
+  const orderStatus = String(o.order_status || '');
+  const paymentStatus = String(o.payment_status || '');
+  const refundStatus = String(o.refund_status || (orderStatus === 'refunded' ? 'executed' : 'none'));
+  const isCancelled = orderStatus === 'cancelled';
+  const isFullRefunded = orderStatus === 'refunded';
+  const isActive = !isCancelled && !isFullRefunded;
+  const codSettled = Boolean(Number(o.cod_settled || 0)) && isActive;
+  const depositCollected = isActive && paymentStatus === 'paid' ? dueNow : 0;
+  const codCollected = isActive && remainingCod > 0 && codSettled ? remainingCod : 0;
+  const confirmedPaidGross = roundMoney(depositCollected + codCollected);
+
+  let executedRefund = 0;
+  const recordedRefund = Number(o.refunded_amount || 0);
+  if (isFullRefunded) {
+    if (Number.isFinite(recordedRefund) && recordedRefund > 0) {
+      executedRefund = roundMoney(Math.min(total, recordedRefund));
+    } else if (paymentStatus === 'refunded') {
+      executedRefund = dueNow;
+    }
+  } else if (isActive && refundStatus === 'executed') {
+    if (Number.isFinite(recordedRefund) && recordedRefund > 0) {
+      executedRefund = roundMoney(Math.min(confirmedPaidGross, recordedRefund));
+    }
+  }
+
+  const netOrderSales = isActive ? roundMoney(Math.max(0, total - executedRefund)) : 0;
+  const collectedCash = isActive ? roundMoney(Math.max(0, confirmedPaidGross - executedRefund)) : 0;
+  const pendingPrepayment = isActive && paymentStatus !== 'paid' ? dueNow : 0;
+  const pendingCod = isActive && remainingCod > 0 && !codSettled ? remainingCod : 0;
+
+  return {
+    total,
+    dueNow,
+    remainingCod,
+    isActive,
+    isCancelled,
+    isFullRefunded,
+    codSettled,
+    depositCollected,
+    codCollected,
+    confirmedPaidGross,
+    executedRefund,
+    netOrderSales,
+    collectedCash,
+    pendingPrepayment,
+    pendingCod,
+  };
+}
+
+export function parseStoreSettingsJson(raw?: string | null): StoreSettings {
+  if (!raw) return DEFAULT_STORE_SETTINGS;
   try {
-    const parsed = JSON.parse(row.value_json) as Partial<StoreSettings>;
+    const parsed = JSON.parse(raw) as Partial<StoreSettings>;
     return {
       general: { ...DEFAULT_STORE_SETTINGS.general, ...(parsed.general || {}) },
       payment: { ...DEFAULT_STORE_SETTINGS.payment, ...(parsed.payment || {}) },
@@ -39,10 +124,117 @@ export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
   }
 }
 
+export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
+  const row = await db
+    .prepare('SELECT value_json FROM store_settings WHERE key = ?')
+    .bind('store_settings')
+    .first<{ value_json: string }>();
+  return parseStoreSettingsJson(row?.value_json);
+}
+
+// =========================================================================
+// Cloudflare Edge Cache Helpers (Zero D1 reads on public storefront cache HIT)
+// =========================================================================
+function getCloudflareDefaultCache(): Cache | null {
+  try {
+    const c = typeof caches !== 'undefined' ? (caches as unknown as { default?: Cache }).default : undefined;
+    return c || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getEdgeCachedResponse(cacheUrl: string): Promise<Response | null> {
+  const cache = getCloudflareDefaultCache();
+  if (!cache) return null;
+  try {
+    const hit = await cache.match(new Request(cacheUrl, { method: 'GET' }));
+    if (!hit) return null;
+    const headers = new Headers(hit.headers);
+    headers.set('X-Cache-Status', 'HIT');
+    return new Response(hit.body, { status: hit.status, headers });
+  } catch {
+    return null;
+  }
+}
+
+export function putEdgeCachedResponse(
+  cacheUrl: string,
+  response: Response,
+  waitUntil?: (p: Promise<unknown>) => void
+): void {
+  const cache = getCloudflareDefaultCache();
+  if (!cache) return;
+  const writePromise = cache.put(new Request(cacheUrl, { method: 'GET' }), response.clone()).catch(() => {});
+  if (waitUntil) {
+    waitUntil(writePromise);
+  }
+}
+
+export function purgeStorefrontEdgeCache(
+  origin: string,
+  extraPaths: string[] = [],
+  waitUntil?: (p: Promise<unknown>) => void
+): void {
+  const cache = getCloudflareDefaultCache();
+  if (!cache) return;
+  const urls = Array.from(
+    new Set([
+      `${origin}/api/store/bootstrap`,
+      `${origin}/api/store/products`,
+      `${origin}/`,
+      `${origin}/shop`,
+      `${origin}/sitemap.xml`,
+      ...extraPaths.map((p) => (p.startsWith('http') ? p : `${origin}${p.startsWith('/') ? '' : '/'}${p}`)),
+    ])
+  );
+  const purgePromise = Promise.all(
+    urls.map((u) => cache.delete(new Request(u, { method: 'GET' })).catch(() => false))
+  );
+  if (waitUntil) {
+    waitUntil(purgePromise);
+  }
+}
+
+export async function recalculateCustomerStatsD1(db: D1Database, customerId: number | null): Promise<void> {
+  if (!customerId) return;
+  try {
+    const stats = await db
+      .prepare(`
+        SELECT
+          COUNT(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN 1 END) as active_cnt,
+          COUNT(CASE WHEN order_status = 'refunded' THEN 1 END) as returned_cnt,
+          COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'refunded') THEN MAX(0, total_amount - CASE WHEN refund_status = 'executed' THEN COALESCE(refunded_amount, 0) ELSE 0 END) ELSE 0 END), 0) as total_spent,
+          MAX(created_at) as last_order_at
+        FROM orders
+        WHERE customer_id = ?
+      `)
+      .bind(customerId)
+      .first<{ active_cnt: number; returned_cnt: number; total_spent: number; last_order_at: string | null }>();
+    if (stats) {
+      await db
+        .prepare(
+          'UPDATE customers SET orders_count = ?, returned_orders_count = ?, total_spent = ?, last_order_at = COALESCE(?, last_order_at) WHERE id = ?'
+        )
+        .bind(
+          Number(stats.active_cnt || 0),
+          Number(stats.returned_cnt || 0),
+          Number(stats.total_spent || 0),
+          stats.last_order_at,
+          customerId
+        )
+        .run();
+    }
+  } catch {
+    // Non-fatal stats refresh
+  }
+}
+
 function mapProductRow(
   row: Record<string, unknown>,
   images: ProductImage[],
-  variants: ProductVariant[]
+  variants: ProductVariant[],
+  ratingInfo?: { averageRating: number; reviewsCount: number }
 ): Product {
   let specifications: ProductSpec[] = [];
   try {
@@ -70,6 +262,7 @@ function mapProductRow(
     full_description: String(row.full_description || ''),
     regular_price: Number(row.regular_price),
     sale_price: row.sale_price !== null && row.sale_price !== undefined ? Number(row.sale_price) : null,
+    cost_price: Number(row.cost_price || 0),
     stock_quantity: Number(row.stock_quantity),
     low_stock_threshold: Number(row.low_stock_threshold ?? 5),
     status: String(row.status) as Product['status'],
@@ -87,6 +280,8 @@ function mapProductRow(
     tags,
     sales_count: Number(row.sales_count || 0),
     views_count: Number(row.views_count || 0),
+    average_rating: ratingInfo?.averageRating ?? 0,
+    reviews_count: ratingInfo?.reviewsCount ?? 0,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
   };
@@ -99,12 +294,13 @@ export async function hydrateProducts(db: D1Database, rows: Array<Record<string,
 
   const imgMap = new Map<number, ProductImage[]>();
   const varMap = new Map<number, ProductVariant[]>();
+  const ratingMap = new Map<number, { averageRating: number; reviewsCount: number }>();
 
   const ID_CHUNK = 80;
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const chunk = ids.slice(i, i + ID_CHUNK);
     const placeholders = chunk.map(() => '?').join(',');
-    const [imgsRes, varsRes] = await db.batch([
+    const [imgsRes, varsRes, reviewsRes] = await db.batch([
       db
         .prepare(
           `SELECT id, product_id, image_url, sort_order, is_primary FROM product_images WHERE product_id IN (${placeholders}) ORDER BY is_primary DESC, sort_order ASC, id ASC`
@@ -113,6 +309,11 @@ export async function hydrateProducts(db: D1Database, rows: Array<Record<string,
       db
         .prepare(
           `SELECT id, product_id, name, option_value, price_delta, stock_quantity, sku_suffix FROM product_variants WHERE product_id IN (${placeholders}) ORDER BY id ASC`
+        )
+        .bind(...chunk),
+      db
+        .prepare(
+          `SELECT product_id, COUNT(*) as cnt, AVG(rating) as avg_rating FROM product_reviews WHERE status = 'approved' AND product_id IN (${placeholders}) GROUP BY product_id`
         )
         .bind(...chunk),
     ]);
@@ -130,11 +331,18 @@ export async function hydrateProducts(db: D1Database, rows: Array<Record<string,
       list.push(v);
       varMap.set(pid, list);
     }
+
+    for (const rev of (reviewsRes.results || []) as Array<{ product_id: number; cnt: number; avg_rating: number }>) {
+      const pid = Number(rev.product_id);
+      const cnt = Number(rev.cnt || 0);
+      const avg = cnt > 0 ? Math.round(Number(rev.avg_rating || 0) * 10) / 10 : 0;
+      ratingMap.set(pid, { averageRating: avg, reviewsCount: cnt });
+    }
   }
 
   return rows.map((row) => {
     const pid = Number(row.id);
-    return mapProductRow(row, imgMap.get(pid) || [], varMap.get(pid) || []);
+    return mapProductRow(row, imgMap.get(pid) || [], varMap.get(pid) || [], ratingMap.get(pid));
   });
 }
 
@@ -167,6 +375,25 @@ function mapOrderRow(
   items: OrderItem[],
   tracking_events: OrderTrackingEvent[]
 ): Order {
+  const totalAmount = Number(row.total_amount);
+  const amountDueNow =
+    row.amount_due_now !== null &&
+    row.amount_due_now !== undefined &&
+    Number.isFinite(Number(row.amount_due_now)) &&
+    Number(row.amount_due_now) >= 0
+      ? Math.min(totalAmount, Number(row.amount_due_now))
+      : row.payment_plan === 'full_100'
+      ? totalAmount
+      : Math.round(totalAmount * 0.5);
+
+  let whatsappLogs: Order['whatsapp_logs'] = [];
+  try {
+    const parsed = JSON.parse(String(row.whatsapp_logs_json || '[]'));
+    if (Array.isArray(parsed)) whatsappLogs = parsed;
+  } catch {
+    whatsappLogs = [];
+  }
+
   return {
     id: Number(row.id),
     order_number: String(row.order_number),
@@ -182,28 +409,39 @@ function mapOrderRow(
     discount_amount: Number(row.discount_amount || 0),
     coupon_code: row.coupon_code ? String(row.coupon_code) : null,
     shipping_cost: Number(row.shipping_cost || 0),
-    total_amount: Number(row.total_amount),
+    total_amount: totalAmount,
     payment_method: String(row.payment_method) as Order['payment_method'],
+    payment_method_label: row.payment_method_label ? String(row.payment_method_label) : undefined,
     payment_plan: (row.payment_plan === 'full_100' ? 'full_100' : 'deposit_50') as Order['payment_plan'],
-    amount_due_now:
-      row.amount_due_now !== null &&
-      row.amount_due_now !== undefined &&
-      Number.isFinite(Number(row.amount_due_now)) &&
-      Number(row.amount_due_now) >= 0
-        ? Math.min(Number(row.total_amount), Number(row.amount_due_now))
-        : row.payment_plan === 'full_100'
-        ? Number(row.total_amount)
-        : Math.round(Number(row.total_amount) * 0.5),
+    amount_due_now: amountDueNow,
+    remaining_amount: Math.max(0, totalAmount - amountDueNow),
     payment_status: String(row.payment_status) as Order['payment_status'],
     order_status: String(row.order_status) as Order['order_status'],
     transaction_ref: row.transaction_ref ? String(row.transaction_ref) : null,
     payment_proof_url: row.payment_proof_url ? String(row.payment_proof_url) : null,
+    payment_proof_hash: row.payment_proof_hash ? String(row.payment_proof_hash) : null,
+    duplicate_proof_warning: row.duplicate_proof_warning ? String(row.duplicate_proof_warning) : null,
+    refunded_amount: Number.isFinite(Number(row.refunded_amount)) ? roundMoney(Math.max(0, Number(row.refunded_amount))) : 0,
+    refund_status: (String(row.refund_status || (String(row.order_status) === 'refunded' ? 'executed' : 'none')) as RefundStatus),
+    refund_reason: String(row.refund_reason || ''),
+    refunded_at: row.refunded_at ? String(row.refunded_at) : null,
+    invoice_ref: String(row.invoice_ref || ''),
+    payment_verified_at: row.payment_verified_at ? String(row.payment_verified_at) : null,
+    fulfilled_at: row.fulfilled_at ? String(row.fulfilled_at) : null,
+    delivered_at: row.delivered_at ? String(row.delivered_at) : null,
     internal_notes: String(row.internal_notes || ''),
     shipping_carrier: String(row.shipping_carrier || ''),
     tracking_code: String(row.tracking_code || ''),
     tracking_note: String(row.tracking_note || ''),
     pdf_report_url: String(row.pdf_report_url || ''),
+    voice_status: (String(row.voice_status || 'awaiting_audio') as Order['voice_status']),
+    voice_note: String(row.voice_note || ''),
+    cod_settled: Boolean(Number(row.cod_settled || 0)),
+    cod_settled_at: row.cod_settled_at ? String(row.cod_settled_at) : null,
+    order_source: (String(row.order_source || 'storefront') as Order['order_source']),
+    whatsapp_logs: whatsappLogs,
     stock_deducted: Number(row.stock_deducted || 0),
+    inventory_returned: Boolean(Number(row.inventory_returned || 0)),
     items,
     tracking_events,
     created_at: String(row.created_at),
@@ -211,11 +449,28 @@ function mapOrderRow(
   };
 }
 
-export async function hydrateOrders(db: D1Database, rows: Array<Record<string, unknown>>): Promise<Order[]> {
+export function sanitizePublicOrder(order: Order): Order {
+  return {
+    ...order,
+    internal_notes: '',
+    whatsapp_logs: [],
+    duplicate_proof_warning: null,
+    payment_proof_hash: null,
+    refund_reason: '',
+  };
+}
+
+export async function hydrateOrders(
+  db: D1Database,
+  rows: Array<Record<string, unknown>>,
+  proofSecret?: string,
+  options?: { includeTrackingEvents?: boolean }
+): Promise<Order[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => Number(r.id)).filter((id) => Number.isFinite(id) && id > 0);
   if (ids.length === 0) return [];
 
+  const includeTrackingEvents = options?.includeTrackingEvents ?? true;
   const itemMap = new Map<number, OrderItem[]>();
   const eventMap = new Map<number, OrderTrackingEvent[]>();
 
@@ -223,14 +478,21 @@ export async function hydrateOrders(db: D1Database, rows: Array<Record<string, u
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const chunk = ids.slice(i, i + ID_CHUNK);
     const placeholders = chunk.map(() => '?').join(',');
-    const [itemsRes, eventsRes] = await db.batch([
+    const batchQueries = [
       db.prepare(`SELECT * FROM order_items WHERE order_id IN (${placeholders}) ORDER BY id ASC`).bind(...chunk),
-      db
-        .prepare(
-          `SELECT * FROM order_tracking_events WHERE order_id IN (${placeholders}) ORDER BY created_at DESC, id DESC`
-        )
-        .bind(...chunk),
-    ]);
+    ];
+    if (includeTrackingEvents) {
+      batchQueries.push(
+        db
+          .prepare(
+            `SELECT * FROM order_tracking_events WHERE order_id IN (${placeholders}) ORDER BY created_at DESC, id DESC`
+          )
+          .bind(...chunk)
+      );
+    }
+    const batchRes = await db.batch(batchQueries);
+    const itemsRes = batchRes[0];
+    const eventsRes = includeTrackingEvents ? batchRes[1] : null;
 
     for (const item of (itemsRes.results || []) as unknown as OrderItem[]) {
       const oid = Number(item.order_id);
@@ -239,22 +501,38 @@ export async function hydrateOrders(db: D1Database, rows: Array<Record<string, u
       itemMap.set(oid, list);
     }
 
-    for (const ev of (eventsRes.results || []) as unknown as OrderTrackingEvent[]) {
-      const oid = Number(ev.order_id);
-      const list = eventMap.get(oid) || [];
-      list.push(ev);
-      eventMap.set(oid, list);
+    if (eventsRes) {
+      for (const ev of (eventsRes.results || []) as unknown as OrderTrackingEvent[]) {
+        const oid = Number(ev.order_id);
+        const list = eventMap.get(oid) || [];
+        list.push(ev);
+        eventMap.set(oid, list);
+      }
     }
   }
 
-  return rows.map((row) => {
+  const mapped = rows.map((row) => {
     const oid = Number(row.id);
     return mapOrderRow(row, itemMap.get(oid) || [], eventMap.get(oid) || []);
   });
+
+  if (proofSecret) {
+    for (const order of mapped) {
+      if (order.payment_proof_url) {
+        order.payment_proof_url = await signProofUrl(order.payment_proof_url, proofSecret);
+      }
+    }
+  }
+
+  return mapped;
 }
 
-export async function hydrateOrder(db: D1Database, row: Record<string, unknown>): Promise<Order> {
-  const list = await hydrateOrders(db, [row]);
+export async function hydrateOrder(
+  db: D1Database,
+  row: Record<string, unknown>,
+  proofSecret?: string
+): Promise<Order> {
+  const list = await hydrateOrders(db, [row], proofSecret);
   return list[0];
 }
 

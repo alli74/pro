@@ -40,14 +40,14 @@ export function Footer() {
                 className="inline-flex items-center gap-3 py-0.5 group"
               >
                 <img
-                  src={safeImageSrc(general?.logoUrl) || '/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg'}
-                  alt={`${general?.storeName || 'bimmypo'} logo`}
-                  width={32}
-                  height={32}
-                  className="w-8 h-8 rounded-none object-cover bg-black ring-1 ring-neutral-900/15"
+                  src={safeImageSrc(general?.logoUrl) || '/assets/aistudio/image_e5ac2ea5.png'}
+                  alt={`${general?.storeName || '2b SAYS'} logo`}
+                  width={40}
+                  height={50}
+                  className="w-10 h-12 rounded-none object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10"
                 />
-                <span className="font-editorial text-2xl font-medium text-[#111111] tracking-[0.22em] uppercase">
-                  {general?.storeName || 'bimmypo'}
+                <span className="font-editorial text-2xl font-medium text-[#111111] tracking-[0.14em]">
+                  {general?.storeName || '2b SAYS'}
                 </span>
               </a>
               {general?.tagline?.trim() && (
@@ -216,7 +216,7 @@ export function Footer() {
 
         <div className="mt-14 pt-6 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-neutral-500">
           <p className="font-mono tracking-wide">
-            © {new Date().getFullYear()} {(general?.storeName || 'bimmypo').toUpperCase()}. {t('allRights')}
+            © {new Date().getFullYear()} {general?.storeName || '2b SAYS'}. {t('allRights')}
           </p>
           <div className="flex items-center gap-6 text-[11px] uppercase tracking-[0.16em] font-medium">
             {(() => {

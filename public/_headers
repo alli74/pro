@@ -17,24 +17,36 @@
 /favicon.ico
   Cache-Control: public, max-age=604800
 
-# Block search engines from indexing private, admin, transactional, or API endpoints
+# Block search engines and shared proxies from indexing or caching private, admin, transactional, or API endpoints
 /admin
   X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
 
 /admin/*
   X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
 
 /checkout
   X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
 
 /wishlist
   X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
 
 /track-order
   X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
 
 /order-confirmation/*
   X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
 
 /api/*
   X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
+
+/uploads/proofs/*
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex, nofollow, noarchive
+  X-Content-Type-Options: nosniff

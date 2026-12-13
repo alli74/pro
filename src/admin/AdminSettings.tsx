@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Trash2, Upload } from 'lucide-react';
-import { useAdminApi } from './adminApi';
+import { Lock, Save, Trash2, Upload } from 'lucide-react';
+import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import type { StoreSettings } from '../types';
 import { safeImageSrc } from '../utils/urlSafety';
@@ -9,18 +9,29 @@ type SettingsTab = 'general' | 'payment' | 'shipping' | 'appearance' | 'seo' | '
 
 export function AdminSettings() {
   const { adminFetch } = useAdminApi();
+  const { can } = useAdminPermissions();
+  const canViewSettings = can('settings.view');
+  const canEditSettings = can('settings.edit');
+  const canPaymentConfig = can('settings.payment_config');
+  const canViewNewsletter = can('newsletter.view');
+  const canDeleteNewsletter = can('newsletter.delete');
+  const canAccessSettingsTabs = canViewSettings || canEditSettings || canPaymentConfig;
   const { showToast, refreshStore } = useStore();
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [subscribers, setSubscribers] = useState<Array<{ id: number; email: string; created_at: string }>>([]);
-  const [tab, setTab] = useState<SettingsTab>('general');
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<SettingsTab>(canAccessSettingsTabs ? 'general' : 'newsletter');
   const [saving, setSaving] = useState(false);
   const [newGovName, setNewGovName] = useState('');
   const [newGovRate, setNewGovRate] = useState('80');
 
   useEffect(() => {
+    setLoading(true);
     Promise.all([
-      adminFetch<StoreSettings>('/api/admin/settings'),
-      adminFetch<Array<{ id: number; email: string; created_at: string }>>('/api/admin/newsletter'),
+      canAccessSettingsTabs ? adminFetch<StoreSettings>('/api/admin/settings') : Promise.resolve(null),
+      canViewNewsletter
+        ? adminFetch<Array<{ id: number; email: string; created_at: string }>>('/api/admin/newsletter')
+        : Promise.resolve([]),
     ])
       .then(([s, subs]) => {
         setSettings(s);
@@ -28,20 +39,42 @@ export function AdminSettings() {
       })
       .catch((err) => {
         showToast(err instanceof Error ? err.message : 'Failed to load store settings.', 'error');
-      });
-  }, []);
+      })
+      .finally(() => setLoading(false));
+  }, [canAccessSettingsTabs, canViewNewsletter]);
 
-  if (!settings) {
+  useEffect(() => {
+    if (!canAccessSettingsTabs && canViewNewsletter && tab !== 'newsletter') {
+      setTab('newsletter');
+    } else if (!canViewNewsletter && tab === 'newsletter' && canAccessSettingsTabs) {
+      setTab('general');
+    }
+  }, [canAccessSettingsTabs, canViewNewsletter, tab]);
+
+  if (loading || (canAccessSettingsTabs && !settings)) {
     return <div className="py-12 text-center text-sm text-zinc-500">Loading store settings...</div>;
   }
 
+  const canSaveActiveTab = tab === 'payment' ? canPaymentConfig : canEditSettings;
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!settings || !canSaveActiveTab) return;
     setSaving(true);
     try {
+      const payload: Partial<StoreSettings> = {};
+      if (canEditSettings) {
+        payload.general = settings.general;
+        payload.shipping = settings.shipping;
+        payload.appearance = settings.appearance;
+        payload.seo = settings.seo;
+      }
+      if (canPaymentConfig) {
+        payload.payment = settings.payment;
+      }
       const updated = await adminFetch<StoreSettings>('/api/admin/settings', {
         method: 'PUT',
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       setSettings(updated);
       await refreshStore();
@@ -55,7 +88,7 @@ export function AdminSettings() {
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'logo' | 'og' | 'instapayQr') => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !settings) return;
     try {
       const fd = new FormData();
       fd.append('file', file);
@@ -99,13 +132,17 @@ export function AdminSettings() {
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 w-max">
           {(
             [
-              ['general', 'General'],
-              ['payment', 'Payment (InstaPay / WA)'],
-              ['shipping', 'Shipping Matrix'],
-              ['appearance', 'Appearance'],
-              ['seo', 'SEO'],
-              ['newsletter', `Subscribers (${subscribers.length})`],
-            ] as const
+              ...(canAccessSettingsTabs
+                ? ([
+                    ['general', 'General'],
+                    ['payment', 'Payment (InstaPay / WA)'],
+                    ['shipping', 'Shipping Matrix'],
+                    ['appearance', 'Appearance'],
+                    ['seo', 'SEO'],
+                  ] as const)
+                : []),
+              ...(canViewNewsletter ? ([['newsletter', `Subscribers (${subscribers.length})`]] as const) : []),
+            ] as ReadonlyArray<readonly [SettingsTab, string]>
           ).map(([key, label]) => (
             <button
               key={key}
@@ -137,26 +174,28 @@ export function AdminSettings() {
                       <p className="font-medium text-xs text-zinc-950 dark:text-white truncate">{sub.email}</p>
                       <p className="text-[11px] font-mono text-zinc-500 mt-0.5">{sub.created_at}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteSubscriber(sub.id)}
-                      className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
-                      aria-label={`Remove ${sub.email}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canDeleteNewsletter && (
+                      <button
+                        type="button"
+                        onClick={() => deleteSubscriber(sub.id)}
+                        className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
+                        aria-label={`Remove ${sub.email}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
 
               {/* Desktop Table */}
-              <div className="hidden md:block">
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-start text-xs">
                   <thead className="bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
                     <tr>
                       <th className="p-3.5 text-start">Email Address</th>
                       <th className="p-3.5 text-start">Subscribed At</th>
-                      <th className="p-3.5 text-end">Remove</th>
+                      {canDeleteNewsletter && <th className="p-3.5 text-end">Remove</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -164,15 +203,17 @@ export function AdminSettings() {
                       <tr key={sub.id}>
                         <td className="p-3.5 font-medium text-zinc-950 dark:text-white">{sub.email}</td>
                         <td className="p-3.5 font-mono text-zinc-500">{sub.created_at}</td>
-                        <td className="p-3.5 text-end">
-                          <button
-                            type="button"
-                            onClick={() => deleteSubscriber(sub.id)}
-                            className="text-red-600 hover:text-red-500 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4 inline" />
-                          </button>
-                        </td>
+                        {canDeleteNewsletter && (
+                          <td className="p-3.5 text-end">
+                            <button
+                              type="button"
+                              onClick={() => deleteSubscriber(sub.id)}
+                              className="text-red-600 hover:text-red-500 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4 inline" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -181,13 +222,13 @@ export function AdminSettings() {
             </>
           )}
         </div>
-      ) : (
+      ) : settings ? (
         <form
           onSubmit={handleSave}
           className="p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5 text-xs"
         >
           {tab === 'general' && (
-            <div className="grid sm:grid-cols-2 gap-4">
+            <fieldset disabled={!canEditSettings} className="grid sm:grid-cols-2 gap-4 min-w-0">
               <div>
                 <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Store Name</label>
                 <input
@@ -224,7 +265,9 @@ export function AdminSettings() {
                     setSettings({
                       ...settings,
                       general: { ...settings.general, whatsapp: e.target.value },
-                      payment: { ...settings.payment, whatsappNumber: e.target.value },
+                      ...(canPaymentConfig
+                        ? { payment: { ...settings.payment, whatsappNumber: e.target.value } }
+                        : {}),
                     })
                   }
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
@@ -245,8 +288,8 @@ export function AdminSettings() {
                   {safeImageSrc(settings.general.logoUrl) && (
                     <img
                       src={safeImageSrc(settings.general.logoUrl)}
-                      alt="Logo"
-                      className="w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-black object-cover shrink-0"
+                      alt="2b SAYS Logo"
+                      className="w-10 h-12 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-[#F3F0EE] object-contain shrink-0"
                     />
                   )}
                   <input
@@ -255,11 +298,13 @@ export function AdminSettings() {
                     onChange={(e) => setSettings({ ...settings, general: { ...settings.general, logoUrl: e.target.value } })}
                     className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
                   />
-                  <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Upload</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e, 'logo')} />
-                  </label>
+                  {canEditSettings && (
+                    <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e, 'logo')} />
+                    </label>
+                  )}
                 </div>
               </div>
               <div className="sm:col-span-2">
@@ -298,12 +343,19 @@ export function AdminSettings() {
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                 />
               </div>
-            </div>
+            </fieldset>
           )}
 
           {tab === 'payment' && (
-            <div className="space-y-6">
-              <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
+            <div className="space-y-4">
+              {!canPaymentConfig && (
+                <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-medium">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>Payment receiving accounts and checkout toggles are read-only. Modifying them requires the Payment Configuration permission.</span>
+                </div>
+              )}
+              <fieldset disabled={!canPaymentConfig} className="space-y-6 min-w-0">
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
                 <label className="flex items-center gap-2.5 font-semibold text-sm text-zinc-950 dark:text-white cursor-pointer">
                   <input
                     type="checkbox"
@@ -385,16 +437,18 @@ export function AdminSettings() {
                           }
                           className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
                         />
-                        <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Upload</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => handleLogoUpload(e, 'instapayQr')}
-                          />
-                        </label>
+                        {canPaymentConfig && (
+                          <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => handleLogoUpload(e, 'instapayQr')}
+                            />
+                          </label>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -419,22 +473,23 @@ export function AdminSettings() {
                   <input
                     type="text"
                     value={settings.payment.whatsappNumber}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        payment: { ...settings.payment, whatsappNumber: e.target.value },
-                        general: { ...settings.general, whatsapp: e.target.value },
-                      })
-                    }
-                    className="w-full max-w-sm h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
-                  />
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          payment: { ...settings.payment, whatsappNumber: e.target.value },
+                          ...(canEditSettings ? { general: { ...settings.general, whatsapp: e.target.value } } : {}),
+                        })
+                      }
+                      className="w-full max-w-sm h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
+                    />
+                  </div>
                 </div>
-              </div>
+              </fieldset>
             </div>
           )}
 
           {tab === 'shipping' && (
-            <div className="space-y-5">
+            <fieldset disabled={!canEditSettings} className="space-y-5 min-w-0">
               <div className="grid sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Default Rate (EGP)</label>
@@ -477,6 +532,60 @@ export function AdminSettings() {
               </div>
 
               <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-zinc-950 dark:text-white">
+                      Bosta (بوسطة) — Official Egypt Delivery Tariff
+                    </p>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                      Cairo &amp; Giza: 97 EGP • Alexandria: 102 EGP • Delta &amp; Canal: 110 EGP • Upper Egypt &amp; Red Sea: 124 EGP (editable anytime)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettings({
+                        ...settings,
+                        shipping: {
+                          ...settings.shipping,
+                          defaultCost: 97,
+                          governorateRates: {
+                            Cairo: 97,
+                            Giza: 97,
+                            Alexandria: 102,
+                            Qalyubia: 110,
+                            Sharqia: 110,
+                            Dakahlia: 110,
+                            Gharbia: 110,
+                            Monufia: 110,
+                            Beheira: 110,
+                            'Kafr El Sheikh': 110,
+                            Damietta: 110,
+                            'Port Said': 110,
+                            Suez: 110,
+                            Ismailia: 110,
+                            Fayoum: 124,
+                            'Beni Suef': 124,
+                            Minya: 124,
+                            Assiut: 124,
+                            Sohag: 124,
+                            Qena: 124,
+                            Luxor: 124,
+                            Aswan: 124,
+                            'Red Sea': 124,
+                            Matrouh: 124,
+                            'South Sinai': 124,
+                            'North Sinai': 124,
+                            'New Valley': 124,
+                          },
+                        },
+                      })
+                    }
+                    className="h-8 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-semibold text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                  >
+                    Apply Bosta Official Rates
+                  </button>
+                </div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <h3 className="font-semibold text-zinc-950 dark:text-white">Governorate Shipping Rates (EGP)</h3>
                   <div className="grid grid-cols-12 gap-2 w-full sm:w-auto">
@@ -560,11 +669,11 @@ export function AdminSettings() {
                   ))}
                 </div>
               </div>
-            </div>
+            </fieldset>
           )}
 
           {tab === 'appearance' && (
-            <div className="space-y-4">
+            <fieldset disabled={!canEditSettings} className="space-y-4 min-w-0">
               <div className="w-full max-w-sm">
                 <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Brand Accent Color</label>
                 <div className="flex items-center gap-3">
@@ -606,11 +715,11 @@ export function AdminSettings() {
                 />
                 <span>Show "Demo Preview" notice bar on storefront for sample catalog items</span>
               </label>
-            </div>
+            </fieldset>
           )}
 
           {tab === 'seo' && (
-            <div className="space-y-4">
+            <fieldset disabled={!canEditSettings} className="space-y-4 min-w-0">
               <div>
                 <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Meta Title</label>
                 <input
@@ -645,29 +754,33 @@ export function AdminSettings() {
                     onChange={(e) => setSettings({ ...settings, seo: { ...settings.seo, ogImage: e.target.value } })}
                     className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
                   />
-                  <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Upload</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e, 'og')} />
-                  </label>
+                  {canEditSettings && (
+                    <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e, 'og')} />
+                    </label>
+                  )}
                 </div>
               </div>
-            </div>
+            </fieldset>
           )}
 
-          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex justify-end">
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[42px]"
-              style={{ backgroundColor: 'var(--brand-accent)' }}
-            >
-              <Save className="w-4 h-4" />
-              <span>{saving ? 'Saving...' : 'Save Store Settings'}</span>
-            </button>
-          </div>
+          {canSaveActiveTab && (
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[42px]"
+                style={{ backgroundColor: 'var(--brand-accent)' }}
+              >
+                <Save className="w-4 h-4" />
+                <span>{saving ? 'Saving...' : 'Save Store Settings'}</span>
+              </button>
+            </div>
+          )}
         </form>
-      )}
+      ) : null}
     </div>
   );
 }

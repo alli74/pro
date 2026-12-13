@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ArrowUpRight, RefreshCw, Truck, Wallet } from 'lucide-react';
-import { canAccessModule, useAdminApi, useAdminLiveSync, type AdminModuleKey } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions, type AdminModuleKey } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { getOrderStatusLabel } from '../i18n';
 import { formatOrderPaymentMethod } from '../components/OrderReportSheet';
@@ -9,19 +9,19 @@ import { ResilientImage } from '../components/ResilientImage';
 
 interface OverviewResponse {
   kpis: {
-    totalSales: number;
-    paidRevenue: number;
-    totalOrders: number;
-    newOrders: number;
-    processingOrders: number;
-    completedOrders: number;
-    cancelledOrders: number;
-    totalProducts: number;
-    outOfStockProducts: number;
-    lowStockProducts: number;
-    totalCustomers: number;
+    totalSales?: number;
+    paidRevenue?: number;
+    totalOrders?: number;
+    newOrders?: number;
+    processingOrders?: number;
+    completedOrders?: number;
+    cancelledOrders?: number;
+    totalProducts?: number;
+    outOfStockProducts?: number;
+    lowStockProducts?: number;
+    totalCustomers?: number;
   };
-  chartSeries: Array<{ day: string; orders: number; revenue: number }>;
+  chartSeries: Array<{ day: string; orders?: number; revenue?: number }>;
   recentOrders: Order[];
   bestSellingProducts: Array<{
     id: number;
@@ -46,10 +46,16 @@ interface OverviewResponse {
 
 export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: AdminModuleKey) => void }) {
   const { adminFetch } = useAdminApi();
-  const { lang, t, adminUser } = useStore();
-  const canAccess = (mod: AdminModuleKey) => (adminUser ? canAccessModule(adminUser.role, mod) : false);
+  const { can, canAny, canAccessModule } = useAdminPermissions();
+  const { lang, t } = useStore();
+  const canAccess = canAccessModule;
+  const canFetchFinanceSnapshot = canAny([
+    'finance.metrics.revenue',
+    'finance.metrics.profit',
+    'finance.metrics.cod',
+  ]);
   const [data, setData] = useState<OverviewResponse | null>(null);
-  const [finance, setFinance] = useState<FinanceSummary | null>(null);
+  const [finance, setFinance] = useState<Partial<FinanceSummary> | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -60,7 +66,9 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
     try {
       const [res, fin] = await Promise.all([
         adminFetch<OverviewResponse>('/api/admin/overview'),
-        adminFetch<FinanceSummary>('/api/admin/finance/summary').catch(() => null),
+        canFetchFinanceSnapshot
+          ? adminFetch<Partial<FinanceSummary>>('/api/admin/finance/summary').catch(() => null)
+          : Promise.resolve(null),
       ]);
       setData(res);
       setFinance(fin);
@@ -71,7 +79,7 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [adminFetch]);
+  }, [adminFetch, canFetchFinanceSnapshot]);
 
   useEffect(() => {
     void load(false);
@@ -115,21 +123,56 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
   const { kpis, chartSeries, recentOrders, bestSellingProducts, lowStockAlerts, recentActivities } = data;
 
   const isAr = lang === 'ar';
-  const kpiCards: Array<{ label: string; value: string; target: AdminModuleKey }> = [
-    { label: isAr ? 'إجمالي المبيعات' : 'Total Sales Value', value: `${kpis.totalSales.toLocaleString()} ${t('currency')}`, target: 'finance' },
-    { label: isAr ? 'الإيرادات المؤكدة' : 'Verified Revenue', value: `${kpis.paidRevenue.toLocaleString()} ${t('currency')}`, target: 'finance' },
-    { label: isAr ? 'إجمالي الطلبات' : 'Total Orders', value: kpis.totalOrders.toLocaleString(), target: 'orders' },
-    { label: isAr ? 'طلبات جديدة / معلقة' : 'New / Pending Orders', value: kpis.newOrders.toLocaleString(), target: 'orders' },
-    { label: isAr ? 'قيد التجهيز' : 'In Processing', value: kpis.processingOrders.toLocaleString(), target: 'tracking' },
-    { label: isAr ? 'طلبات مكتملة' : 'Completed Orders', value: kpis.completedOrders.toLocaleString(), target: 'orders' },
-    { label: isAr ? 'ملغاة / مسترجعة' : 'Cancelled / Refunded', value: kpis.cancelledOrders.toLocaleString(), target: 'orders' },
-    { label: isAr ? 'عدد المنتجات' : 'Catalog Products', value: kpis.totalProducts.toLocaleString(), target: 'products' },
-    { label: isAr ? 'منتجات نفذت' : 'Out of Stock Items', value: kpis.outOfStockProducts.toLocaleString(), target: 'inventory' },
-    { label: isAr ? 'عدد العملاء' : 'Total Customers', value: kpis.totalCustomers.toLocaleString(), target: 'customers' },
-  ];
+  const canSeeRevenue = can('overview.metrics.revenue') && typeof kpis.totalSales === 'number';
+  const canSeeOrdersChart = (can('overview.metrics.orders') || can('orders.view')) && chartSeries.some((c) => typeof c.orders === 'number');
+  const canSeeProductsSection = canAny(['overview.metrics.products', 'products.view', 'inventory.view']);
+  const canSeeActivity = canAny(['overview.activity_feed', 'audit_logs.view']);
 
-  const maxRevenue = Math.max(100, ...chartSeries.map((c) => c.revenue));
-  const maxOrders = Math.max(1, ...chartSeries.map((c) => c.orders));
+  const kpiCards: Array<{ label: string; value: string; target: AdminModuleKey }> = [];
+  if (canSeeRevenue && typeof kpis.totalSales === 'number') {
+    kpiCards.push({ label: isAr ? 'إجمالي المبيعات' : 'Total Sales Value', value: `${kpis.totalSales.toLocaleString()} ${t('currency')}`, target: 'finance' });
+  }
+  if (canSeeRevenue && typeof kpis.paidRevenue === 'number') {
+    kpiCards.push({ label: isAr ? 'الإيرادات المؤكدة' : 'Verified Revenue', value: `${kpis.paidRevenue.toLocaleString()} ${t('currency')}`, target: 'finance' });
+  }
+  if (typeof kpis.totalOrders === 'number') {
+    kpiCards.push({ label: isAr ? 'إجمالي الطلبات' : 'Total Orders', value: kpis.totalOrders.toLocaleString(), target: 'orders' });
+  }
+  if (typeof kpis.newOrders === 'number') {
+    kpiCards.push({ label: isAr ? 'طلبات جديدة / معلقة' : 'New / Pending Orders', value: kpis.newOrders.toLocaleString(), target: 'orders' });
+  }
+  if (typeof kpis.processingOrders === 'number') {
+    kpiCards.push({ label: isAr ? 'قيد التجهيز' : 'In Processing', value: kpis.processingOrders.toLocaleString(), target: 'tracking' });
+  }
+  if (typeof kpis.completedOrders === 'number') {
+    kpiCards.push({ label: isAr ? 'طلبات مكتملة' : 'Completed Orders', value: kpis.completedOrders.toLocaleString(), target: 'orders' });
+  }
+  if (typeof kpis.cancelledOrders === 'number') {
+    kpiCards.push({ label: isAr ? 'ملغاة / مسترجعة' : 'Cancelled / Refunded', value: kpis.cancelledOrders.toLocaleString(), target: 'orders' });
+  }
+  if (typeof kpis.totalProducts === 'number') {
+    kpiCards.push({ label: isAr ? 'عدد المنتجات' : 'Catalog Products', value: kpis.totalProducts.toLocaleString(), target: 'products' });
+  }
+  if (typeof kpis.outOfStockProducts === 'number') {
+    kpiCards.push({ label: isAr ? 'منتجات نفذت' : 'Out of Stock Items', value: kpis.outOfStockProducts.toLocaleString(), target: 'inventory' });
+  }
+  if (typeof kpis.totalCustomers === 'number') {
+    kpiCards.push({ label: isAr ? 'عدد العملاء' : 'Total Customers', value: kpis.totalCustomers.toLocaleString(), target: 'customers' });
+  }
+
+  const availableCashValue =
+    typeof finance?.availableCash === 'number'
+      ? finance.availableCash
+      : typeof finance?.cashInHand === 'number'
+      ? finance.cashInHand
+      : undefined;
+  const showCashInHand = Boolean(finance && can('finance.metrics.revenue') && typeof availableCashValue === 'number');
+  const showPendingCod = Boolean(finance && can('finance.metrics.cod') && typeof finance.pendingCodWithCouriers === 'number');
+  const showNetProfit = Boolean(finance && can('finance.metrics.profit') && typeof finance.netProfit === 'number');
+  const hasFinanceSnapshotCards = showCashInHand || showPendingCod || showNetProfit;
+
+  const maxRevenue = Math.max(100, ...chartSeries.map((c) => Number(c.revenue || 0)));
+  const maxOrders = Math.max(1, ...chartSeries.map((c) => Number(c.orders || 0)));
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -141,8 +184,8 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
             {isAr
-              ? 'إحصائيات مباشرة للطلبات والمخزون والعملاء والخزينة.'
-              : 'Live metrics calculated from orders, inventory, customers, and treasury.'}
+              ? 'إحصائيات مباشرة للطلبات والمخزون والعملاء والأداء المالي.'
+              : 'Live metrics calculated from orders, inventory, customers, and finance.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -153,7 +196,7 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
               className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
             >
               <Wallet className="w-3.5 h-3.5" />
-              <span>{isAr ? 'الخزينة والأرباح' : 'Treasury & Profit'}</span>
+              <span>{isAr ? 'الإدارة المالية' : 'Finance'}</span>
             </button>
           )}
           {canAccess('tracking') && (
@@ -177,43 +220,49 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
         </div>
       </div>
 
-      {/* Live Treasury & Profit Snapshot (if user has finance access) */}
-      {finance && (
+      {/* Live Financial Snapshot (shown strictly for permitted financial metrics) */}
+      {hasFinanceSnapshotCards && finance && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-          <button
-            type="button"
-            onClick={() => onNavigateModule('finance')}
-            className="text-start p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 hover:border-emerald-400 transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-semibold text-emerald-800">{isAr ? 'كاش فعلي في الخزينة' : 'Cash In Hand'}</p>
-            <p className="font-display text-xl font-extrabold text-emerald-950 tabular-nums mt-1">
-              {finance.cashInHand.toLocaleString()} {t('currency')}
-            </p>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateModule('finance')}
-            className="text-start p-4 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-semibold text-amber-800">
-              {isAr ? 'مستحقات معلقة لدى شركات الشحن (COD)' : 'Pending Courier COD'}
-            </p>
-            <p className="font-display text-xl font-extrabold text-amber-950 tabular-nums mt-1">
-              {finance.pendingCodWithCouriers.toLocaleString()} {t('currency')}
-            </p>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateModule('finance')}
-            className="text-start p-4 rounded-xl bg-[#111111] text-white hover:bg-zinc-900 transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-semibold text-zinc-300">
-              {isAr ? 'صافي الربح التقديري (بعد التكلفة والمصاريف)' : 'Estimated Net Profit'}
-            </p>
-            <p className="font-display text-xl font-extrabold tabular-nums mt-1">
-              {finance.netProfit.toLocaleString()} {t('currency')}
-            </p>
-          </button>
+          {showCashInHand && typeof availableCashValue === 'number' && (
+            <button
+              type="button"
+              onClick={() => onNavigateModule('finance')}
+              className="text-start p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 hover:border-emerald-400 transition-colors cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-emerald-800">{isAr ? 'الكاش المتاح فعلياً' : 'Available Cash'}</p>
+              <p className="font-display text-xl font-extrabold text-emerald-950 tabular-nums mt-1">
+                {availableCashValue.toLocaleString()} {t('currency')}
+              </p>
+            </button>
+          )}
+          {showPendingCod && typeof finance.pendingCodWithCouriers === 'number' && (
+            <button
+              type="button"
+              onClick={() => onNavigateModule('finance')}
+              className="text-start p-4 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 transition-colors cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-amber-800">
+                {isAr ? 'معلق مع شركات الشحن (COD)' : 'Pending Courier COD'}
+              </p>
+              <p className="font-display text-xl font-extrabold text-amber-950 tabular-nums mt-1">
+                {finance.pendingCodWithCouriers.toLocaleString()} {t('currency')}
+              </p>
+            </button>
+          )}
+          {showNetProfit && typeof finance.netProfit === 'number' && (
+            <button
+              type="button"
+              onClick={() => onNavigateModule('finance')}
+              className="text-start p-4 rounded-xl bg-[#111111] text-white hover:bg-zinc-900 transition-colors cursor-pointer"
+            >
+              <p className="text-xs font-semibold text-zinc-300">
+                {isAr ? 'صافي الربح (بعد التكلفة والمصاريف)' : 'Net Profit (After Costs & Expenses)'}
+              </p>
+              <p className="font-display text-xl font-extrabold tabular-nums mt-1">
+                {finance.netProfit.toLocaleString()} {t('currency')}
+              </p>
+            </button>
+          )}
         </div>
       )}
 
@@ -243,98 +292,106 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
       </div>
 
       {/* Sales & Orders Charts */}
-      <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
-        <div className="lg:col-span-7 p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5 sm:mb-6">
-            <div>
-              <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                {isAr ? 'إيرادات المبيعات (آخر 14 يومًا)' : 'Sales Revenue (Last 14 Days)'}
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {isAr ? 'اضغط أو مرر على العمود لعرض التفاصيل' : 'Tap or hover any bar for details'}
-              </p>
-            </div>
-            {hoveredIdx !== null && chartSeries[hoveredIdx] && (
-              <div className="sm:text-end tabular-nums">
-                <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{chartSeries[hoveredIdx].day}</p>
-                <p className="text-sm font-bold text-zinc-950 dark:text-white">
-                  {chartSeries[hoveredIdx].revenue.toLocaleString()} {t('currency')} ({chartSeries[hoveredIdx].orders}{' '}
-                  {isAr ? 'طلب' : 'orders'})
-                </p>
-              </div>
-            )}
-          </div>
-
-          {chartSeries.length === 0 ? (
-            <div className="h-44 sm:h-48 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg text-center px-4">
-              {isAr ? 'ستظهر أعمدة المبيعات هنا تلقائيًا عند تسجيل الطلبات.' : 'Orders placed will plot revenue bars here automatically.'}
-            </div>
-          ) : (
-            <div className="h-44 sm:h-48 flex items-end gap-1 sm:gap-2 pt-4">
-              {chartSeries.map((pt, idx) => {
-                const heightPct = Math.max(8, Math.round((pt.revenue / maxRevenue) * 100));
-                return (
-                  <div
-                    key={pt.day}
-                    onMouseEnter={() => setHoveredIdx(idx)}
-                    onMouseLeave={() => setHoveredIdx(null)}
-                    onClick={() => setHoveredIdx(idx)}
-                    className="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer"
-                  >
-                    <div
-                      className="w-full max-w-[36px] rounded-t-md transition-all"
-                      style={{
-                        height: `${heightPct}%`,
-                        backgroundColor: hoveredIdx === idx ? 'var(--brand-accent)' : '#18181B',
-                      }}
-                    />
-                    <span className="text-[9px] sm:text-[10px] font-mono text-zinc-400 mt-1.5 sm:mt-2 truncate max-w-full">
-                      {pt.day.slice(5)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-5 p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-            {isAr ? 'معدل الطلبات اليومي' : 'Orders Volume Chart'}
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4 sm:mb-6">
-            {isAr ? 'توزيع عدد الطلبات حسب اليوم' : 'Daily order count distribution'}
-          </p>
-
-          {chartSeries.length === 0 ? (
-            <div className="h-48 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg">
-              {isAr ? 'لا توجد طلبات مسجلة مؤخرًا.' : 'No recent orders recorded yet.'}
-            </div>
-          ) : (
-            <div className="space-y-3 max-h-48 overflow-y-auto pe-1">
-              {chartSeries.map((pt) => (
-                <div key={pt.day} className="space-y-1">
-                  <div className="flex justify-between text-xs tabular-nums">
-                    <span className="font-mono text-zinc-600 dark:text-zinc-400">{pt.day}</span>
-                    <span className="font-semibold text-zinc-950 dark:text-white">
-                      {pt.orders} {isAr ? 'طلب' : 'orders'}
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${Math.round((pt.orders / maxOrders) * 100)}%`,
-                        backgroundColor: 'var(--brand-accent)',
-                      }}
-                    />
-                  </div>
+      {(canSeeRevenue || canSeeOrdersChart) && (
+        <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
+          {canSeeRevenue && (
+            <div className={`${canSeeOrdersChart ? 'lg:col-span-7' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5 sm:mb-6">
+                <div>
+                  <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                    {isAr ? 'إيرادات المبيعات (آخر 14 يومًا)' : 'Sales Revenue (Last 14 Days)'}
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {isAr ? 'اضغط أو مرر على العمود لعرض التفاصيل' : 'Tap or hover any bar for details'}
+                  </p>
                 </div>
-              ))}
+                {hoveredIdx !== null && chartSeries[hoveredIdx] && (
+                  <div className="sm:text-end tabular-nums">
+                    <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{chartSeries[hoveredIdx].day}</p>
+                    <p className="text-sm font-bold text-zinc-950 dark:text-white">
+                      {Number(chartSeries[hoveredIdx].revenue || 0).toLocaleString()} {t('currency')}
+                      {typeof chartSeries[hoveredIdx].orders === 'number'
+                        ? ` (${chartSeries[hoveredIdx].orders} ${isAr ? 'طلب' : 'orders'})`
+                        : ''}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {chartSeries.length === 0 ? (
+                <div className="h-44 sm:h-48 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg text-center px-4">
+                  {isAr ? 'ستظهر أعمدة المبيعات هنا تلقائيًا عند تسجيل الطلبات.' : 'Orders placed will plot revenue bars here automatically.'}
+                </div>
+              ) : (
+                <div className="h-44 sm:h-48 flex items-end gap-1 sm:gap-2 pt-4">
+                  {chartSeries.map((pt, idx) => {
+                    const heightPct = Math.max(8, Math.round((Number(pt.revenue || 0) / maxRevenue) * 100));
+                    return (
+                      <div
+                        key={pt.day}
+                        onMouseEnter={() => setHoveredIdx(idx)}
+                        onMouseLeave={() => setHoveredIdx(null)}
+                        onClick={() => setHoveredIdx(idx)}
+                        className="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer"
+                      >
+                        <div
+                          className="w-full max-w-[36px] rounded-t-md transition-all"
+                          style={{
+                            height: `${heightPct}%`,
+                            backgroundColor: hoveredIdx === idx ? 'var(--brand-accent)' : '#18181B',
+                          }}
+                        />
+                        <span className="text-[9px] sm:text-[10px] font-mono text-zinc-400 mt-1.5 sm:mt-2 truncate max-w-full">
+                          {pt.day.slice(5)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {canSeeOrdersChart && (
+            <div className={`${canSeeRevenue ? 'lg:col-span-5' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+              <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                {isAr ? 'معدل الطلبات اليومي' : 'Orders Volume Chart'}
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4 sm:mb-6">
+                {isAr ? 'توزيع عدد الطلبات حسب اليوم' : 'Daily order count distribution'}
+              </p>
+
+              {chartSeries.length === 0 ? (
+                <div className="h-48 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg">
+                  {isAr ? 'لا توجد طلبات مسجلة مؤخرًا.' : 'No recent orders recorded yet.'}
+                </div>
+              ) : (
+                <div className="space-y-3 max-h-48 overflow-y-auto pe-1">
+                  {chartSeries.map((pt) => (
+                    <div key={pt.day} className="space-y-1">
+                      <div className="flex justify-between text-xs tabular-nums">
+                        <span className="font-mono text-zinc-600 dark:text-zinc-400">{pt.day}</span>
+                        <span className="font-semibold text-zinc-950 dark:text-white">
+                          {Number(pt.orders || 0)} {isAr ? 'طلب' : 'orders'}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.round((Number(pt.orders || 0) / maxOrders) * 100)}%`,
+                            backgroundColor: 'var(--brand-accent)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
-      </div>
+      )}
 
       {/* Recent Orders + Low Stock Alerts */}
       <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
@@ -437,108 +494,116 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
           </div>
         )}
 
-        <div className={`${canAccess('orders') ? 'lg:col-span-5' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <span>{isAr ? 'تنبيهات نقص المخزون' : 'Low Stock Alerts'}</span>
-            </h2>
-            {canAccess('inventory') && (
-              <button
-                type="button"
-                onClick={() => onNavigateModule('inventory')}
-                className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:underline cursor-pointer"
-              >
-                {isAr ? 'إدارة المخزون' : 'Inventory'}
-              </button>
+        {canSeeProductsSection && (
+          <div className={`${canAccess('orders') ? 'lg:col-span-5' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+                <span>{isAr ? 'تنبيهات نقص المخزون' : 'Low Stock Alerts'}</span>
+              </h2>
+              {canAccess('inventory') && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateModule('inventory')}
+                  className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:underline cursor-pointer"
+                >
+                  {isAr ? 'إدارة المخزون' : 'Inventory'}
+                </button>
+              )}
+            </div>
+
+            {lowStockAlerts.length === 0 ? (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
+                {isAr ? 'مخزون جميع المنتجات في وضع جيد.' : 'All products are healthy in stock.'}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {lowStockAlerts.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden shrink-0">
+                        <ResilientImage src={item.main_image} alt={item.name} className="w-full h-full object-cover" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">{item.name}</p>
+                        <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">{item.sku}</p>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-bold tabular-nums shrink-0 ${
+                        item.stock_quantity <= 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {isAr ? `متبقي ${item.stock_quantity}` : `${item.stock_quantity} left`}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
-
-          {lowStockAlerts.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
-              {isAr ? 'مخزون جميع المنتجات في وضع جيد.' : 'All products are healthy in stock.'}
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {lowStockAlerts.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden shrink-0">
-                      <ResilientImage src={item.main_image} alt={item.name} className="w-full h-full object-cover" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">{item.name}</p>
-                      <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">{item.sku}</p>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-xs font-bold tabular-nums shrink-0 ${
-                      item.stock_quantity <= 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'
-                    }`}
-                  >
-                    {isAr ? `متبقي ${item.stock_quantity}` : `${item.stock_quantity} left`}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Best Selling + Recent Activities */}
-      <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
-        <div className="lg:col-span-6 p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-4">
-            {isAr ? 'المنتجات الأكثر مبيعًا' : 'Best Selling Products'}
-          </h2>
-          <div className="space-y-3">
-            {bestSellingProducts.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden shrink-0">
-                    <ResilientImage src={p.main_image} alt={p.name} className="w-full h-full object-cover" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">{p.name}</p>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                      {(p.sale_price ?? p.regular_price).toLocaleString()} {t('currency')} / {p.stock_quantity}{' '}
-                      {isAr ? 'في المخزون' : 'in stock'}
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs font-bold text-zinc-950 dark:text-white tabular-nums shrink-0">
-                  {p.sales_count} {isAr ? 'مبيعات' : 'sold'}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="lg:col-span-6 p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-4">
-            {isAr ? 'سجل النشاط' : 'Recent Activity Log'}
-          </h2>
-          {recentActivities.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
-              {isAr ? 'لا توجد حركات مسجلة بعد.' : 'No administrative actions recorded yet.'}
-            </p>
-          ) : (
-            <div className="space-y-3 max-h-64 overflow-y-auto pe-1">
-              {recentActivities.map((act) => (
-                <div key={act.id} className="text-xs border-b border-zinc-100 dark:border-zinc-800 pb-2.5 last:border-0">
-                  <div className="flex justify-between text-zinc-900 dark:text-zinc-100 font-medium">
-                    <span>
-                      {act.user_name} / <span className="font-mono">{act.action}</span>
+      {(canSeeProductsSection || canSeeActivity) && (
+        <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
+          {canSeeProductsSection && (
+            <div className={`${canSeeActivity ? 'lg:col-span-6' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+              <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-4">
+                {isAr ? 'المنتجات الأكثر مبيعًا' : 'Best Selling Products'}
+              </h2>
+              <div className="space-y-3">
+                {bestSellingProducts.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden shrink-0">
+                        <ResilientImage src={p.main_image} alt={p.name} className="w-full h-full object-cover" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">{p.name}</p>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                          {(p.sale_price ?? p.regular_price).toLocaleString()} {t('currency')} / {p.stock_quantity}{' '}
+                          {isAr ? 'في المخزون' : 'in stock'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-zinc-950 dark:text-white tabular-nums shrink-0">
+                      {p.sales_count} {isAr ? 'مبيعات' : 'sold'}
                     </span>
-                    <span className="text-zinc-400 font-mono">{act.created_at.slice(0, 16)}</span>
                   </div>
-                  {act.details && <p className="text-zinc-500 dark:text-zinc-400 mt-0.5">{act.details}</p>}
+                ))}
+              </div>
+            </div>
+          )}
+
+          {canSeeActivity && (
+            <div className={`${canSeeProductsSection ? 'lg:col-span-6' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+              <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-4">
+                {isAr ? 'سجل النشاط' : 'Recent Activity Log'}
+              </h2>
+              {recentActivities.length === 0 ? (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
+                  {isAr ? 'لا توجد حركات مسجلة بعد.' : 'No administrative actions recorded yet.'}
+                </p>
+              ) : (
+                <div className="space-y-3 max-h-64 overflow-y-auto pe-1">
+                  {recentActivities.map((act) => (
+                    <div key={act.id} className="text-xs border-b border-zinc-100 dark:border-zinc-800 pb-2.5 last:border-0">
+                      <div className="flex justify-between text-zinc-900 dark:text-zinc-100 font-medium">
+                        <span>
+                          {act.user_name} / <span className="font-mono">{act.action}</span>
+                        </span>
+                        <span className="text-zinc-400 font-mono">{act.created_at.slice(0, 16)}</span>
+                      </div>
+                      {act.details && <p className="text-zinc-500 dark:text-zinc-400 mt-0.5">{act.details}</p>}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

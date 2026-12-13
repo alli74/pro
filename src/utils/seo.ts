@@ -29,7 +29,7 @@ export function isStagingOrPreviewHostname(hostname: string): boolean {
   const h = hostname.toLowerCase();
   if (h === 'localhost' || h === '127.0.0.1') return true;
   if (/^ais-dev-/i.test(h) && h.endsWith('.run.app')) return true;
-  if (/^[a-z0-9]{6,}\.13playx-store\.pages\.dev$/i.test(h)) return true;
+  if (/^[a-z0-9]{6,}\.[a-z0-9-]+\.pages\.dev$/i.test(h)) return true;
   return false;
 }
 
@@ -89,7 +89,7 @@ export function getPolicyFaqItems(
   lang: Lang,
   settings?: StoreSettings | null
 ): Array<{ question: string; answer: string }> {
-  const storeName = settings?.general?.storeName || 'bimmypo';
+  const storeName = settings?.general?.storeName || '2b SAYS';
   const phone = settings?.general?.phone || '01554941515';
   const freeThreshold = settings?.shipping?.freeShippingThreshold ?? 4000;
   const customDelivery =
@@ -178,12 +178,12 @@ export function applyRouteSeo({
   const pathname = rawPathname || '/';
   const sp = new URLSearchParams(rawSearch);
 
-  const storeName = settings?.general?.storeName || 'bimmypo';
+  const storeName = settings?.general?.storeName || '2b SAYS';
   const defaultOgImg = toAbsUrl(
     origin,
     settings?.seo?.ogImage || '/src/assets/images/fig_trend_creator_base_1796463561386.jpg'
   );
-  const logoUrl = toAbsUrl(origin, settings?.general?.logoUrl || '/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg');
+  const logoUrl = toAbsUrl(origin, settings?.general?.logoUrl || '/assets/aistudio/image_e5ac2ea5.png');
 
   const gscVerification = (import.meta.env.VITE_GSC_VERIFICATION as string | undefined)?.trim();
   const bingVerification = (import.meta.env.VITE_BING_VERIFICATION as string | undefined)?.trim();
@@ -211,8 +211,8 @@ export function applyRouteSeo({
         ? settings.general.description
         : lang === 'ar'
         ? settings?.general?.description ||
-          'استوديو bimmypo لمجسمات الشخصيات المصرية المرسومة يدويًا على قواعد خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.'
-        : 'Hand-painted Egyptian comedy figurines on wooden speaker bases and 3D superhero keychains crafted to order by bimmypo Studio.',
+          'استوديو 2b SAYS لمجسمات الشخصيات المصرية المرسومة يدويًا على قواعد خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.'
+        : 'Hand-painted Egyptian comedy figurines on wooden speaker bases and 3D superhero keychains crafted to order by 2b SAYS — Toys & Games.',
     priceRange: 'EGP 165 - EGP 1890',
     currenciesAccepted: 'EGP',
     paymentAccepted: 'InstaPay, WhatsApp Order Confirmation',
@@ -256,8 +256,8 @@ export function applyRouteSeo({
     ? settings!.seo.metaDescription
     : lang === 'ar'
     ? settings?.seo?.metaDescription ||
-      'تسوق مجسمات الشخصيات المصرية المرسومة يدويًا على قواعد خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد من bimmypo، مع توصيل إلى جميع محافظات مصر.'
-    : 'Shop hand-painted Egyptian comedy figurines on wooden speaker bases and 3D superhero keychains from bimmypo Studio, delivered across Egypt.';
+      'تسوق مجسمات الشخصيات المصرية المرسومة يدويًا على قواعد خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد من 2b SAYS، مع توصيل إلى جميع محافظات مصر.'
+    : 'Shop hand-painted Egyptian comedy figurines on wooden speaker bases and 3D superhero keychains from 2b SAYS — Toys & Games, delivered across Egypt.';
   let canonicalUrl = `${origin}/`;
   let ogType: 'website' | 'product' | 'article' = 'website';
   let ogImage = defaultOgImg;
@@ -282,16 +282,16 @@ export function applyRouteSeo({
   ) {
     if (pathname === '/checkout') {
       title = lang === 'ar' ? `إتمام الطلب | ${storeName}` : `Checkout | ${storeName}`;
-      description = lang === 'ar' ? 'أكمل طلبك من bimmypo بسهولة.' : 'Complete your bimmypo order securely.';
+      description = lang === 'ar' ? 'أكمل طلبك من 2b SAYS بسهولة.' : 'Complete your 2b SAYS order securely.';
     } else if (pathname === '/wishlist') {
       title = lang === 'ar' ? `قائمة المفضلة | ${storeName}` : `Saved Wishlist | ${storeName}`;
-      description = lang === 'ar' ? 'المجسمات المحفوظة في قائمتك المفضلة.' : 'Your saved bimmypo figurines and keychains.';
+      description = lang === 'ar' ? 'المجسمات المحفوظة في قائمتك المفضلة.' : 'Your saved 2b SAYS figurines and keychains.';
     } else if (pathname === '/track-order') {
       title = lang === 'ar' ? `تتبع الطلب | ${storeName}` : `Track Your Order | ${storeName}`;
-      description = lang === 'ar' ? 'تتبع حالة طلبك وشحنتك من bimmypo.' : 'Check live order preparation and shipping progress.';
+      description = lang === 'ar' ? 'تتبع حالة طلبك وشحنتك من 2b SAYS.' : 'Check live order preparation and shipping progress.';
     } else {
       title = lang === 'ar' ? `تأكيد الطلب | ${storeName}` : `Order Confirmation | ${storeName}`;
-      description = lang === 'ar' ? 'تفاصيل ومرجع طلبك في bimmypo.' : 'Your bimmypo order summary and reference.';
+      description = lang === 'ar' ? 'تفاصيل ومرجع طلبك في 2b SAYS.' : 'Your 2b SAYS order summary and reference.';
     }
     canonicalUrl = `${origin}${pathname}`;
     robots = 'noindex, nofollow, noarchive';
@@ -340,8 +340,8 @@ export function applyRouteSeo({
       title = lang === 'ar' ? `كل المنتجات | ${storeName}` : `Catalog | ${storeName}`;
       description =
         lang === 'ar'
-          ? 'تصفح جميع مجسمات الشخصيات المصرية المرسومة يدويًا بقاعدة صوتية وميداليات الأبطال ثلاثية الأبعاد من bimmypo.'
-          : 'Browse all hand-painted Egyptian voice figurines and 3D superhero keychains from bimmypo Studio.';
+          ? 'تصفح جميع مجسمات الشخصيات المصرية المرسومة يدويًا بقاعدة صوتية وميداليات الأبطال ثلاثية الأبعاد من 2b SAYS.'
+          : 'Browse all hand-painted Egyptian voice figurines and 3D superhero keychains from 2b SAYS — Toys & Games.';
     }
 
     if (hasFacetParams && !isStaging) {
@@ -429,6 +429,17 @@ export function applyRouteSeo({
           brand: { '@type': 'Brand', name: storeName },
           ...(locCat ? { category: locCat } : {}),
           ...(locProd.materials ? { material: locProd.materials } : {}),
+          ...(product.reviews_count && product.reviews_count > 0 && product.average_rating && product.average_rating > 0
+            ? {
+                aggregateRating: {
+                  '@type': 'AggregateRating',
+                  ratingValue: Number(product.average_rating.toFixed(1)),
+                  reviewCount: product.reviews_count,
+                  bestRating: 5,
+                  worstRating: 1,
+                },
+              }
+            : {}),
           offers: {
             '@type': 'Offer',
             url: canonicalUrl,
@@ -532,7 +543,7 @@ export function applyRouteSeo({
     // Unknown 404 route
     title = lang === 'ar' ? `الصفحة غير موجودة (404) | ${storeName}` : `404 Page Not Found | ${storeName}`;
     description =
-      lang === 'ar' ? 'الرابط الذي طلبته غير متاح في متجر bimmypo.' : 'The requested page could not be found on bimmypo.';
+      lang === 'ar' ? 'الرابط الذي طلبته غير متاح في متجر 2b SAYS.' : 'The requested page could not be found on 2b SAYS.';
     canonicalUrl = `${origin}${pathname}`;
     robots = 'noindex, nofollow';
     includeHreflang = false;

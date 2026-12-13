@@ -1,14 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, Copy, Edit2, Eye, EyeOff, Plus, Search, Trash2, Upload, X } from 'lucide-react';
-import { useAdminApi } from './adminApi';
+import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
 import type { Category, Product, ProductSpec } from '../types';
 
 export function AdminProducts() {
   const { adminFetch } = useAdminApi();
+  const { can } = useAdminPermissions();
   const { showToast, refreshStore, lang } = useStore();
   const isAr = lang === 'ar';
+
+  const canCreate = can('products.create');
+  const canEdit = can('products.edit');
+  const canDelete = can('products.delete');
+  const canViewCost = can('products.view_cost');
+  const canEditCost = can('products.edit_cost');
+  const canUploadMedia = can('products.media_upload');
+  const canViewCategories = can('categories.view');
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -43,7 +52,9 @@ export function AdminProducts() {
 
       const [prods, cats] = await Promise.all([
         adminFetch<Product[]>(`/api/admin/products?${qs.toString()}`),
-        adminFetch<Category[]>('/api/admin/categories'),
+        canViewCategories
+          ? adminFetch<Category[]>('/api/admin/categories').catch(() => [])
+          : Promise.resolve([]),
       ]);
       setProducts(prods);
       setCategories(cats);
@@ -63,7 +74,7 @@ export function AdminProducts() {
     setEditing({
       name: '',
       slug: '',
-      sku: `13PX-${String(Date.now()).slice(-4)}`,
+      sku: `2BS-${String(Date.now()).slice(-4)}`,
       category_id: categories[0]?.id || null,
       short_description: '',
       full_description: '',
@@ -133,7 +144,7 @@ export function AdminProducts() {
     if (!editing) return;
     setSaving(true);
     try {
-      const payload = {
+      const payload: Record<string, unknown> = {
         ...editing,
         images: galleryUrls,
         specifications: specs.filter((s) => s.label.trim() && s.value.trim()),
@@ -151,6 +162,9 @@ export function AdminProducts() {
           .map((t) => t.trim())
           .filter(Boolean),
       };
+      if (!canEditCost) {
+        delete payload.cost_price;
+      }
 
       if (editing.id) {
         await adminFetch(`/api/admin/products/${editing.id}`, {
@@ -249,15 +263,17 @@ export function AdminProducts() {
               : 'Add, edit, duplicate, upload imagery, and manage product status.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer shrink-0"
-          style={{ backgroundColor: 'var(--brand-accent)' }}
-        >
-          <Plus className="w-4 h-4" />
-          <span>{isAr ? 'إضافة منتج جديد' : 'Add Product'}</span>
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer shrink-0"
+            style={{ backgroundColor: 'var(--brand-accent)' }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>{isAr ? 'إضافة منتج جديد' : 'Add Product'}</span>
+          </button>
+        )}
       </div>
 
       {/* Filters & Bulk Actions */}
@@ -297,59 +313,65 @@ export function AdminProducts() {
           <option value="hidden">{isAr ? 'مخفي' : 'Hidden'}</option>
         </select>
 
-        {selectedIds.length > 0 && (
+        {selectedIds.length > 0 && (canEdit || canDelete) && (
           <div className="col-span-2 sm:w-full flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-200">
             <span className="text-xs font-semibold text-zinc-600 tabular-nums">
               {isAr ? `تم تحديد ${selectedIds.length}:` : `${selectedIds.length} selected:`}
             </span>
-            <button
-              type="button"
-              onClick={() =>
-                setConfirmBulk({
-                  action: 'publish',
-                  label: isAr ? 'نشر المنتجات المحددة' : 'Publish selected products',
-                })
-              }
-              className="px-2.5 py-1.5 rounded bg-zinc-950 text-white text-xs font-semibold cursor-pointer"
-            >
-              {isAr ? 'نشر' : 'Publish'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setConfirmBulk({
-                  action: 'approve_live',
-                  label: isAr ? 'اعتماد المنتجات المحددة كمنتجات فعلية' : 'Approve selected as live (remove Demo flag)',
-                })
-              }
-              className="px-2.5 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
-            >
-              {isAr ? 'اعتماد فعلي' : 'Approve Live'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setConfirmBulk({
-                  action: 'hide',
-                  label: isAr ? 'إخفاء المنتجات المحددة' : 'Hide selected products',
-                })
-              }
-              className="px-2.5 py-1.5 rounded border border-zinc-300 text-xs font-semibold text-zinc-700 cursor-pointer"
-            >
-              {isAr ? 'إخفاء' : 'Hide'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setConfirmBulk({
-                  action: 'delete',
-                  label: isAr ? 'حذف المنتجات المحددة نهائياً' : 'Permanently delete selected products',
-                })
-              }
-              className="px-2.5 py-1.5 rounded bg-red-600 text-white text-xs font-semibold cursor-pointer"
-            >
-              {isAr ? 'حذف' : 'Delete'}
-            </button>
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmBulk({
+                      action: 'publish',
+                      label: isAr ? 'نشر المنتجات المحددة' : 'Publish selected products',
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded bg-zinc-950 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {isAr ? 'نشر' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmBulk({
+                      action: 'approve_live',
+                      label: isAr ? 'اعتماد المنتجات المحددة كمنتجات فعلية' : 'Approve selected as live (remove Demo flag)',
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {isAr ? 'اعتماد فعلي' : 'Approve Live'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmBulk({
+                      action: 'hide',
+                      label: isAr ? 'إخفاء المنتجات المحددة' : 'Hide selected products',
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded border border-zinc-300 text-xs font-semibold text-zinc-700 cursor-pointer"
+                >
+                  {isAr ? 'إخفاء' : 'Hide'}
+                </button>
+              </>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmBulk({
+                    action: 'delete',
+                    label: isAr ? 'حذف المنتجات المحددة نهائياً' : 'Permanently delete selected products',
+                  })
+                }
+                className="px-2.5 py-1.5 rounded bg-red-600 text-white text-xs font-semibold cursor-pointer"
+              >
+                {isAr ? 'حذف' : 'Delete'}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -439,40 +461,50 @@ export function AdminProducts() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openEdit(p)}
-                  className="h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'تعديل' : 'Edit'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleVisibility(p)}
-                  className="h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  {p.status === 'published' ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  <span>{p.status === 'published' ? (isAr ? 'إخفاء' : 'Hide') : isAr ? 'نشر' : 'Show'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(p)}
-                  className="h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'نسخ' : 'Copy'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(p)}
-                  className="h-9 rounded-lg border border-red-200 dark:border-red-900/50 text-xs font-semibold text-red-600 dark:text-red-400 flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'حذف' : 'Del'}</span>
-                </button>
-              </div>
+              {(canEdit || canCreate || canDelete) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => openEdit(p)}
+                      className="flex-1 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'تعديل' : 'Edit'}</span>
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleVisibility(p)}
+                      className="flex-1 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      {p.status === 'published' ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      <span>{p.status === 'published' ? (isAr ? 'إخفاء' : 'Hide') : isAr ? 'نشر' : 'Show'}</span>
+                    </button>
+                  )}
+                  {canCreate && (
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicate(p)}
+                      className="flex-1 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(p)}
+                      className="flex-1 h-9 rounded-lg border border-red-200 dark:border-red-900/50 text-xs font-semibold text-red-600 dark:text-red-400 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'حذف' : 'Del'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ))
         )}
@@ -494,10 +526,14 @@ export function AdminProducts() {
                 <th className="p-3.5 text-start">{isAr ? 'المنتج' : 'Product'}</th>
                 <th className="p-3.5 text-start">{isAr ? 'الكود (SKU)' : 'SKU'}</th>
                 <th className="p-3.5 text-start">{isAr ? 'التصنيف' : 'Category'}</th>
-                <th className="p-3.5 text-end">{isAr ? 'السعر والتكلفة' : 'Price & Cost'}</th>
+                <th className="p-3.5 text-end">
+                  {canViewCost ? (isAr ? 'السعر والتكلفة' : 'Price & Cost') : isAr ? 'السعر' : 'Price'}
+                </th>
                 <th className="p-3.5 text-end">{isAr ? 'المخزون' : 'Stock'}</th>
                 <th className="p-3.5 text-start">{isAr ? 'الحالة' : 'Status'}</th>
-                <th className="p-3.5 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+                {(canEdit || canCreate || canDelete) && (
+                  <th className="p-3.5 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -557,7 +593,7 @@ export function AdminProducts() {
                           {p.regular_price.toLocaleString()}
                         </span>
                       )}
-                      {Number(p.cost_price || 0) > 0 && (
+                      {canViewCost && typeof p.cost_price === 'number' && p.cost_price > 0 && (
                         <span className="block text-[10.5px] text-emerald-700 font-semibold">
                           {isAr ? `تكلفة: ${Number(p.cost_price).toLocaleString()}` : `Cost: ${Number(p.cost_price).toLocaleString()}`}
                         </span>
@@ -589,42 +625,52 @@ export function AdminProducts() {
                         ? 'مخفي'
                         : 'Hidden'}
                     </td>
-                    <td className="p-3.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(p)}
-                          title="Edit"
-                          className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleVisibility(p)}
-                          title={p.status === 'published' ? 'Hide' : 'Publish'}
-                          className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                        >
-                          {p.status === 'published' ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicate(p)}
-                          title="Duplicate"
-                          className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(p)}
-                          title="Delete"
-                          className="p-1.5 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
+                    {(canEdit || canCreate || canDelete) && (
+                      <td className="p-3.5">
+                        <div className="flex items-center justify-end gap-1">
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEdit(p)}
+                              title="Edit"
+                              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleVisibility(p)}
+                              title={p.status === 'published' ? 'Hide' : 'Publish'}
+                              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                            >
+                              {p.status === 'published' ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          )}
+                          {canCreate && (
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicate(p)}
+                              title="Duplicate"
+                              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                            >
+                              <Copy className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(p)}
+                              title="Delete"
+                              className="p-1.5 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -700,25 +746,28 @@ export function AdminProducts() {
                     className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 tabular-nums text-zinc-950 dark:text-white"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    {isAr ? 'تكلفة القطعة (ج.م) — لحساب صافي الربح' : 'Unit Cost (EGP) — For Net Profit'}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editing.cost_price ?? 0}
-                    onChange={(e) => setEditing({ ...editing, cost_price: Math.max(0, Number(e.target.value) || 0) })}
-                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 tabular-nums text-zinc-950 dark:text-white"
-                  />
-                  {Number(editing.cost_price || 0) > 0 && (
-                    <p className="text-[11px] font-bold text-emerald-700 mt-1 tabular-nums">
-                      {isAr
-                        ? `ربح القطعة: ${((editing.sale_price ?? editing.regular_price ?? 0) - Number(editing.cost_price || 0)).toLocaleString()} ج.م`
-                        : `Unit Profit: ${((editing.sale_price ?? editing.regular_price ?? 0) - Number(editing.cost_price || 0)).toLocaleString()} EGP`}
-                    </p>
-                  )}
-                </div>
+                {(canViewCost || canEditCost) && (
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {isAr ? 'تكلفة القطعة (ج.م) — لحساب صافي الربح' : 'Unit Cost (EGP) — For Net Profit'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={!canEditCost}
+                      value={editing.cost_price ?? 0}
+                      onChange={(e) => setEditing({ ...editing, cost_price: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 tabular-nums text-zinc-950 dark:text-white disabled:opacity-60 disabled:bg-zinc-100"
+                    />
+                    {Number(editing.cost_price || 0) > 0 && (
+                      <p className="text-[11px] font-bold text-emerald-700 mt-1 tabular-nums">
+                        {isAr
+                          ? `ربح القطعة: ${((editing.sale_price ?? editing.regular_price ?? 0) - Number(editing.cost_price || 0)).toLocaleString()} ج.م`
+                          : `Unit Profit: ${((editing.sale_price ?? editing.regular_price ?? 0) - Number(editing.cost_price || 0)).toLocaleString()} EGP`}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                     {isAr ? 'الكمية بالمخزون' : 'Stock Quantity'}
@@ -771,11 +820,13 @@ export function AdminProducts() {
                   <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     {isAr ? 'صورة المنتج الرئيسية' : 'Main Product Image'}
                   </span>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-xs font-semibold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{uploading ? (isAr ? 'جاري الرفع...' : 'Uploading...') : isAr ? 'رفع صورة' : 'Upload Image'}</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, true)} />
-                  </label>
+                  {canUploadMedia && (
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-xs font-semibold cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploading ? (isAr ? 'جاري الرفع...' : 'Uploading...') : isAr ? 'رفع صورة' : 'Upload Image'}</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, true)} />
+                    </label>
+                  )}
                 </div>
                 <div className="flex items-center gap-2.5">
                   {editing.main_image && (

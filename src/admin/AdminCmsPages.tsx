@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Plus, Save, Trash2, Upload, X } from 'lucide-react';
-import { useAdminApi } from './adminApi';
+import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { clearCmsPageCache } from '../pages/SecondaryPages';
 import type { CmsPage } from '../types';
@@ -16,6 +16,9 @@ const CORE_CMS_SLUGS = new Set([
 
 export function AdminCmsPages() {
   const { adminFetch } = useAdminApi();
+  const { can } = useAdminPermissions();
+  const canEdit = can('cms.edit');
+  const canDelete = can('cms.delete');
   const { showToast, refreshStore, navigate } = useStore();
   const [pages, setPages] = useState<CmsPage[]>([]);
   const [activeSlug, setActiveSlug] = useState('about-us');
@@ -157,15 +160,21 @@ export function AdminCmsPages() {
             Edit About Us, Contact Us, Privacy Policy, Terms, Shipping, Returns, or custom pages.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setNewPageOpen(true)}
-          className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[44px]"
-          style={{ backgroundColor: 'var(--brand-accent)' }}
-        >
-          <Plus className="w-4 h-4" />
-          <span>New CMS Page</span>
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={() => setNewPageOpen(true)}
+            className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[44px]"
+            style={{ backgroundColor: 'var(--brand-accent)' }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>New CMS Page</span>
+          </button>
+        ) : (
+          <span className="inline-flex items-center px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500">
+            View-only access
+          </span>
+        )}
       </div>
 
       {loading ? (
@@ -198,7 +207,7 @@ export function AdminCmsPages() {
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
                 <span className="font-mono text-zinc-500 break-all">/page/{current.slug}</span>
                 <div className="flex items-center gap-3">
-                  {!CORE_CMS_SLUGS.has(current.slug) && (
+                  {canDelete && !CORE_CMS_SLUGS.has(current.slug) && (
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(current)}
@@ -219,73 +228,79 @@ export function AdminCmsPages() {
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Page Title</label>
-                <input
-                  type="text"
-                  required
-                  value={current.title}
-                  onChange={(e) => updateField('title', e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Subtitle</label>
-                <input
-                  type="text"
-                  value={current.subtitle}
-                  onChange={(e) => updateField('subtitle', e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Header Image (Optional)
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
+              <fieldset disabled={!canEdit} className="space-y-4 min-w-0">
+                <div>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Page Title</label>
                   <input
                     type="text"
-                    value={current.hero_image_url}
-                    onChange={(e) => updateField('hero_image_url', e.target.value)}
-                    className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
+                    required
+                    value={current.title}
+                    onChange={(e) => updateField('title', e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
                   />
-                  <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Upload</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-                  </label>
                 </div>
-              </div>
 
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Page Body Content</label>
-                <textarea
-                  rows={10}
-                  value={current.body_markdown}
-                  onChange={(e) => updateField('body_markdown', e.target.value)}
-                  className="w-full p-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white leading-relaxed"
-                />
-              </div>
+                <div>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Subtitle</label>
+                  <input
+                    type="text"
+                    value={current.subtitle}
+                    onChange={(e) => updateField('subtitle', e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
+                  />
+                </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[42px]"
-                  style={{ backgroundColor: 'var(--brand-accent)' }}
-                >
-                  <Save className="w-4 h-4" />
-                  <span>{saving ? 'Saving...' : 'Save Page'}</span>
-                </button>
-              </div>
+                <div>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Header Image (Optional)
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={current.hero_image_url}
+                      onChange={(e) => updateField('hero_image_url', e.target.value)}
+                      className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white disabled:opacity-75"
+                    />
+                    {canEdit && (
+                      <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                      </label>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Page Body Content</label>
+                  <textarea
+                    rows={10}
+                    value={current.body_markdown}
+                    onChange={(e) => updateField('body_markdown', e.target.value)}
+                    className="w-full p-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white leading-relaxed disabled:opacity-75"
+                  />
+                </div>
+              </fieldset>
+
+              {canEdit && (
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[42px]"
+                    style={{ backgroundColor: 'var(--brand-accent)' }}
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{saving ? 'Saving...' : 'Save Page'}</span>
+                  </button>
+                </div>
+              )}
             </form>
           )}
         </div>
       )}
 
-      {newPageOpen && (
+      {newPageOpen && canEdit && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleCreatePage}
@@ -344,7 +359,7 @@ export function AdminCmsPages() {
         </div>
       )}
 
-      {deleteTarget && (
+      {deleteTarget && canDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
             <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">Delete Custom Page?</h3>

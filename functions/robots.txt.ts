@@ -24,7 +24,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const lines = [
-    '# 13PlayX Storefront Robots Policy',
+    '# 2b SAYS Storefront Robots Policy',
     'User-agent: *',
     'Allow: /',
     'Disallow: /admin',

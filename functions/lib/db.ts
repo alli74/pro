@@ -20,12 +20,12 @@ const KEYCHAIN_IMAGES = {
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
-    storeName: '13PlayX',
-    logoUrl: '/assets/aistudio/image_f3d125c1.png',
-    tagline: 'مجسمات بالصوت وميداليات 3D',
+    storeName: '2b SAYS',
+    logoUrl: '/assets/aistudio/image_e5ac2ea5.png',
+    tagline: 'Toys & Games — مجسمات بالصوت وميداليات 3D',
     description:
-      'مجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.',
-    email: 'support@13playx.com',
+      'استوديو 2b SAYS لمجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.',
+    email: 'support@2bsays.com',
     phone: '01554941515',
     whatsapp: '201554941515',
     instagram: 'https://instagram.com',
@@ -43,33 +43,37 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     whatsappNumber: '201554941515',
   },
   shipping: {
-    defaultCost: 75,
+    defaultCost: 97,
     freeShippingThreshold: 4000,
-    deliveryEstimate: 'التوصيل خلال 8–10 أيام عمل (تُصنع خصيصًا)',
+    deliveryEstimate: 'تُصنع خصيصًا وتُشحن عبر بوسطة (Bosta) خلال 8–10 أيام عمل',
     governorateRates: {
-      Cairo: 65,
-      Giza: 65,
-      Alexandria: 75,
-      Qalyubia: 75,
-      Sharqia: 85,
-      Dakahlia: 85,
-      Gharbia: 85,
-      Monufia: 85,
-      Beheira: 90,
-      'Port Said': 90,
-      Suez: 90,
-      Ismailia: 90,
-      Fayoum: 95,
-      'Beni Suef': 95,
-      Minya: 105,
-      Assiut: 110,
-      Sohag: 115,
-      Qena: 120,
-      Luxor: 125,
-      Aswan: 130,
-      'Red Sea': 135,
-      'South Sinai': 140,
-      Matrouh: 135,
+      Cairo: 97,
+      Giza: 97,
+      Alexandria: 102,
+      Qalyubia: 110,
+      Sharqia: 110,
+      Dakahlia: 110,
+      Gharbia: 110,
+      Monufia: 110,
+      Beheira: 110,
+      'Kafr El Sheikh': 110,
+      Damietta: 110,
+      'Port Said': 110,
+      Suez: 110,
+      Ismailia: 110,
+      Fayoum: 124,
+      'Beni Suef': 124,
+      Minya: 124,
+      Assiut: 124,
+      Sohag: 124,
+      Qena: 124,
+      Luxor: 124,
+      Aswan: 124,
+      'Red Sea': 124,
+      Matrouh: 124,
+      'South Sinai': 124,
+      'North Sinai': 124,
+      'New Valley': 124,
     },
   },
   appearance: {
@@ -80,9 +84,9 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     showDemoNotice: false,
   },
   seo: {
-    metaTitle: '13PlayX | مجسمات مصرية تريند بالصوت وميداليات 3D',
+    metaTitle: '2b SAYS | مجسمات مصرية تريند بالصوت وميداليات 3D',
     metaDescription:
-      'تسوق مجسمات الشخصيات المصرية الكوميدية بقاعدة خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد من استوديو 13PlayX مع توصيل لجميع محافظات مصر.',
+      'تسوق مجسمات الشخصيات المصرية الكوميدية بقاعدة خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد من استوديو 2b SAYS مع توصيل لجميع محافظات مصر.',
     ogImage: FIGURINE_IMAGES.trendCreator,
   },
 };
@@ -99,6 +103,299 @@ export async function ensureDatabaseInitialized(db: D1Database): Promise<void> {
   await initPromise;
 }
 
+async function ensureProductionSchemaUpgrades(db: D1Database): Promise<void> {
+  const flag = await db
+    .prepare("SELECT key FROM store_settings WHERE key = 'schema_v5_optimized'")
+    .first<{ key: string }>()
+    .catch(() => null);
+  if (flag) return;
+
+  // Idempotent column upgrades for existing D1 databases deployed before v5
+  const alterStatements = [
+    "ALTER TABLE products ADD COLUMN cost_price REAL NOT NULL DEFAULT 0",
+    "ALTER TABLE customers ADD COLUMN returned_orders_count INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE customers ADD COLUMN segment TEXT NOT NULL DEFAULT 'normal'",
+    "ALTER TABLE customers ADD COLUMN customer_note TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE orders ADD COLUMN payment_method_label TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE orders ADD COLUMN voice_status TEXT NOT NULL DEFAULT 'awaiting_audio'",
+    "ALTER TABLE orders ADD COLUMN voice_note TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE orders ADD COLUMN cod_settled INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN cod_settled_at TEXT",
+    "ALTER TABLE orders ADD COLUMN order_source TEXT NOT NULL DEFAULT 'storefront'",
+    "ALTER TABLE orders ADD COLUMN whatsapp_logs_json TEXT NOT NULL DEFAULT '[]'",
+  ];
+
+  for (const sql of alterStatements) {
+    try {
+      await db.prepare(sql).run();
+    } catch {
+      // Column already exists
+    }
+  }
+
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other',
+        amount REAL NOT NULL,
+        expense_date TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_categories_visible_sort ON categories(is_visible, sort_order, id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_products_status_created ON products(status, created_at DESC, id DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_products_category_status ON products(category_id, status)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock_quantity, status)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_products_sales ON products(sales_count DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_product_images_product ON product_images(product_id, is_primary DESC, sort_order ASC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants(product_id, id ASC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC, id DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(order_status, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id, id ASC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items(product_id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_order_tracking_order ON order_tracking_events(order_id, created_at DESC, id DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_inventory_logs_created ON inventory_logs(created_at DESC, id DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_inventory_logs_product ON inventory_logs(product_id, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_notifications_read_created ON notifications(is_read, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_activity_logs_created ON activity_logs(created_at DESC, id DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date DESC, id DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_customers_last_order ON customers(last_order_at DESC, id DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_homepage_visible_sort ON homepage_sections(is_visible, sort_order, id)'),
+    db.prepare(
+      "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('schema_v5_optimized', 'true', datetime('now'))"
+    ),
+  ]);
+}
+
+async function ensureReviewsSchemaUpgrade(db: D1Database): Promise<void> {
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS product_reviews (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        customer_name TEXT NOT NULL,
+        avatar_id TEXT NOT NULL DEFAULT 'avatar_leo',
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        message TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+        idempotency_key TEXT UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_reviews_product_status ON product_reviews(product_id, status, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_reviews_status_created ON product_reviews(status, created_at DESC)'),
+  ]);
+  try {
+    await db.prepare("ALTER TABLE product_reviews ADD COLUMN avatar_id TEXT NOT NULL DEFAULT 'avatar_leo'").run();
+  } catch {
+    // Column already exists
+  }
+  await db
+    .prepare(
+      "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('reviews_schema_v2', 'true', datetime('now'))"
+    )
+    .run();
+}
+
+async function ensureFinanceSchemaUpgrade(db: D1Database): Promise<void> {
+  const alterStatements = [
+    "ALTER TABLE orders ADD COLUMN refunded_amount REAL NOT NULL DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN refund_status TEXT NOT NULL DEFAULT 'none'",
+    "ALTER TABLE orders ADD COLUMN refund_reason TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE orders ADD COLUMN refunded_at TEXT",
+    "ALTER TABLE orders ADD COLUMN payment_proof_hash TEXT",
+    "ALTER TABLE orders ADD COLUMN duplicate_proof_warning TEXT",
+    "ALTER TABLE orders ADD COLUMN invoice_ref TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE orders ADD COLUMN payment_verified_at TEXT",
+    "ALTER TABLE orders ADD COLUMN fulfilled_at TEXT",
+    "ALTER TABLE orders ADD COLUMN delivered_at TEXT",
+    "ALTER TABLE orders ADD COLUMN inventory_returned INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE expenses ADD COLUMN idempotency_key TEXT",
+    "ALTER TABLE expenses ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'paid'",
+    "ALTER TABLE expenses ADD COLUMN supporting_doc_ref TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE expenses ADD COLUMN transaction_ref TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN session_revoked_at INTEGER NOT NULL DEFAULT 0",
+  ];
+  for (const sql of alterStatements) {
+    try {
+      await db.prepare(sql).run();
+    } catch {
+      // Column already exists
+    }
+  }
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS journal_entries (
+        id TEXT PRIMARY KEY,
+        entry_number TEXT NOT NULL UNIQUE,
+        transaction_date TEXT NOT NULL,
+        posting_date TEXT NOT NULL,
+        reference_number TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL,
+        description_ar TEXT NOT NULL DEFAULT '',
+        source_module TEXT NOT NULL DEFAULT 'manual',
+        source_id TEXT NOT NULL DEFAULT '',
+        source_key TEXT UNIQUE,
+        currency TEXT NOT NULL DEFAULT 'EGP',
+        status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted', 'reversed')),
+        reversed_by_entry_id TEXT,
+        reverses_entry_id TEXT,
+        created_by TEXT NOT NULL DEFAULT 'Admin',
+        approved_by TEXT,
+        total_debit REAL NOT NULL,
+        total_credit REAL NOT NULL,
+        lines_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS bank_reconciliation_matches (
+        id TEXT PRIMARY KEY,
+        account_code TEXT NOT NULL,
+        journal_entry_id TEXT NOT NULL,
+        entry_number TEXT NOT NULL DEFAULT '',
+        statement_ref TEXT NOT NULL DEFAULT '',
+        statement_date TEXT NOT NULL,
+        matched_amount REAL NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        matched_by TEXT NOT NULL DEFAULT 'Admin',
+        matched_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(account_code, journal_entry_id)
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS bank_statement_snapshots (
+        account_code TEXT PRIMARY KEY,
+        statement_date TEXT NOT NULL,
+        statement_balance REAL NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        updated_by TEXT NOT NULL DEFAULT 'Admin',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_idempotency ON expenses(idempotency_key) WHERE idempotency_key IS NOT NULL'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_orders_proof_hash ON orders(payment_proof_hash)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_journal_entries_date ON journal_entries(transaction_date DESC, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_reconciliation_account ON bank_reconciliation_matches(account_code, statement_date DESC)'),
+    db.prepare(
+      "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('finance_schema_v4', 'true', datetime('now'))"
+    ),
+  ]);
+}
+
+async function ensureRbacSchemaUpgrade(db: D1Database): Promise<void> {
+  const userAlters = [
+    "ALTER TABLE users ADD COLUMN custom_role_id TEXT",
+    "ALTER TABLE users ADD COLUMN permission_overrides_json TEXT NOT NULL DEFAULT '{\"granted\":[],\"revoked\":[]}'",
+    "ALTER TABLE users ADD COLUMN session_revoked_at INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE expenses ADD COLUMN created_by_user_id INTEGER",
+    "ALTER TABLE expenses ADD COLUMN created_by_name TEXT NOT NULL DEFAULT ''",
+  ];
+  for (const sql of userAlters) {
+    try {
+      await db.prepare(sql).run();
+    } catch {
+      // Column already exists
+    }
+  }
+
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS custom_roles (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        name_ar TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        description_ar TEXT NOT NULL DEFAULT '',
+        permissions_json TEXT NOT NULL DEFAULT '[]',
+        is_system INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS security_audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        user_name TEXT NOT NULL,
+        action TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        severity TEXT NOT NULL DEFAULT 'info',
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_security_audit_logs_created ON security_audit_logs(created_at DESC, id DESC)'),
+    db.prepare(
+      "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('rbac_schema_v1', 'true', datetime('now'))"
+    ),
+  ]);
+}
+
+async function ensureRbacSchemaV2Upgrade(db: D1Database): Promise<void> {
+  try {
+    await db.prepare('ALTER TABLE custom_roles ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0').run();
+  } catch {
+    // Column already exists
+  }
+  await db
+    .prepare(
+      "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('rbac_schema_v2', 'true', datetime('now'))"
+    )
+    .run();
+}
+
+async function ensureStartupFinanceSchemaUpgrade(db: D1Database): Promise<void> {
+  const expenseAlters = [
+    "ALTER TABLE expenses ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash'",
+    "ALTER TABLE expenses ADD COLUMN receipt_url TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE expenses ADD COLUMN related_order_id TEXT NOT NULL DEFAULT ''",
+  ];
+  for (const sql of expenseAlters) {
+    try {
+      await db.prepare(sql).run();
+    } catch {
+      // Column already exists
+    }
+  }
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS finance_incomes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other_income',
+        amount REAL NOT NULL,
+        income_date TEXT NOT NULL,
+        payment_method TEXT NOT NULL DEFAULT 'cash',
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'pending')),
+        related_order_id TEXT NOT NULL DEFAULT '',
+        receipt_url TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_by_user_id INTEGER,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        idempotency_key TEXT UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_finance_incomes_date ON finance_incomes(income_date DESC, id DESC)'),
+    db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_finance_incomes_idempotency ON finance_incomes(idempotency_key) WHERE idempotency_key IS NOT NULL'),
+    db.prepare(
+      "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('startup_finance_v1', 'true', datetime('now'))"
+    ),
+  ]);
+}
+
 async function runSchemaAndSeed(db: D1Database): Promise<void> {
   // Fast check: if media_chunks and store_settings already exist and settings are seeded, skip DDL
   try {
@@ -106,15 +403,34 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('store_settings', 'media_chunks')")
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
-      const hasSettings = await db
-        .prepare("SELECT key FROM store_settings WHERE key = 'store_settings'")
-        .first<{ key: string }>();
-      if (hasSettings) {
-        const migFlag = await db
-          .prepare("SELECT key FROM store_settings WHERE key = 'catalog_seed_v4'")
-          .first<{ key: string }>();
-        if (!migFlag) {
+      const flags = await db
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
+        .all<{ key: string }>();
+      const keys = new Set((flags.results || []).map((r) => r.key));
+      if (keys.has('store_settings')) {
+        if (!keys.has('catalog_seed_v4')) {
           await migrateLegacyDemoCatalogInD1(db);
+        }
+        if (!keys.has('schema_v5_optimized')) {
+          await ensureProductionSchemaUpgrades(db);
+        }
+        if (!keys.has('brand_2bsays_v1')) {
+          await migrateBrandIdentityTo2bSays(db);
+        }
+        if (!keys.has('reviews_schema_v2')) {
+          await ensureReviewsSchemaUpgrade(db);
+        }
+        if (!keys.has('finance_schema_v4')) {
+          await ensureFinanceSchemaUpgrade(db);
+        }
+        if (!keys.has('rbac_schema_v1')) {
+          await ensureRbacSchemaUpgrade(db);
+        }
+        if (!keys.has('rbac_schema_v2')) {
+          await ensureRbacSchemaV2Upgrade(db);
+        }
+        if (!keys.has('startup_finance_v1')) {
+          await ensureStartupFinanceSchemaUpgrade(db);
         }
         return;
       }
@@ -130,10 +446,41 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         email TEXT NOT NULL UNIQUE,
         name TEXT NOT NULL,
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('super_admin', 'admin', 'order_manager', 'product_manager')),
+        role TEXT NOT NULL DEFAULT 'admin',
+        custom_role_id TEXT,
+        permission_overrides_json TEXT NOT NULL DEFAULT '{"granted":[],"revoked":[]}',
         is_active INTEGER NOT NULL DEFAULT 1,
+        session_revoked_at INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         last_login_at TEXT
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS custom_roles (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        name_ar TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        description_ar TEXT NOT NULL DEFAULT '',
+        permissions_json TEXT NOT NULL DEFAULT '[]',
+        is_system INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS security_audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        user_name TEXT NOT NULL,
+        action TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        severity TEXT NOT NULL DEFAULT 'info',
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )
     `),
     db.prepare(`
@@ -159,6 +506,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         full_description TEXT NOT NULL DEFAULT '',
         regular_price REAL NOT NULL,
         sale_price REAL,
+        cost_price REAL NOT NULL DEFAULT 0,
         stock_quantity INTEGER NOT NULL DEFAULT 0,
         low_stock_threshold INTEGER NOT NULL DEFAULT 5,
         status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'draft', 'hidden')),
@@ -208,7 +556,10 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         city TEXT NOT NULL DEFAULT '',
         address TEXT NOT NULL DEFAULT '',
         orders_count INTEGER NOT NULL DEFAULT 0,
+        returned_orders_count INTEGER NOT NULL DEFAULT 0,
         total_spent REAL NOT NULL DEFAULT 0,
+        segment TEXT NOT NULL DEFAULT 'normal',
+        customer_note TEXT NOT NULL DEFAULT '',
         last_order_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )
@@ -230,22 +581,73 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         coupon_code TEXT,
         shipping_cost REAL NOT NULL DEFAULT 0,
         total_amount REAL NOT NULL,
-        payment_method TEXT NOT NULL CHECK (payment_method IN ('instapay', 'whatsapp')),
+        payment_method TEXT NOT NULL DEFAULT 'instapay',
+        payment_method_label TEXT NOT NULL DEFAULT '',
         payment_plan TEXT NOT NULL DEFAULT 'deposit_50',
         amount_due_now REAL NOT NULL DEFAULT 0,
         payment_status TEXT NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'pending_verification', 'paid', 'rejected', 'refunded')),
-        order_status TEXT NOT NULL DEFAULT 'new' CHECK (order_status IN ('new', 'pending_payment', 'payment_pending_verification', 'paid', 'processing', 'ready_for_shipping', 'shipped', 'delivered', 'cancelled', 'refunded')),
+        order_status TEXT NOT NULL DEFAULT 'new' CHECK (order_status IN ('new', 'pending_payment', 'payment_pending_verification', 'paid', 'processing', 'ready_for_shipping', 'shipped', 'out_for_delivery', 'delivered', 'cancelled', 'refunded')),
         transaction_ref TEXT,
         payment_proof_url TEXT,
+        payment_proof_hash TEXT,
+        duplicate_proof_warning TEXT,
+        refunded_amount REAL NOT NULL DEFAULT 0,
+        refund_status TEXT NOT NULL DEFAULT 'none',
+        refund_reason TEXT NOT NULL DEFAULT '',
+        refunded_at TEXT,
         internal_notes TEXT NOT NULL DEFAULT '',
         shipping_carrier TEXT NOT NULL DEFAULT '',
         tracking_code TEXT NOT NULL DEFAULT '',
         tracking_note TEXT NOT NULL DEFAULT '',
         pdf_report_url TEXT NOT NULL DEFAULT '',
+        voice_status TEXT NOT NULL DEFAULT 'awaiting_audio',
+        voice_note TEXT NOT NULL DEFAULT '',
+        cod_settled INTEGER NOT NULL DEFAULT 0,
+        cod_settled_at TEXT,
+        order_source TEXT NOT NULL DEFAULT 'storefront',
+        whatsapp_logs_json TEXT NOT NULL DEFAULT '[]',
         stock_deducted INTEGER NOT NULL DEFAULT 0,
         idempotency_key TEXT UNIQUE,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other',
+        amount REAL NOT NULL,
+        expense_date TEXT NOT NULL,
+        payment_status TEXT NOT NULL DEFAULT 'paid',
+        payment_method TEXT NOT NULL DEFAULT 'cash',
+        receipt_url TEXT NOT NULL DEFAULT '',
+        related_order_id TEXT NOT NULL DEFAULT '',
+        supporting_doc_ref TEXT NOT NULL DEFAULT '',
+        transaction_ref TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_by_user_id INTEGER,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        idempotency_key TEXT UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS finance_incomes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other_income',
+        amount REAL NOT NULL,
+        income_date TEXT NOT NULL,
+        payment_method TEXT NOT NULL DEFAULT 'cash',
+        status TEXT NOT NULL DEFAULT 'confirmed',
+        related_order_id TEXT NOT NULL DEFAULT '',
+        receipt_url TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_by_user_id INTEGER,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        idempotency_key TEXT UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )
     `),
     db.prepare(`
@@ -254,7 +656,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
         status TEXT NOT NULL,
         note TEXT NOT NULL DEFAULT '',
-        actor_name TEXT NOT NULL DEFAULT '13PlayX Studio',
+        actor_name TEXT NOT NULL DEFAULT '2b SAYS Studio',
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )
     `),
@@ -365,6 +767,20 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       )
     `),
     db.prepare(`
+      CREATE TABLE IF NOT EXISTS product_reviews (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        customer_name TEXT NOT NULL,
+        avatar_id TEXT NOT NULL DEFAULT 'avatar_leo',
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        message TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+        idempotency_key TEXT UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare(`
       CREATE TABLE IF NOT EXISTS activity_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -397,6 +813,8 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
     `),
   ]);
 
+  await ensureProductionSchemaUpgrades(db);
+  await ensureFinanceSchemaUpgrade(db);
   await seedIfEmpty(db);
 }
 
@@ -491,7 +909,7 @@ async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
         )
         .bind(
           'صانع المحتوى بالهودي الأسود والليموني والموبايل مع رينج لايت.',
-          'كيمو تريند بهودي 13PlayX الأسود والليموني، السماعة حول الرقبة والموبايل بالرينج لايت. مثالي لمكاتب الجيمينج والستريمرز مع إمكانية إضافة صوتك أو تريندك المفضل.',
+          'كيمو تريند بهودي 2b SAYS الأسود والليموني، السماعة حول الرقبة والموبايل بالرينج لايت. مثالي لمكاتب الجيمينج والستريمرز مع إمكانية إضافة صوتك أو تريندك المفضل.',
           JSON.stringify(['كيمو تريند', 'تيك توك', 'سوشيال ميديا', 'جيمينج', 'كوميدي'])
         ),
       db
@@ -532,7 +950,7 @@ async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
         )
         .bind(
           'مجسمات شخصيات مصرية كوميدية بالصوت وميداليات 3D فاخرة.',
-          `بدأت فكرة 13PlayX لتقديم هدايا ومجسمات مختلفة بروح مصرية خفيفة الدم وجودة استوديو عالية.\n\nكل مجسم يُصب ويُلوّن بعناية ويقف على قاعدة خشبية طبيعية مزوّدة بسماعة مدمجة يمكنك تشغيل إفيهات كوميدية عليها أو إضافة تسجيلك الصوتي الخاص، كما نوفر تشكيلة مميزة من الميداليات ثلاثية الأبعاد لأشهر الأبطال.\n\nنراجع كل قطعة قبل التغليف والشحن لضمان وصولها كهدية مثالية لجميع محافظات مصر.`,
+          `بدأت فكرة 2b SAYS لتقديم هدايا ومجسمات مختلفة بروح مصرية خفيفة الدم وجودة استوديو عالية.\n\nكل مجسم يُصب ويُلوّن بعناية ويقف على قاعدة خشبية طبيعية مزوّدة بسماعة مدمجة يمكنك تشغيل إفيهات كوميدية عليها أو إضافة تسجيلك الصوتي الخاص، كما نوفر تشكيلة مميزة من الميداليات ثلاثية الأبعاد لأشهر الأبطال.\n\nنراجع كل قطعة قبل التغليف والشحن لضمان وصولها كهدية مثالية لجميع محافظات مصر.`,
           FIGURINE_IMAGES.trendCreator
         ),
       db
@@ -542,7 +960,7 @@ async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
            WHERE slug = 'contact-us' AND body_markdown LIKE '%أو التوافر؟%'`
         )
         .bind(
-          `هل لديك استفسار عن المقاسات أو إضافة صوتك الخاص أو حالة طلبك؟\n\nواتساب وهاتف: 01554941515\nالبريد الإلكتروني: support@13playx.com\nساعات العمل: من السبت إلى الخميس، من 10 صباحًا حتى 8 مساءً بتوقيت القاهرة.\n\nيرجى تجهيز رقم الطلب عند التواصل معنا حتى نتمكن من مساعدتك بأسرع وقت.`
+          `هل لديك استفسار عن المقاسات أو إضافة صوتك الخاص أو حالة طلبك؟\n\nواتساب وهاتف: 01554941515\nالبريد الإلكتروني: support@2bsays.com\nساعات العمل: من السبت إلى الخميس، من 10 صباحًا حتى 8 مساءً بتوقيت القاهرة.\n\nيرجى تجهيز رقم الطلب عند التواصل معنا حتى نتمكن من مساعدتك بأسرع وقت.`
         ),
       db
         .prepare(
@@ -551,7 +969,7 @@ async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
            WHERE slug = 'terms-conditions' AND body_markdown LIKE '%نموذج تجريبي%'`
         )
         .bind(
-          `جميع الأسعار في متجر 13PlayX معروضة بالجنيه المصري. يبدأ تجهيز المجسمات المخصصة بالصوت بعد تأكيد ديبوزيت 50% أو كامل المبلغ عبر إنستاباي.\n\nيتم تحديث المخزون تلقائيًا مع كل طلب مؤكد.`
+          `جميع الأسعار في متجر 2b SAYS معروضة بالجنيه المصري. يبدأ تجهيز المجسمات المخصصة بالصوت بعد تأكيد ديبوزيت 50% أو كامل المبلغ عبر إنستاباي.\n\nيتم تحديث المخزون تلقائيًا مع كل طلب مؤكد.`
         ),
       db
         .prepare(
@@ -682,6 +1100,92 @@ async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
   }
 }
 
+async function migrateBrandIdentityTo2bSays(db: D1Database): Promise<void> {
+  try {
+    const settingsRow = await db
+      .prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'")
+      .first<{ value_json: string }>();
+
+    if (settingsRow?.value_json) {
+      try {
+        const parsed = JSON.parse(settingsRow.value_json) as Partial<StoreSettings>;
+        const general = { ...DEFAULT_STORE_SETTINGS.general, ...(parsed.general || {}) };
+        const seo = { ...DEFAULT_STORE_SETTINGS.seo, ...(parsed.seo || {}) };
+        let changed = false;
+
+        if (!general.storeName || /^(13playx|bimmypo)$/i.test(general.storeName.trim())) {
+          general.storeName = '2b SAYS';
+          changed = true;
+        }
+        if (
+          !general.logoUrl ||
+          general.logoUrl.includes('photo_2026-12-07') ||
+          general.logoUrl.includes('image_f3d125c1')
+        ) {
+          general.logoUrl = DEFAULT_STORE_SETTINGS.general.logoUrl;
+          changed = true;
+        }
+        if (!general.email || /@(13playx|bimmypo)\.com$/i.test(general.email.trim())) {
+          general.email = 'support@2bsays.com';
+          changed = true;
+        }
+        if (general.description && /(13PlayX|bimmypo)/i.test(general.description)) {
+          general.description = general.description.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+          changed = true;
+        }
+        if (seo.metaTitle && /(13PlayX|bimmypo)/i.test(seo.metaTitle)) {
+          seo.metaTitle = seo.metaTitle.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+          changed = true;
+        }
+        if (seo.metaDescription && /(13PlayX|bimmypo)/i.test(seo.metaDescription)) {
+          seo.metaDescription = seo.metaDescription.replace(/13PlayX|bimmypo/gi, '2b SAYS');
+          changed = true;
+        }
+        if (
+          !seo.ogImage ||
+          seo.ogImage.includes('photo_2026-12-07') ||
+          seo.ogImage.includes('image_f3d125c1')
+        ) {
+          seo.ogImage = DEFAULT_STORE_SETTINGS.seo.ogImage;
+          changed = true;
+        }
+
+        if (changed) {
+          const nextSettings: StoreSettings = {
+            general,
+            payment: { ...DEFAULT_STORE_SETTINGS.payment, ...(parsed.payment || {}) },
+            shipping: {
+              ...DEFAULT_STORE_SETTINGS.shipping,
+              ...(parsed.shipping || {}),
+              governorateRates: {
+                ...DEFAULT_STORE_SETTINGS.shipping.governorateRates,
+                ...(parsed.shipping?.governorateRates || {}),
+              },
+            },
+            appearance: { ...DEFAULT_STORE_SETTINGS.appearance, ...(parsed.appearance || {}) },
+            seo,
+          };
+          await db
+            .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, datetime('now'))")
+            .bind(JSON.stringify(nextSettings))
+            .run();
+        }
+      } catch {
+        // Leave existing settings intact on parse failure
+      }
+    }
+
+    await db.batch([
+      db.prepare("UPDATE products SET full_description = REPLACE(REPLACE(full_description, '13PlayX', '2b SAYS'), 'bimmypo', '2b SAYS') WHERE full_description LIKE '%13PlayX%' OR full_description LIKE '%bimmypo%'"),
+      db.prepare("UPDATE cms_pages SET body_markdown = REPLACE(REPLACE(REPLACE(body_markdown, 'support@13playx.com', 'support@2bsays.com'), '13PlayX', '2b SAYS'), 'bimmypo', '2b SAYS') WHERE body_markdown LIKE '%13PlayX%' OR body_markdown LIKE '%13playx%' OR body_markdown LIKE '%bimmypo%'"),
+      db.prepare("UPDATE homepage_sections SET title = REPLACE(REPLACE(title, '13PlayX', '2b SAYS'), 'bimmypo', '2b SAYS'), subtitle = REPLACE(REPLACE(subtitle, '13PlayX', '2b SAYS'), 'bimmypo', '2b SAYS'), content_json = REPLACE(REPLACE(content_json, '13PlayX', '2b SAYS'), 'bimmypo', '2b SAYS') WHERE title LIKE '%13PlayX%' OR subtitle LIKE '%13PlayX%' OR content_json LIKE '%13PlayX%' OR title LIKE '%bimmypo%' OR subtitle LIKE '%bimmypo%' OR content_json LIKE '%bimmypo%'"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json) VALUES ('brand_2bsays_v1', 'true')"),
+    ]);
+  } catch {
+    // Non-fatal brand migration guard
+  }
+}
+
 async function seedIfEmpty(db: D1Database): Promise<void> {
   const settingsRow = await db.prepare('SELECT COUNT(*) as cnt FROM store_settings').first<{ cnt: number }>();
   if ((settingsRow?.cnt || 0) === 0) {
@@ -706,9 +1210,9 @@ async function seedIfEmpty(db: D1Database): Promise<void> {
         .prepare('INSERT OR IGNORE INTO cms_pages (slug, title, subtitle, body_markdown, hero_image_url) VALUES (?, ?, ?, ?, ?)')
         .bind(
           'about-us',
-          'عن 13PlayX',
+          'عن 2b SAYS',
           'مجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.',
-          `نقدم في 13PlayX مجسمات كوميدية مصرية بقاعدة خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، مع ميداليات 3D للأبطال.\n\nكل قطعة تُصنع وتُراجع خصيصًا قبل التغليف والشحن لجميع محافظات مصر.`,
+          `نقدم في 2b SAYS مجسمات كوميدية مصرية بقاعدة خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، مع ميداليات 3D للأبطال.\n\nكل قطعة تُصنع وتُراجع خصيصًا قبل التغليف والشحن لجميع محافظات مصر.`,
           FIGURINE_IMAGES.trendCreator
         ),
       db
@@ -717,7 +1221,7 @@ async function seedIfEmpty(db: D1Database): Promise<void> {
           'contact-us',
           'تواصل معنا',
           'دعم مباشر عبر واتساب والهاتف والبريد.',
-          `واتساب وهاتف: 01554941515\nالبريد: support@13playx.com\nالمواعيد: السبت إلى الخميس (10 ص – 8 م).\n\nيرجى تجهيز رقم الطلب عند التواصل.`,
+          `واتساب وهاتف: 01554941515\nالبريد: support@2bsays.com\nالمواعيد: السبت إلى الخميس (10 ص – 8 م).\n\nيرجى تجهيز رقم الطلب عند التواصل.`,
           ''
         ),
       db
@@ -725,7 +1229,7 @@ async function seedIfEmpty(db: D1Database): Promise<void> {
         .bind(
           'privacy-policy',
           'سياسة الخصوصية',
-          'حماية بيانات طلباتك في 13PlayX.',
+          'حماية بيانات طلباتك في 2b SAYS.',
           `نجمع البيانات الضرورية لتجهيز وتوصيل طلبك فقط ولا نشاركها مع أي جهة خارجية.`,
           ''
         ),
@@ -744,7 +1248,7 @@ async function seedIfEmpty(db: D1Database): Promise<void> {
           'shipping-policy',
           'سياسة الشحن والتوصيل',
           'تُصنع خصيصًا — التوصيل خلال 8 إلى 10 أيام عمل.',
-          `تُصنع جميع منتجات 13PlayX خصيصًا عند الطلب، وتستغرق مدة التجهيز والتوصيل من 8 إلى 10 أيام عمل لجميع محافظات مصر بعد تأكيد الطلب.\n\nالطلبات التي تتجاوز 4,000 ج.م تحصل على شحن مجاني تلقائيًا.`,
+          `تُصنع جميع منتجات 2b SAYS خصيصًا عند الطلب، وتستغرق مدة التجهيز والتوصيل من 8 إلى 10 أيام عمل لجميع محافظات مصر بعد تأكيد الطلب.\n\nالطلبات التي تتجاوز 4,000 ج.م تحصل على شحن مجاني تلقائيًا.`,
           ''
         ),
       db
@@ -799,7 +1303,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'المعلم سلطان',
         slug: 'el-meallem-sultan',
-        sku: '13PX-EG01',
+        sku: '2BS-EG01',
         categoryId: catMap.get('comedy-icons') || null,
         shortDesc: 'مجسم القهوة البلدي بكوباية الشاي بالنعناع على قاعدة خشبية بسماعة.',
         fullDesc:
@@ -830,7 +1334,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'طنط إنشراح',
         slug: 'tante-ensherah',
-        sku: '13PX-EG02',
+        sku: '2BS-EG02',
         categoryId: catMap.get('egyptian-home') || null,
         shortDesc: 'أشهر رد فعل مصري بالنظارة وفنجان القهوة على قاعدة صوتية خشبية.',
         fullDesc:
@@ -861,7 +1365,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'الأسطى رضا',
         slug: 'el-osta-reda',
-        sku: '13PX-EG03',
+        sku: '2BS-EG03',
         categoryId: catMap.get('comedy-icons') || null,
         shortDesc: 'بالكاب ونظارة الأفياتور والسبحة وحركة الإيد المصرية الشهيرة.',
         fullDesc:
@@ -892,11 +1396,11 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'كيمو تريند',
         slug: 'kimo-trend',
-        sku: '13PX-EG04',
+        sku: '2BS-EG04',
         categoryId: catMap.get('viral-trends') || null,
         shortDesc: 'صانع المحتوى بالهودي الأسود والليموني والموبايل مع رينج لايت.',
         fullDesc:
-          'كيمو تريند بهودي 13PlayX الأسود والليموني، السماعة حول الرقبة والموبايل بالرينج لايت. مثالي لمكاتب الجيمينج والستريمرز مع إمكانية إضافة صوتك أو تريندك المفضل.',
+          'كيمو تريند بهودي 2b SAYS الأسود والليموني، السماعة حول الرقبة والموبايل بالرينج لايت. مثالي لمكاتب الجيمينج والستريمرز مع إمكانية إضافة صوتك أو تريندك المفضل.',
         regularPrice: 1550,
         salePrice: 1290,
         stock: 25,
@@ -923,7 +1427,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'الحاجة سعاد',
         slug: 'sett-el-kol',
-        sku: '13PX-EG05',
+        sku: '2BS-EG05',
         categoryId: catMap.get('egyptian-home') || null,
         shortDesc: 'ست الكل في أشهر لقطة بالشبشب الأحمر والمريلة على قاعدة صوتية.',
         fullDesc:
@@ -954,7 +1458,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'حمادة أبو الدهب',
         slug: 'el-nigm-el-shaabi',
-        sku: '13PX-EG06',
+        sku: '2BS-EG06',
         categoryId: catMap.get('shaabi-tarab') || null,
         shortDesc: 'نجم الفرح الشعبي بالبدلة الذهبي اللامعة والمايك على قاعدة صوتية.',
         fullDesc:
@@ -985,11 +1489,11 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'نجمة الطرب',
         slug: 'tarab-star-edition',
-        sku: '13PX-EG07',
+        sku: '2BS-EG07',
         categoryId: catMap.get('shaabi-tarab') || null,
         shortDesc: 'إصدار الاستوديو الخاص بالقفطان الأبيض المطرز وقاعدة صوتية خشبية.',
         fullDesc:
-          'الإصدار الرئيسي من استوديو 13PlayX بتفاصيل القفطان الأبيض والتطريز الذهبي والإكسسوارات والابتسامة اللامعة، يقف على قاعدة خشبية بسماعة مدمجة تتيح إضافة رسالتك الصوتية الخاصة.',
+          'الإصدار الرئيسي من استوديو 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي والإكسسوارات والابتسامة اللامعة، يقف على قاعدة خشبية بسماعة مدمجة تتيح إضافة رسالتك الصوتية الخاصة.',
         regularPrice: 1890,
         salePrice: 1590,
         stock: 12,
@@ -1016,7 +1520,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'ميدالية باتمان 3D',
         slug: 'batman-3d-keychain',
-        sku: '13PX-KC01',
+        sku: '2BS-KC01',
         categoryId: catMap.get('keychains') || null,
         shortDesc: 'ميدالية باتمان مجسمة أسود مطفي مع ستراب سيليكون وشعار الخفاش.',
         fullDesc:
@@ -1047,7 +1551,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'ميدالية سبايدر مان 3D',
         slug: 'spiderman-3d-keychain',
-        sku: '13PX-KC02',
+        sku: '2BS-KC02',
         categoryId: catMap.get('keychains') || null,
         shortDesc: 'ميدالية سبايدر مان بوضعية إطلاق الشبكة وستراب أحمر منقوش.',
         fullDesc:
@@ -1078,7 +1582,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'ميدالية آيرون مان 3D',
         slug: 'ironman-3d-keychain',
-        sku: '13PX-KC03',
+        sku: '2BS-KC03',
         categoryId: catMap.get('keychains') || null,
         shortDesc: 'ميدالية آيرون مان بلمعة معدنية أحمر وذهبي مع حلقة وجنش ذهبي.',
         fullDesc:
@@ -1109,7 +1613,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'ميدالية ديدبول 3D',
         slug: 'deadpool-3d-keychain',
-        sku: '13PX-KC04',
+        sku: '2BS-KC04',
         categoryId: catMap.get('keychains') || null,
         shortDesc: 'ميدالية ديدبول الكوميدية بالسيفين وحبل مضفّر أحمر وأسود.',
         fullDesc:
@@ -1140,7 +1644,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
       {
         name: 'ميدالية هالك 3D',
         slug: 'hulk-3d-keychain',
-        sku: '13PX-KC05',
+        sku: '2BS-KC05',
         categoryId: catMap.get('keychains') || null,
         shortDesc: 'ميدالية هالك المجسمة بوقفة القوة مع جنش معدن وستراب أخضر.',
         fullDesc:
@@ -1243,7 +1747,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
             primaryCtaLink: '/shop',
             secondaryCtaLabel: 'الأكثر مبيعًا',
             secondaryCtaLink: '/shop?sort=best_selling',
-            kicker: '13PlayX Studio · تُصنع خصيصًا',
+            kicker: '2b SAYS Studio · تُصنع خصيصًا',
           }),
           1,
           1
@@ -1283,7 +1787,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         .prepare('INSERT OR IGNORE INTO homepage_sections (section_key, title, subtitle, content_json, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
         .bind(
           'why_13playx',
-          'لماذا 13PlayX',
+          'لماذا 2b SAYS',
           '',
           JSON.stringify({
             items: [

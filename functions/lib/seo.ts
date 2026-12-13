@@ -25,7 +25,7 @@ export function isPreviewOrStagingHost(hostname: string): boolean {
   const h = hostname.toLowerCase();
   if (h === 'localhost' || h === '127.0.0.1') return true;
   if (/^ais-dev-/i.test(h) && h.endsWith('.run.app')) return true;
-  if (/^[a-z0-9]{6,}\.13playx-store\.pages\.dev$/i.test(h)) return true;
+  if (/^[a-z0-9]{6,}\.[a-z0-9-]+\.pages\.dev$/i.test(h)) return true;
   return false;
 }
 
@@ -51,8 +51,8 @@ export function safeJsonLd(data: unknown): string {
 }
 
 export function buildOrganizationAndWebSiteJsonLd(origin: string, settings: StoreSettings): Record<string, unknown>[] {
-  const storeName = settings.general.storeName || '13PlayX';
-  const logoUrl = toAbsoluteUrl(origin, settings.general.logoUrl || '/assets/aistudio/image_f3d125c1.png');
+  const storeName = settings.general.storeName || '2b SAYS';
+  const logoUrl = toAbsoluteUrl(origin, settings.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png');
   const sameAs = [settings.general.instagram, settings.general.facebook, settings.general.tiktok]
     .map((u) => (u || '').trim())
     .filter((u) => /^https?:\/\//i.test(u) && !/^https?:\/\/(instagram|facebook|tiktok)\.com\/?$/i.test(u));
@@ -148,10 +148,21 @@ export function buildProductJsonLd(
     image: images,
     brand: {
       '@type': 'Brand',
-      name: settings.general.storeName || '13PlayX',
+      name: settings.general.storeName || '2b SAYS',
     },
     ...(product.category_name ? { category: product.category_name } : {}),
     ...(product.materials ? { material: product.materials } : {}),
+    ...(product.reviews_count && product.reviews_count > 0 && product.average_rating && product.average_rating > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(product.average_rating.toFixed(1)),
+            reviewCount: product.reviews_count,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
     offers: {
       '@type': 'Offer',
       url: productUrl,
@@ -164,7 +175,7 @@ export function buildProductJsonLd(
       itemCondition: 'https://schema.org/NewCondition',
       seller: {
         '@type': 'Organization',
-        name: settings.general.storeName || '13PlayX',
+        name: settings.general.storeName || '2b SAYS',
       },
     },
   };
@@ -307,7 +318,7 @@ export async function renderSeoHtml(
     headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     headers.set('Cache-Control', 'no-store');
   } else {
-    headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+    headers.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
   }
 
   return new Response(transformed.body, {

@@ -97,9 +97,9 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src={settings?.general.logoUrl || '/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg'}
-              alt="bimmypo"
-              className="w-10 h-10 rounded-lg bg-black object-cover shrink-0"
+              src={settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png'}
+              alt="2b SAYS"
+              className="w-10 h-12 rounded-lg bg-[#F3F0EE] object-contain ring-1 ring-neutral-200 shrink-0"
             />
             <div className="min-w-0">
               <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#111111] truncate">
@@ -163,7 +163,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@bimmypo.com"
+                placeholder="admin@2bsays.com"
                 dir="ltr"
                 className={inputClass}
               />
@@ -211,7 +211,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
                 required={!envPasscodeConfigured}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="staff@bimmypo.com"
+                placeholder="staff@2bsays.com"
                 dir="ltr"
                 className={inputClass}
               />

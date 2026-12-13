@@ -58,7 +58,7 @@ export function OrderReportSheet({
   const t = (key: TranslationKey) => TRANSLATIONS[lang][key] || TRANSLATIONS.en[key];
   const currency = t('currency');
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://bimmypo.com';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://2bsays.com';
   const qrPayload = useMemo(() => buildOrderQrPayload(order, lang, origin), [order, lang, origin]);
 
   useEffect(() => {
@@ -107,23 +107,33 @@ export function OrderReportSheet({
   }, [order.order_number, qrPayload, onAssetsReady]);
 
   const isFullPayment = order.payment_plan === 'full_100';
-  const dueNow =
+  const isPaymentVerified = order.payment_status === 'paid';
+  const isOrderCancelled = order.order_status === 'cancelled';
+  const isPaymentRefunded = order.payment_status === 'refunded' || order.order_status === 'refunded';
+  const plannedAdvance =
     typeof order.amount_due_now === 'number' && order.amount_due_now >= 0
       ? Math.min(order.total_amount, order.amount_due_now)
       : isFullPayment
       ? order.total_amount
       : Math.round(order.total_amount * 0.5);
-  const remainingAmount = Math.max(0, order.total_amount - dueNow);
+  const dueNow = isPaymentVerified ? plannedAdvance : 0;
+  const executedPartialRefund =
+    !isOrderCancelled && !isPaymentRefunded && order.refund_status === 'executed'
+      ? Math.max(0, Math.min(order.total_amount, Number(order.refunded_amount || 0)))
+      : 0;
+  const remainingAmount =
+    isOrderCancelled || isPaymentRefunded ? 0 : Math.max(0, order.total_amount - dueNow);
   const govLabel = getGovernorateLabel(order.governorate, lang);
   const statusLabel = getOrderStatusLabel(order.order_status, lang);
   const paymentLabel = getPaymentStatusLabel(order.payment_status, lang);
   const paymentMethodDisplay = formatOrderPaymentMethod(order.payment_method, order.payment_method_label, lang);
 
-  const storeName = settings?.general.storeName || 'bimmypo';
+  const storeName = settings?.general.storeName || '2b SAYS';
   const storePhone = settings?.general.phone || '01554941515';
-  const storeEmail = settings?.general.email || 'support@bimmypo.com';
-  const storeLogo = settings?.general.logoUrl || '/assets/aistudio/photo_2026-12-07_15-35-39_a1e933b1.jpg';
+  const storeEmail = settings?.general.email || 'support@2bsays.com';
+  const storeLogo = settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png';
 
+  const isTestOrder = Boolean(order.is_test || String(order.order_number || '').startsWith('TEST-'));
   const itemsCount = order.items?.length || 0;
   const compactItems = itemsCount > 5;
 
@@ -146,6 +156,26 @@ export function OrderReportSheet({
       {/* Crisp Monochrome Top Rule */}
       <div style={{ height: '5px', backgroundColor: '#000000', width: '100%' }} />
 
+      {isTestOrder && (
+        <div
+          style={{
+            backgroundColor: '#111111',
+            color: '#ffffff',
+            textAlign: 'center',
+            padding: '6px 16px',
+            fontSize: '11px',
+            fontWeight: 800,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            borderBottom: '2px solid #000000',
+          }}
+        >
+          {isAr
+            ? 'فاتورة اختبار ومحاكاة (TEST) — ليست عملية بيع حقيقية'
+            : 'TEST / SIMULATION INVOICE — SYNTHETIC RECORD — NOT A REAL SALE'}
+        </div>
+      )}
+
       {/* Monochrome Brand & Order Header — Pure White Background for Crisp B&W Printing */}
       <div
         style={{
@@ -164,11 +194,11 @@ export function OrderReportSheet({
             src={storeLogo}
             alt={storeName}
             style={{
-              width: '44px',
-              height: '44px',
+              width: '40px',
+              height: '48px',
               borderRadius: '4px',
-              objectFit: 'cover',
-              backgroundColor: '#ffffff',
+              objectFit: 'contain',
+              backgroundColor: '#f3f0ee',
               border: '1.5px solid #000000',
               filter: 'grayscale(100%) contrast(1.25)',
             }}
@@ -403,7 +433,7 @@ export function OrderReportSheet({
               <div>
                 <span style={{ fontWeight: 600 }}>{t('trackCarrierLabel')}: </span>
                 <strong style={{ fontWeight: 800 }}>
-                  {order.shipping_carrier || (isAr ? 'يُحدد عند التسليم' : 'Assigned at dispatch')}
+                  {order.shipping_carrier || 'Bosta'}
                 </strong>
               </div>
               {order.tracking_code && (
@@ -589,22 +619,62 @@ export function OrderReportSheet({
                 }}
               >
                 <span>
-                  {dueNow === 0
+                  {isOrderCancelled
+                    ? isAr
+                      ? 'حالة الفاتورة'
+                      : 'Invoice Status'
+                    : isPaymentRefunded
+                    ? isAr
+                      ? 'حالة السداد'
+                      : 'Payment Status'
+                    : !isPaymentVerified
+                    ? isAr
+                      ? 'المدفوع المؤكد حتى الآن'
+                      : 'Verified Paid So Far'
+                    : dueNow === 0
                     ? isAr
                       ? 'المدفوع مسبقاً'
                       : 'Paid in Advance'
                     : isFullPayment || remainingAmount === 0
                     ? isAr
-                      ? 'المدفوع مسبقاً (بالكامل)'
-                      : 'Paid in Advance (100%)'
+                      ? 'المدفوع مسبقاً (مؤكد بالكامل)'
+                      : 'Verified Paid in Advance (100%)'
                     : isAr
-                    ? 'المدفوع مسبقاً (ديبوزيت)'
-                    : 'Paid in Advance (Deposit)'}
+                    ? 'المدفوع مسبقاً (ديبوزيت مؤكد)'
+                    : 'Verified Paid in Advance (Deposit)'}
                 </span>
                 <span>
-                  {dueNow === 0 ? `0 ${currency}` : `-${dueNow.toLocaleString()} ${currency}`}
+                  {isOrderCancelled
+                    ? isAr
+                      ? 'ملغاة'
+                      : 'CANCELLED'
+                    : isPaymentRefunded
+                    ? isAr
+                      ? 'تم الاسترداد'
+                      : 'REFUNDED'
+                    : !isPaymentVerified
+                    ? `0 ${currency}`
+                    : dueNow === 0
+                    ? `0 ${currency}`
+                    : `-${dueNow.toLocaleString()} ${currency}`}
                 </span>
               </div>
+              {executedPartialRefund > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    paddingTop: '4px',
+                    borderTop: '1px dotted #000000',
+                    fontWeight: 800,
+                  }}
+                >
+                  <span>{isAr ? 'مبلغ مسترد جزئياً للعميل' : 'Partial Refund Issued'}</span>
+                  <span>
+                    -{executedPartialRefund.toLocaleString()} {currency}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -629,7 +699,17 @@ export function OrderReportSheet({
                 letterSpacing: isAr ? '0' : '0.04em',
               }}
             >
-              {isAr ? 'المطلوب تحصيله من العميل عند الاستلام' : 'AMOUNT TO COLLECT ON DELIVERY'}
+              {isOrderCancelled || isPaymentRefunded
+                ? isAr
+                  ? 'حالة الفاتورة'
+                  : 'INVOICE STATUS'
+                : !isPaymentVerified
+                ? isAr
+                  ? 'حالة الدفع (غير مؤكد بعد)'
+                  : 'PAYMENT NOT YET VERIFIED'
+                : isAr
+                ? 'المطلوب تحصيله من العميل عند الاستلام'
+                : 'AMOUNT TO COLLECT ON DELIVERY'}
             </div>
 
             <div
@@ -645,7 +725,15 @@ export function OrderReportSheet({
               }}
             >
               <div style={{ fontSize: '26px', fontWeight: 900, lineHeight: 1.1, color: '#000000' }}>
-                {remainingAmount === 0
+                {isOrderCancelled
+                  ? isAr
+                    ? 'ملغي'
+                    : 'CANCELLED'
+                  : isPaymentRefunded
+                  ? isAr
+                    ? 'مُسترد'
+                    : 'REFUNDED'
+                  : remainingAmount === 0
                   ? `0 ${currency}`
                   : `${remainingAmount.toLocaleString()} ${currency}`}
               </div>
@@ -660,17 +748,37 @@ export function OrderReportSheet({
                   color: '#000000',
                 }}
               >
-                {remainingAmount === 0
+                {isOrderCancelled
                   ? isAr
-                    ? 'مدفوع بالكامل — لا يُحصّل أي مبلغ'
-                    : 'PAID IN FULL — DO NOT COLLECT CASH'
+                    ? 'طلب ملغي — فاتورة لاغية / لا يُحصّل أي مبلغ'
+                    : 'CANCELLED — VOID / DO NOT COLLECT'
+                  : isPaymentRefunded
+                  ? isAr
+                    ? 'تم رد المبلغ وإغلاق الفاتورة'
+                    : 'ORDER REFUNDED — CLOSED'
+                  : !isPaymentVerified
+                  ? order.payment_status === 'rejected'
+                    ? isAr
+                      ? 'إيصال الدفع مرفوض — بانتظار إثبات سداد صالح'
+                      : 'PAYMENT PROOF REJECTED — AWAITING VALID PAYMENT'
+                    : order.payment_status === 'pending_verification'
+                    ? isAr
+                      ? 'إيصال الدفع قيد المراجعة — لم يُعتمد السداد بعد'
+                      : 'PROOF UNDER REVIEW — PAYMENT NOT VERIFIED YET'
+                    : isAr
+                    ? 'بانتظار تأكيد الدفع من الإدارة'
+                    : 'AWAITING ADMIN PAYMENT CONFIRMATION'
+                  : remainingAmount === 0
+                  ? isAr
+                    ? 'مدفوع بالكامل (مؤكد) — لا يُحصّل أي مبلغ'
+                    : 'VERIFIED PAID IN FULL — DO NOT COLLECT CASH'
                   : dueNow === 0
                   ? isAr
                     ? 'يُحصّل المبلغ بالكامل عند الاستلام (بدون عربون)'
                     : 'COLLECT FULL AMOUNT ON DELIVERY (NO DEPOSIT)'
                   : isAr
-                  ? 'يُحصّل هذا المبلغ فقط (تم خصم الديبوزيت)'
-                  : 'COLLECT THIS AMOUNT ONLY (DEPOSIT DEDUCTED)'}
+                  ? 'يُحصّل هذا المبلغ فقط (تم خصم الديبوزيت المؤكد)'
+                  : 'COLLECT THIS AMOUNT ONLY (VERIFIED DEPOSIT DEDUCTED)'}
               </div>
             </div>
           </div>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Edit2, RefreshCw, X } from 'lucide-react';
-import { useAdminApi, useAdminLiveSync } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
 import type { InventoryLog } from '../types';
@@ -12,14 +12,18 @@ interface InventoryProductRow {
   main_image: string;
   stock_quantity: number;
   low_stock_threshold: number;
+  cost_price?: number;
   status: string;
   category_name: string | null;
 }
 
 export function AdminInventory() {
   const { adminFetch } = useAdminApi();
+  const { can, canAny } = useAdminPermissions();
   const { showToast, refreshStore, lang } = useStore();
   const isAr = lang === 'ar';
+  const canAdjust = can('inventory.adjust');
+  const canViewValuation = canAny(['inventory.valuation', 'products.view_cost']);
   const [products, setProducts] = useState<InventoryProductRow[]>([]);
   const [logs, setLogs] = useState<InventoryLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -184,19 +188,21 @@ export function AdminInventory() {
                       ({isAr ? 'تنبيه ≤' : 'Alert ≤'} {p.low_stock_threshold})
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdjusting(p);
-                      setNewStock(p.stock_quantity);
-                      setLowStockThreshold(p.low_stock_threshold ?? 5);
-                      setReason(isAr ? 'إعادة تزويد المخزون' : 'Stock Restock');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-bold cursor-pointer"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'تعديل' : 'Adjust'}</span>
-                  </button>
+                  {canAdjust && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdjusting(p);
+                        setNewStock(p.stock_quantity);
+                        setLowStockThreshold(p.low_stock_threshold ?? 5);
+                        setReason(isAr ? 'إعادة تزويد المخزون' : 'Stock Restock');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'تعديل' : 'Adjust'}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -215,8 +221,11 @@ export function AdminInventory() {
                 <th className="p-3.5 text-start">{isAr ? 'القسم' : 'Category'}</th>
                 <th className="p-3.5 text-end">{isAr ? 'الكمية المتاحة' : 'Available Stock'}</th>
                 <th className="p-3.5 text-end">{isAr ? 'حد التنبيه' : 'Alert Threshold'}</th>
+                {canViewValuation && (
+                  <th className="p-3.5 text-end">{isAr ? 'قيمة المخزون (التكلفة)' : 'Stock Valuation'}</th>
+                )}
                 <th className="p-3.5 text-start">{isAr ? 'الحالة' : 'State'}</th>
-                <th className="p-3.5 text-end">{isAr ? 'تعديل' : 'Adjust'}</th>
+                {canAdjust && <th className="p-3.5 text-end">{isAr ? 'تعديل' : 'Adjust'}</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -249,24 +258,33 @@ export function AdminInventory() {
                         {p.stock_quantity}
                       </td>
                       <td className="p-3.5 text-end tabular-nums text-zinc-500">{p.low_stock_threshold}</td>
+                      {canViewValuation && (
+                        <td className="p-3.5 text-end tabular-nums font-semibold text-zinc-800">
+                          {typeof p.cost_price === 'number'
+                            ? `${(p.cost_price * p.stock_quantity).toLocaleString()} ${isAr ? 'ج.م' : 'EGP'}`
+                            : '—'}
+                        </td>
+                      )}
                       <td className="p-3.5">
                         <span className={`font-semibold ${state.text}`}>{state.label}</span>
                       </td>
-                      <td className="p-3.5 text-end">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAdjusting(p);
-                            setNewStock(p.stock_quantity);
-                            setLowStockThreshold(p.low_stock_threshold ?? 5);
-                            setReason(isAr ? 'إعادة تزويد المخزون' : 'Stock Restock');
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-200 text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                          <span>{isAr ? 'تعديل' : 'Adjust'}</span>
-                        </button>
-                      </td>
+                      {canAdjust && (
+                        <td className="p-3.5 text-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAdjusting(p);
+                              setNewStock(p.stock_quantity);
+                              setLowStockThreshold(p.low_stock_threshold ?? 5);
+                              setReason(isAr ? 'إعادة تزويد المخزون' : 'Stock Restock');
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-200 text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'تعديل' : 'Adjust'}</span>
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })

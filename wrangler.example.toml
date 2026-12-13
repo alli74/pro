@@ -1,15 +1,22 @@
-# Optional CLI/local Wrangler configuration.
+# Optional CLI/local Wrangler configuration for Cloudflare Pages + D1.
 # Note: When deploying via Cloudflare Pages Git integration in the Dashboard,
 # you do NOT need a wrangler.toml file — simply bind your D1 database as "DB"
 # in Cloudflare Dashboard -> Workers & Pages -> Settings -> Bindings.
-# If you prefer deploying with `npx wrangler pages deploy`, rename this file
-# to `wrangler.toml` and insert your D1 database_id from `npx wrangler d1 create 13playx-db`.
+# If you prefer deploying with `npx wrangler pages deploy dist`, copy this file
+# to `wrangler.toml` and insert your D1 database_id from `npx wrangler d1 create 2b-says-db`.
+# Apply schema & indexes once via: `npx wrangler d1 execute 2b-says-db --remote --file=./schema.sql`
 
-name = "13playx"
+name = "2b-says"
 compatibility_date = "2026-01-01"
 pages_build_output_dir = "dist"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "13playx-db"
+database_name = "2b-says-db"
 database_id = "YOUR_D1_DATABASE_ID"
+
+# Recommended production secrets (set via `wrangler pages secret put` or Cloudflare Dashboard):
+# - SESSION_SECRET: 32+ byte random hex string for signing admin HMAC tokens
+# - CANONICAL_ORIGIN: https://your-custom-domain.com
+# - ADMIN_PASSCODE: (optional) fallback owner passcode
+

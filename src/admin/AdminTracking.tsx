@@ -15,7 +15,7 @@ import {
   Search,
   Truck,
 } from 'lucide-react';
-import { useAdminApi, useAdminLiveSync } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { getGovernorateLabel, getOrderStatusLabel, getPaymentStatusLabel } from '../i18n';
 import type { Order, OrderStatus } from '../types';
@@ -23,7 +23,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { OrderReportModal } from '../components/OrderReportModal';
 import { WhatsAppDispatchPanel } from './WhatsAppDispatchPanel';
 
-const COURIER_PRESETS = ['Bosta', 'Aramex', 'Mylerz', 'Turbo', 'bimmypo Courier'];
+const COURIER_PRESETS = ['Bosta'];
 
 const TRACKING_STAGES: Array<{
   key: 'processing' | 'ready_for_shipping' | 'shipped' | 'out_for_delivery' | 'delivered';
@@ -98,6 +98,11 @@ function getStepIndex(status: OrderStatus): number {
 
 export function AdminTracking() {
   const { adminFetch } = useAdminApi();
+  const { can } = useAdminPermissions();
+  const canEdit = can('orders.edit');
+  const canExport = can('orders.export');
+  const canPii = can('orders.customer_pii');
+  const canNotes = can('orders.internal_notes');
   const { lang, t, showToast, navigate, refreshStore } = useStore();
   const isAr = lang === 'ar';
 
@@ -108,7 +113,7 @@ export function AdminTracking() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const [draftStatus, setDraftStatus] = useState<OrderStatus>('new');
-  const [carrier, setCarrier] = useState('');
+  const [carrier, setCarrier] = useState('Bosta');
   const [trackingCode, setTrackingCode] = useState('');
   const [trackingNote, setTrackingNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -148,7 +153,7 @@ export function AdminTracking() {
   useEffect(() => {
     if (selectedOrder) {
       setDraftStatus(selectedOrder.order_status);
-      setCarrier(selectedOrder.shipping_carrier || '');
+      setCarrier(selectedOrder.shipping_carrier || 'Bosta');
       setTrackingCode(selectedOrder.tracking_code || '');
       setTrackingNote(selectedOrder.tracking_note || '');
       setCopiedLink(false);
@@ -513,32 +518,38 @@ export function AdminTracking() {
                 </div>
 
                 <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => setReportOpen(true)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>{t('reportBtnLabel')}</span>
-                  </button>
+                  {canExport && (
+                    <button
+                      type="button"
+                      onClick={() => setReportOpen(true)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>{t('reportBtnLabel')}</span>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => handleCopyTrackLink(selectedOrder)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-                  >
-                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{isAr ? 'نسخ الرابط' : 'Copy Link'}</span>
-                  </button>
+                  {canPii && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyTrackLink(selectedOrder)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{isAr ? 'نسخ الرابط' : 'Copy Link'}</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => navigate(buildCustomerTrackPath(selectedOrder))}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'معاينة التتبع' : 'Preview'}</span>
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(buildCustomerTrackPath(selectedOrder))}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'معاينة التتبع' : 'Preview'}</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -586,149 +597,168 @@ export function AdminTracking() {
               </div>
 
               {/* 3 Main Stage Buttons + Delivered */}
-              <div className="space-y-2.5">
-                <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                  {isAr ? 'اختر مرحلة التتبع (ثم اضغط حفظ البيانات بالأسفل)' : 'Select Tracking Stage (then click Save below)'}
-                </label>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {TRACKING_STAGES.map((stage) => {
-                    const Icon = stage.icon;
-                    const isCurrent = draftStatus === stage.key;
-                    return (
-                      <button
-                        key={stage.key}
-                        type="button"
-                        disabled={saving}
-                        onClick={() => setDraftStatus(stage.key)}
-                        className={`p-3.5 rounded-xl border text-start transition-all cursor-pointer disabled:opacity-50 flex items-start gap-3 ${
-                          isCurrent
-                            ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border-zinc-950 dark:border-white shadow-sm'
-                            : 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:border-zinc-950 dark:hover:border-zinc-500 text-zinc-900 dark:text-zinc-100'
-                        }`}
-                      >
-                        <div
-                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                            isCurrent
-                              ? 'text-white'
-                              : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+              {canEdit ? (
+                <>
+                  <div className="space-y-2.5">
+                    <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                      {isAr ? 'اختر مرحلة التتبع (ثم اضغط حفظ البيانات بالأسفل)' : 'Select Tracking Stage (then click Save below)'}
+                    </label>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {TRACKING_STAGES.map((stage) => {
+                        const Icon = stage.icon;
+                        const isCurrent = draftStatus === stage.key;
+                        return (
+                          <button
+                            key={stage.key}
+                            type="button"
+                            disabled={saving}
+                            onClick={() => setDraftStatus(stage.key)}
+                            className={`p-3.5 rounded-xl border text-start transition-all cursor-pointer disabled:opacity-50 flex items-start gap-3 ${
+                              isCurrent
+                                ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border-zinc-950 dark:border-white shadow-sm'
+                                : 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:border-zinc-950 dark:hover:border-zinc-500 text-zinc-900 dark:text-zinc-100'
+                            }`}
+                          >
+                            <div
+                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                                isCurrent
+                                  ? 'text-white'
+                                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                              }`}
+                              style={isCurrent ? { backgroundColor: 'var(--brand-accent)' } : undefined}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold">{isAr ? stage.arLabel : stage.enLabel}</p>
+                              <p className={`text-[11px] mt-0.5 ${isCurrent ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                                {isAr ? stage.arHint : stage.enHint}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Courier & Tracking Code Details */}
+                  <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-zinc-950 dark:text-white">
+                        {isAr ? 'بيانات شركة الشحن ورقم البوليصة' : 'Courier & Waybill Details'}
+                      </h3>
+                      <div className="flex flex-wrap gap-1.5">
+                        {COURIER_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setCarrier(preset)}
+                            className={`px-2 py-0.5 rounded text-[11px] font-medium border cursor-pointer ${
+                              carrier === preset
+                                ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border-zinc-950'
+                                : 'border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-400'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                          {t('trackCarrierLabel')}
+                        </label>
+                        <input
+                          type="text"
+                          value={carrier}
+                          onChange={(e) => setCarrier(e.target.value)}
+                          placeholder={isAr ? 'بوسطة (Bosta)' : 'Bosta'}
+                          className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                          {t('trackWaybillLabel')}
+                        </label>
+                        <input
+                          type="text"
+                          value={trackingCode}
+                          onChange={(e) => setTrackingCode(e.target.value)}
+                          placeholder={isAr ? 'مثال: BST-904182' : 'e.g. BST-904182'}
+                          className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono text-zinc-950 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                        {isAr ? 'رسالة متابعة للعميل (تظهر في صفحة التتبع)' : 'Customer Tracking Note (Visible on Track Page)'}
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={trackingNote}
+                          onChange={(e) => setTrackingNote(e.target.value)}
+                          placeholder={
+                            isAr
+                              ? 'مثال: تم تغليف المجسمات وتسليمها لمندوب بوسطة'
+                              : 'e.g. Figures packed in protective foam and handed to courier'
+                          }
+                          className="flex-1 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={saving || !hasUnsavedChanges}
+                          onClick={() => applyTrackingUpdate()}
+                          className={`h-9 px-4 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 disabled:opacity-40 ${
+                            hasUnsavedChanges
+                              ? 'bg-[var(--brand-accent)] text-white hover:opacity-95 shadow-sm'
+                              : 'bg-zinc-950 text-white'
                           }`}
-                          style={isCurrent ? { backgroundColor: 'var(--brand-accent)' } : undefined}
                         >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold">{isAr ? stage.arLabel : stage.enLabel}</p>
-                          <p className={`text-[11px] mt-0.5 ${isCurrent ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
-                            {isAr ? stage.arHint : stage.enHint}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Courier & Tracking Code Details */}
-              <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-zinc-950 dark:text-white">
-                    {isAr ? 'بيانات شركة الشحن ورقم البوليصة' : 'Courier & Waybill Details'}
+                          {saving
+                            ? isAr
+                              ? 'جاري الحفظ...'
+                              : 'Saving...'
+                            : hasUnsavedChanges
+                            ? isAr
+                              ? 'حفظ التغييرات *'
+                              : 'Save Changes *'
+                            : isAr
+                            ? 'تم الحفظ'
+                            : 'Saved'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (selectedOrder.shipping_carrier || selectedOrder.tracking_code || selectedOrder.tracking_note) ? (
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2 text-xs">
+                  <h3 className="font-bold text-zinc-950 dark:text-white">
+                    {isAr ? 'بيانات الشحن الحالية' : 'Current Courier Details'}
                   </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {COURIER_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setCarrier(preset)}
-                        className={`px-2 py-0.5 rounded text-[11px] font-medium border cursor-pointer ${
-                          carrier === preset
-                            ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border-zinc-950'
-                            : 'border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-400'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-4 text-zinc-600 dark:text-zinc-300">
+                    {selectedOrder.shipping_carrier && <span>{selectedOrder.shipping_carrier}</span>}
+                    {selectedOrder.tracking_code && <span className="font-mono font-semibold">{selectedOrder.tracking_code}</span>}
                   </div>
+                  {selectedOrder.tracking_note && (
+                    <p className="text-[11px] text-zinc-500">{selectedOrder.tracking_note}</p>
+                  )}
                 </div>
-
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                      {t('trackCarrierLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={carrier}
-                      onChange={(e) => setCarrier(e.target.value)}
-                      placeholder={isAr ? 'مثال: بوسطة / أرامكس' : 'e.g. Bosta / Aramex'}
-                      className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                      {t('trackWaybillLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={trackingCode}
-                      onChange={(e) => setTrackingCode(e.target.value)}
-                      placeholder={isAr ? 'مثال: BST-904182' : 'e.g. BST-904182'}
-                      className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono text-zinc-950 dark:text-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                    {isAr ? 'رسالة متابعة للعميل (تظهر في صفحة التتبع)' : 'Customer Tracking Note (Visible on Track Page)'}
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={trackingNote}
-                      onChange={(e) => setTrackingNote(e.target.value)}
-                      placeholder={
-                        isAr
-                          ? 'مثال: تم تغليف المجسمات وتسليمها لمندوب بوسطة'
-                          : 'e.g. Figures packed in protective foam and handed to courier'
-                      }
-                      className="flex-1 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                    />
-                    <button
-                      type="button"
-                      disabled={saving || !hasUnsavedChanges}
-                      onClick={() => applyTrackingUpdate()}
-                      className={`h-9 px-4 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 disabled:opacity-40 ${
-                        hasUnsavedChanges
-                          ? 'bg-[var(--brand-accent)] text-white hover:opacity-95 shadow-sm'
-                          : 'bg-zinc-950 text-white'
-                      }`}
-                    >
-                      {saving
-                        ? isAr
-                          ? 'جاري الحفظ...'
-                          : 'Saving...'
-                        : hasUnsavedChanges
-                        ? isAr
-                          ? 'حفظ التغييرات *'
-                          : 'Save Changes *'
-                        : isAr
-                        ? 'تم الحفظ'
-                        : 'Saved'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              ) : null}
 
               {/* Smart Status-Gated WhatsApp Communication Panel */}
-              <WhatsAppDispatchPanel
-                order={selectedOrder}
-                hasUnsavedChanges={hasUnsavedChanges}
-                onOrderUpdated={(updated) => {
-                  setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-                }}
-              />
+              {canPii && (canEdit || canNotes) && (
+                <WhatsAppDispatchPanel
+                  order={selectedOrder}
+                  hasUnsavedChanges={hasUnsavedChanges}
+                  onOrderUpdated={(updated) => {
+                    setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+                  }}
+                />
+              )}
 
               {/* Items + Timeline */}
               <div className="grid sm:grid-cols-2 gap-4">
@@ -796,14 +826,16 @@ export function AdminTracking() {
         </div>
       </div>
 
-      <OrderReportModal
-        order={selectedOrder}
-        open={reportOpen}
-        onClose={() => setReportOpen(false)}
-        onOrderUpdated={(updated) => {
-          setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-        }}
-      />
+      {canExport && (
+        <OrderReportModal
+          order={selectedOrder}
+          open={reportOpen}
+          onClose={() => setReportOpen(false)}
+          onOrderUpdated={(updated) => {
+            setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+          }}
+        />
+      )}
     </div>
   );
 }
