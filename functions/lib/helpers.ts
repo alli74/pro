@@ -144,11 +144,23 @@ function getCloudflareDefaultCache(): Cache | null {
   }
 }
 
+const EDGE_CACHE_VERSION = 'v3';
+
+function buildEdgeCacheKey(rawUrl: string): Request {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.set('__ecv', EDGE_CACHE_VERSION);
+    return new Request(parsed.toString(), { method: 'GET' });
+  } catch {
+    return new Request(rawUrl, { method: 'GET' });
+  }
+}
+
 export async function getEdgeCachedResponse(cacheUrl: string): Promise<Response | null> {
   const cache = getCloudflareDefaultCache();
   if (!cache) return null;
   try {
-    const hit = await cache.match(new Request(cacheUrl, { method: 'GET' }));
+    const hit = await cache.match(buildEdgeCacheKey(cacheUrl));
     if (!hit) return null;
     const headers = new Headers(hit.headers);
     headers.set('X-Cache-Status', 'HIT');
@@ -165,7 +177,7 @@ export function putEdgeCachedResponse(
 ): void {
   const cache = getCloudflareDefaultCache();
   if (!cache) return;
-  const writePromise = cache.put(new Request(cacheUrl, { method: 'GET' }), response.clone()).catch(() => {});
+  const writePromise = cache.put(buildEdgeCacheKey(cacheUrl), response.clone()).catch(() => {});
   if (waitUntil) {
     waitUntil(writePromise);
   }
@@ -189,7 +201,7 @@ export function purgeStorefrontEdgeCache(
     ])
   );
   const purgePromise = Promise.all(
-    urls.map((u) => cache.delete(new Request(u, { method: 'GET' })).catch(() => false))
+    urls.map((u) => cache.delete(buildEdgeCacheKey(u)).catch(() => false))
   );
   if (waitUntil) {
     waitUntil(purgePromise);

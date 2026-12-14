@@ -396,10 +396,10 @@ async function ensureStartupFinanceSchemaUpgrade(db: D1Database): Promise<void> 
   ]);
 }
 
-async function ensureBrandStyleSyncV2(db: D1Database): Promise<void> {
+async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
   try {
     const doneFlag = await db
-      .prepare("SELECT key FROM store_settings WHERE key = 'brand_style_sync_v2'")
+      .prepare("SELECT key FROM store_settings WHERE key = 'brand_full_parity_v3'")
       .first<{ key: string }>()
       .catch(() => null);
     if (doneFlag) return;
@@ -474,11 +474,12 @@ async function ensureBrandStyleSyncV2(db: D1Database): Promise<void> {
       }
     }
 
-    await db.batch([
+    const statements: D1PreparedStatement[] = [
+      // Homepage sections (match SEEDED_AR_SECTIONS in src/i18n.ts character-for-character)
       db
         .prepare(
           `UPDATE homepage_sections
-           SET title = ?, subtitle = ?, content_json = ?, updated_at = datetime('now')
+           SET title = ?, subtitle = ?, content_json = ?, is_visible = 1, updated_at = datetime('now')
            WHERE section_key = 'hero' AND title = 'مجسمات مصرية تتكلم بصوتك'`
         )
         .bind(
@@ -514,7 +515,7 @@ async function ensureBrandStyleSyncV2(db: D1Database): Promise<void> {
         .prepare(
           `UPDATE homepage_sections
            SET content_json = ?, updated_at = datetime('now')
-           WHERE section_key = 'why_13playx' AND content_json LIKE '%شخصيات مصرية%'`
+           WHERE section_key = 'why_13playx' AND content_json LIKE '%"title":"شخصيات مصرية"%'`
         )
         .bind(
           JSON.stringify({
@@ -536,12 +537,123 @@ async function ensureBrandStyleSyncV2(db: D1Database): Promise<void> {
           'اشترك ليصلك إشعار فور طرح شخصيات جديدة.',
           JSON.stringify({ placeholder: 'أدخل بريدك الإلكتروني', buttonLabel: 'اشترك' })
         ),
-      db.prepare("UPDATE categories SET name = 'الطرب والأفراح' WHERE slug = 'shaabi-tarab' AND name = 'الطرب والفرح الشعبي'"),
-      db.prepare("UPDATE categories SET name = 'ميداليات 3D' WHERE slug = 'keychains' AND name = 'ميداليات'"),
-      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('brand_style_sync_v2', 'true', datetime('now'))"),
-    ]);
+
+      // Categories (match SEEDED_AR_CATEGORIES in src/i18n.ts)
+      db
+        .prepare("UPDATE categories SET description = ? WHERE slug = 'comedy-icons' AND description = 'شخصيات الشارع والقهوة بالصوت.'")
+        .bind('شخصيات الشارع والقهوة المصرية بصوت مدمج.'),
+      db
+        .prepare("UPDATE categories SET description = ? WHERE slug = 'egyptian-home' AND description = 'لقطات البيت المصري بقاعدة صوتية.'")
+        .bind('مواقف ولقطات لا تُنسى من قلب البيت المصري.'),
+      db
+        .prepare("UPDATE categories SET description = ? WHERE slug = 'viral-trends' AND description = 'شخصيات التريند مع تسجيل صوتك.'")
+        .bind('شخصيات التريند وصنّاع المحتوى بلمسة كوميدية.'),
+      db
+        .prepare("UPDATE categories SET name = 'الطرب والأفراح', description = ? WHERE slug = 'shaabi-tarab' AND (name = 'الطرب والفرح الشعبي' OR description = 'نجوم الطرب والأفراح بسماعة مدمجة.')")
+        .bind('نجوم الطرب والأفراح الشعبية بقاعدة صوتية.'),
+      db
+        .prepare("UPDATE categories SET name = 'ميداليات 3D', description = ? WHERE slug = 'keychains' AND (name = 'ميداليات' OR description = 'ميداليات 3D للأبطال الخارقين.')")
+        .bind('ميداليات مجسمة للأبطال الخارقين للمفاتيح والشنط.'),
+
+      // Products (match SEEDED_AR_PRODUCTS in src/i18n.ts so EN & AR translations resolve 100% cleanly)
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'el-meallem-sultan' AND short_description = 'مجسم القهوة البلدي بكوباية الشاي بالنعناع على قاعدة خشبية بسماعة.'")
+        .bind(
+          'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة خشبية صوتية.',
+          'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة خشبية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'tante-ensherah' AND short_description = 'أشهر رد فعل مصري بالنظارة وفنجان القهوة على قاعدة صوتية خشبية.'")
+        .bind(
+          'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
+          'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة خشبية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'el-osta-reda' AND short_description = 'بالكاب ونظارة الأفياتور والسبحة وحركة الإيد المصرية الشهيرة.'")
+        .bind(
+          'الكاب ونظارة الأفياتور والسبحة وحركة اليد المصرية الشهيرة.',
+          'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة خشبية صوتية قابلة لإعادة الشحن.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'kimo-trend' AND short_description = 'صانع المحتوى بالهودي الأسود والليموني والموبايل مع رينج لايت.'")
+        .bind(
+          'صانع المحتوى بالهودي الأسود والليموني والهاتف مع إضاءة الرينج لايت.',
+          'يظهر كيمو تريند بهودي 2b SAYS والسماعة حول الرقبة والهاتف المزود برينج لايت. قطعة مثالية لمكاتب الجيمينج وصنّاع المحتوى، مع إمكانية اختيار أصوات التريند الجاهزة أو تسجيل صوتك.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'sett-el-kol' AND short_description = 'ست الكل في أشهر لقطة بالشبشب الأحمر والمريلة على قاعدة صوتية.'")
+        .bind(
+          'ست الكل في أشهر لقطة مصرية بالمريلة المزهرة والشبشب الأحمر.',
+          'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة خشبية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'el-nigm-el-shaabi' AND short_description = 'نجم الفرح الشعبي بالبدلة الذهبي اللامعة والمايك على قاعدة صوتية.'")
+        .bind(
+          'نجم الفرح الشعبي بالجاكيت الذهبي اللامع والمايكروفون.',
+          'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة خشبية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'tarab-star-edition' AND short_description = 'إصدار الاستوديو الخاص بالقفطان الأبيض المطرز وقاعدة صوتية خشبية.'")
+        .bind(
+          'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على خشب البلوط.',
+          'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة أسطوانية من خشب البلوط الدافئ بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'batman-3d-keychain' AND short_description = 'ميدالية باتمان مجسمة أسود مطفي مع ستراب سيليكون وشعار الخفاش.'")
+        .bind(
+          'ميدالية باتمان مجسمة باللون الأسود المطفي مع ستراب سيليكون وشعار الخفاش.',
+          'ميدالية باتمان ثلاثية الأبعاد بتفاصيل البدلة السوداء المطفية والحزام الذهبي، مزودة بحلقة معدنية متينة وستراب سيليكون مقاوم للقطع. اختيار عملي وأنيق لمفاتيح السيارة والحقائب.'
+        ),
+      db
+        .prepare("UPDATE products SET full_description = ? WHERE slug = 'spiderman-3d-keychain' AND full_description LIKE '%جنش معدني أسود%'")
+        .bind(
+          'ميدالية سبايدر مان المجسمة بألوان أحمر وأزرق لامعة وتفاصيل شبكة بارزة، تأتي مع مشبك معدني أسود وستراب سيليكون أحمر للمفاتيح وحقائب الظهر.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'ironman-3d-keychain' AND short_description = 'ميدالية آيرون مان بلمعة معدنية أحمر وذهبي مع حلقة وجنش ذهبي.'")
+        .bind(
+          'ميدالية آيرون مان بلمسة معدنية حمراء وذهبية مع مشبك ذهبي.',
+          'ميدالية آيرون مان ثلاثية الأبعاد بتشطيب معدني أحمر وذهبي وتفاصيل مفاعل الصدر، مزودة بحلقة ومشبك ذهبي مطفي مع ستراب سيليكون بلون نبيتي.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'deadpool-3d-keychain' AND short_description = 'ميدالية ديدبول الكوميدية بالسيفين وحبل مضفّر أحمر وأسود.'")
+        .bind(
+          'ميدالية ديدبول المجسمة بالسيفين وحبل مضفّر باللونين الأحمر والأسود.',
+          'ميدالية ديدبول المجسمة بالغمزة الكوميدية والسيوف المتقاطعة على الظهر، مرفقة بمشبك معدني داكن وستراب مضفّر متين باللونين الأحمر والأسود.'
+        ),
+      db
+        .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'hulk-3d-keychain' AND short_description = 'ميدالية هالك المجسمة بوقفة القوة مع جنش معدن وستراب أخضر.'")
+        .bind(
+          'ميدالية هالك المجسمة بوقفة القوة مع مشبك معدني وستراب أخضر.',
+          'ميدالية هالك ثلاثية الأبعاد بتفاصيل واضحة ولون أخضر زاهٍ، تأتي مع حلقة ومشبك معدني متين وستراب سيليكون أخضر داكن مناسب لمفاتيح السيارة والحقائب.'
+        ),
+
+      // CMS Pages
+      db
+        .prepare("UPDATE cms_pages SET subtitle = ?, body_markdown = ? WHERE slug = 'about-us' AND subtitle = 'مجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.'")
+        .bind(
+          'مجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.',
+          'نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.'
+        ),
+      db
+        .prepare("UPDATE cms_pages SET subtitle = ?, body_markdown = ? WHERE slug = 'contact-us' AND subtitle = 'دعم مباشر عبر واتساب والهاتف والبريد.'")
+        .bind(
+          'فريقنا متاح لمساعدتك عبر واتساب أو الهاتف أو البريد الإلكتروني.',
+          'واتساب والهاتف: 01554941515\nالبريد الإلكتروني: support@2bsays.com\nمواعيد العمل: من السبت إلى الخميس، من 10 صباحًا حتى 8 مساءً بتوقيت القاهرة.\n\nيرجى مشاركة رقم الطلب عند الاستفسار عن طلب قائم.'
+        ),
+      db
+        .prepare("UPDATE cms_pages SET subtitle = ?, body_markdown = ? WHERE slug = 'shipping-policy' AND subtitle = 'تُصنع خصيصًا وتصلك خلال 8–10 أيام عمل.'")
+        .bind(
+          'تُصنع خصيصًا وتصلك خلال 8 إلى 10 أيام عمل.',
+          'تُصنع جميع قطع 2b SAYS خصيصًا عند الطلب. تستغرق مدة التجهيز والتوصيل من 8 إلى 10 أيام عمل إلى جميع محافظات مصر بعد تأكيد الطلب.\n\nالطلبات التي تتجاوز 4,000 ج.م تحصل تلقائيًا على شحن مجاني.'
+        ),
+
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('brand_full_parity_v3', 'true', datetime('now'))"),
+    ];
+
+    await db.batch(statements);
   } catch {
-    // Non-fatal style sync guard
+    // Non-fatal parity sync guard
   }
 }
 
@@ -553,7 +665,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_style_sync_v2', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -566,8 +678,8 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         if (!keys.has('brand_2bsays_v1')) {
           await migrateBrandIdentityTo2bSays(db);
         }
-        if (!keys.has('brand_style_sync_v2')) {
-          await ensureBrandStyleSyncV2(db);
+        if (!keys.has('brand_full_parity_v3')) {
+          await ensureBrandFullParityV3(db);
         }
         if (!keys.has('reviews_schema_v2')) {
           await ensureReviewsSchemaUpgrade(db);
@@ -972,7 +1084,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensureRbacSchemaV2Upgrade(db);
   await ensureStartupFinanceSchemaUpgrade(db);
   await seedIfEmpty(db);
-  await ensureBrandStyleSyncV2(db);
+  await ensureBrandFullParityV3(db);
 }
 
 async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
@@ -1437,19 +1549,19 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
     await db.batch([
       db
         .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('نجوم الكوميديا', 'comedy-icons', 'شخصيات الشارع والقهوة بالصوت.', FIGURINE_IMAGES.ahwaBoss, 1, 1),
+        .bind('نجوم الكوميديا', 'comedy-icons', 'شخصيات الشارع والقهوة المصرية بصوت مدمج.', FIGURINE_IMAGES.ahwaBoss, 1, 1),
       db
         .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('البيت المصري', 'egyptian-home', 'لقطات البيت المصري بقاعدة صوتية.', FIGURINE_IMAGES.mamaShibshib, 2, 1),
+        .bind('البيت المصري', 'egyptian-home', 'مواقف ولقطات لا تُنسى من قلب البيت المصري.', FIGURINE_IMAGES.mamaShibshib, 2, 1),
       db
         .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('تريندات السوشيال', 'viral-trends', 'شخصيات التريند مع تسجيل صوتك.', FIGURINE_IMAGES.trendCreator, 3, 1),
+        .bind('تريندات السوشيال', 'viral-trends', 'شخصيات التريند وصنّاع المحتوى بلمسة كوميدية.', FIGURINE_IMAGES.trendCreator, 3, 1),
       db
         .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('الطرب والأفراح', 'shaabi-tarab', 'نجوم الطرب والأفراح بسماعة مدمجة.', FIGURINE_IMAGES.shaabiStar, 4, 1),
+        .bind('الطرب والأفراح', 'shaabi-tarab', 'نجوم الطرب والأفراح الشعبية بقاعدة صوتية.', FIGURINE_IMAGES.shaabiStar, 4, 1),
       db
         .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('ميداليات 3D', 'keychains', 'ميداليات 3D للأبطال الخارقين.', KEYCHAIN_IMAGES.batman, 5, 1),
+        .bind('ميداليات 3D', 'keychains', 'ميداليات مجسمة للأبطال الخارقين للمفاتيح والشنط.', KEYCHAIN_IMAGES.batman, 5, 1),
     ]);
   }
 
@@ -1464,9 +1576,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'el-meallem-sultan',
         sku: '2BS-EG01',
         categoryId: catMap.get('comedy-icons') || null,
-        shortDesc: 'مجسم القهوة البلدي بكوباية الشاي بالنعناع على قاعدة خشبية بسماعة.',
+        shortDesc: 'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة خشبية صوتية.',
         fullDesc:
-          'المعلم سلطان بالصديري النبيتي المطرز وشنبه العريض وكوباية الشاي بالنعناع. مصبوب من ريزن عالي الجودة ومدهون يدويًا فوق قاعدة خشبية صوتية بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
+          'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة خشبية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
         regularPrice: 1450,
         salePrice: 1190,
         stock: 22,
@@ -1495,9 +1607,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'tante-ensherah',
         sku: '2BS-EG02',
         categoryId: catMap.get('egyptian-home') || null,
-        shortDesc: 'أشهر رد فعل مصري بالنظارة وفنجان القهوة على قاعدة صوتية خشبية.',
+        shortDesc: 'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
         fullDesc:
-          'طنط إنشراح بالقفطان الفيروزي المطرز والنظارة وفنجان القهوة وضحكة الدهشة الشهيرة. هدية مضمونة الضحك للمكتب أو البيت مع إمكانية تسجيل صوتك على القاعدة الخشبية.',
+          'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة خشبية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
         regularPrice: 1490,
         salePrice: 1250,
         stock: 19,
@@ -1526,9 +1638,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'el-osta-reda',
         sku: '2BS-EG03',
         categoryId: catMap.get('comedy-icons') || null,
-        shortDesc: 'بالكاب ونظارة الأفياتور والسبحة وحركة الإيد المصرية الشهيرة.',
+        shortDesc: 'الكاب ونظارة الأفياتور والسبحة وحركة اليد المصرية الشهيرة.',
         fullDesc:
-          'الأسطى رضا بالكاب ونظارة الأفياتور والسبحة وحركة «اصبر بس أفهمك» اللي كل مصر عارفاها. هدية تحفة لأصحابك وللمكتب بجودة تلوين استوديو وقاعدة صوتية قابلة للشحن.',
+          'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة خشبية صوتية قابلة لإعادة الشحن.',
         regularPrice: 1390,
         salePrice: 1150,
         stock: 16,
@@ -1557,9 +1669,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'kimo-trend',
         sku: '2BS-EG04',
         categoryId: catMap.get('viral-trends') || null,
-        shortDesc: 'صانع المحتوى بالهودي الأسود والليموني والموبايل مع رينج لايت.',
+        shortDesc: 'صانع المحتوى بالهودي الأسود والليموني والهاتف مع إضاءة الرينج لايت.',
         fullDesc:
-          'كيمو تريند بهودي 2b SAYS الأسود والليموني، السماعة حول الرقبة والموبايل بالرينج لايت. مثالي لمكاتب الجيمينج والستريمرز مع إمكانية إضافة صوتك أو تريندك المفضل.',
+          'يظهر كيمو تريند بهودي 2b SAYS والسماعة حول الرقبة والهاتف المزود برينج لايت. قطعة مثالية لمكاتب الجيمينج وصنّاع المحتوى، مع إمكانية اختيار أصوات التريند الجاهزة أو تسجيل صوتك.',
         regularPrice: 1550,
         salePrice: 1290,
         stock: 25,
@@ -1588,9 +1700,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'sett-el-kol',
         sku: '2BS-EG05',
         categoryId: catMap.get('egyptian-home') || null,
-        shortDesc: 'ست الكل في أشهر لقطة بالشبشب الأحمر والمريلة على قاعدة صوتية.',
+        shortDesc: 'ست الكل في أشهر لقطة مصرية بالمريلة المزهرة والشبشب الأحمر.',
         fullDesc:
-          'الحاجة سعاد — أحلى هدية كوميدية لعيد الأم أو لإخواتك وصحابك! تفاصيل المريلة المطرزة والنظارة والشبشب الأحمر الشهير فوق قاعدة خشبية صوتية تسجّل عليها رسالتك أو أشهر جُملها.',
+          'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة خشبية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
         regularPrice: 1450,
         salePrice: 1190,
         stock: 20,
@@ -1619,9 +1731,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'el-nigm-el-shaabi',
         sku: '2BS-EG06',
         categoryId: catMap.get('shaabi-tarab') || null,
-        shortDesc: 'نجم الفرح الشعبي بالبدلة الذهبي اللامعة والمايك على قاعدة صوتية.',
+        shortDesc: 'نجم الفرح الشعبي بالجاكيت الذهبي اللامع والمايكروفون.',
         fullDesc:
-          'حمادة أبو الدهب نجم الأفراح الشعبية بجاكيت الترتر الذهبي والمايك والسلسلة الفرعونية ووقفة المسرح. مزوّد بقاعدة خشبية بسماعة عالية النقاء لأشهر الإفيهات أو صوتك الخاص.',
+          'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة خشبية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
         regularPrice: 1650,
         salePrice: 1390,
         stock: 14,
@@ -1650,9 +1762,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'tarab-star-edition',
         sku: '2BS-EG07',
         categoryId: catMap.get('shaabi-tarab') || null,
-        shortDesc: 'إصدار الاستوديو الخاص بالقفطان الأبيض المطرز وقاعدة صوتية خشبية.',
+        shortDesc: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على خشب البلوط.',
         fullDesc:
-          'الإصدار الرئيسي من استوديو 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي والإكسسوارات والابتسامة اللامعة، يقف على قاعدة خشبية بسماعة مدمجة تتيح إضافة رسالتك الصوتية الخاصة.',
+          'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة أسطوانية من خشب البلوط الدافئ بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
         regularPrice: 1890,
         salePrice: 1590,
         stock: 12,
@@ -1681,9 +1793,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'batman-3d-keychain',
         sku: '2BS-KC01',
         categoryId: catMap.get('keychains') || null,
-        shortDesc: 'ميدالية باتمان مجسمة أسود مطفي مع ستراب سيليكون وشعار الخفاش.',
+        shortDesc: 'ميدالية باتمان مجسمة باللون الأسود المطفي مع ستراب سيليكون وشعار الخفاش.',
         fullDesc:
-          'ميدالية باتمان ثلاثية الأبعاد بتفاصيل البدلة السوداء المطفية والحزام الذهبي وحلقة معدن متينة مع ستراب سيليكون مقاوم للقطع — مثالية لمفاتيح السيارة والشنط.',
+          'ميدالية باتمان ثلاثية الأبعاد بتفاصيل البدلة السوداء المطفية والحزام الذهبي، مزودة بحلقة معدنية متينة وستراب سيليكون مقاوم للقطع. اختيار عملي وأنيق لمفاتيح السيارة والحقائب.',
         regularPrice: 220,
         salePrice: 165,
         stock: 45,
@@ -1714,7 +1826,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         categoryId: catMap.get('keychains') || null,
         shortDesc: 'ميدالية سبايدر مان بوضعية إطلاق الشبكة وستراب أحمر منقوش.',
         fullDesc:
-          'ميدالية سبايدر مان مجسمة بألوان أحمر وأزرق لامعة وتفاصيل شبكة بارزة مع جنش معدني أسود وستراب سيليكون أحمر أنيق للمفاتيح وحقائب الظهر.',
+          'ميدالية سبايدر مان المجسمة بألوان أحمر وأزرق لامعة وتفاصيل شبكة بارزة، تأتي مع مشبك معدني أسود وستراب سيليكون أحمر للمفاتيح وحقائب الظهر.',
         regularPrice: 220,
         salePrice: 165,
         stock: 42,
@@ -1743,9 +1855,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'ironman-3d-keychain',
         sku: '2BS-KC03',
         categoryId: catMap.get('keychains') || null,
-        shortDesc: 'ميدالية آيرون مان بلمعة معدنية أحمر وذهبي مع حلقة وجنش ذهبي.',
+        shortDesc: 'ميدالية آيرون مان بلمسة معدنية حمراء وذهبية مع مشبك ذهبي.',
         fullDesc:
-          'ميدالية آيرون مان ثلاثية الأبعاد بتشطيب ميتاليك أحمر وذهبي فاخر وتفاصيل مفاعل الصدر، مزوّدة بحلقة وجنش بلون ذهبي مطفي وستراب سيليكون نبيتي.',
+          'ميدالية آيرون مان ثلاثية الأبعاد بتشطيب معدني أحمر وذهبي وتفاصيل مفاعل الصدر، مزودة بحلقة ومشبك ذهبي مطفي مع ستراب سيليكون بلون نبيتي.',
         regularPrice: 240,
         salePrice: 185,
         stock: 36,
@@ -1774,9 +1886,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'deadpool-3d-keychain',
         sku: '2BS-KC04',
         categoryId: catMap.get('keychains') || null,
-        shortDesc: 'ميدالية ديدبول الكوميدية بالسيفين وحبل مضفّر أحمر وأسود.',
+        shortDesc: 'ميدالية ديدبول المجسمة بالسيفين وحبل مضفّر باللونين الأحمر والأسود.',
         fullDesc:
-          'ميدالية ديدبول المجسمة بالغمزة الكوميدية والسيوف المتقاطعة على الظهر مع جنش معدن داكن وستراب مضفّر متين بلونين أحمر وأسود.',
+          'ميدالية ديدبول المجسمة بالغمزة الكوميدية والسيوف المتقاطعة على الظهر، مرفقة بمشبك معدني داكن وستراب مضفّر متين باللونين الأحمر والأسود.',
         regularPrice: 230,
         salePrice: 175,
         stock: 38,
@@ -1805,9 +1917,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'hulk-3d-keychain',
         sku: '2BS-KC05',
         categoryId: catMap.get('keychains') || null,
-        shortDesc: 'ميدالية هالك المجسمة بوقفة القوة مع جنش معدن وستراب أخضر.',
+        shortDesc: 'ميدالية هالك المجسمة بوقفة القوة مع مشبك معدني وستراب أخضر.',
         fullDesc:
-          'ميدالية هالك ثلاثية الأبعاد بتفاصيل العضلات والألوان الزاهية مع حلقة وجنش معدن متين وستراب سيليكون أخضر غامق — هدية شبابية مميزة ومناسبة لمفاتيح العربية والشنط.',
+          'ميدالية هالك ثلاثية الأبعاد بتفاصيل واضحة ولون أخضر زاهٍ، تأتي مع حلقة ومشبك معدني متين وستراب سيليكون أخضر داكن مناسب لمفاتيح السيارة والحقائب.',
         regularPrice: 220,
         salePrice: 165,
         stock: 34,
