@@ -398,6 +398,12 @@ async function ensureStartupFinanceSchemaUpgrade(db: D1Database): Promise<void> 
 
 async function ensureBrandStyleSyncV2(db: D1Database): Promise<void> {
   try {
+    const doneFlag = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'brand_style_sync_v2'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (doneFlag) return;
+
     const settingsRow = await db
       .prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'")
       .first<{ value_json: string }>();
@@ -960,8 +966,13 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   ]);
 
   await ensureProductionSchemaUpgrades(db);
+  await ensureReviewsSchemaUpgrade(db);
   await ensureFinanceSchemaUpgrade(db);
+  await ensureRbacSchemaUpgrade(db);
+  await ensureRbacSchemaV2Upgrade(db);
+  await ensureStartupFinanceSchemaUpgrade(db);
   await seedIfEmpty(db);
+  await ensureBrandStyleSyncV2(db);
 }
 
 async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
@@ -1333,8 +1344,10 @@ async function migrateBrandIdentityTo2bSays(db: D1Database): Promise<void> {
 }
 
 async function seedIfEmpty(db: D1Database): Promise<void> {
-  const settingsRow = await db.prepare('SELECT COUNT(*) as cnt FROM store_settings').first<{ cnt: number }>();
-  if ((settingsRow?.cnt || 0) === 0) {
+  const settingsRow = await db
+    .prepare("SELECT key FROM store_settings WHERE key = 'store_settings'")
+    .first<{ key: string }>();
+  if (!settingsRow) {
     await db
       .prepare('INSERT OR IGNORE INTO store_settings (key, value_json) VALUES (?, ?)')
       .bind('store_settings', JSON.stringify(DEFAULT_STORE_SETTINGS))
@@ -1347,7 +1360,6 @@ async function seedIfEmpty(db: D1Database): Promise<void> {
     db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('catalog_seed_v2', 'true')"),
     db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('catalog_seed_v3', 'true')"),
     db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('catalog_seed_v4', 'true')"),
-    db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('brand_style_sync_v2', 'true')"),
   ]);
 
   const cmsRow = await db.prepare('SELECT COUNT(*) as cnt FROM cms_pages').first<{ cnt: number }>();
