@@ -24,7 +24,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     logoUrl: '/assets/aistudio/image_e5ac2ea5.png',
     tagline: 'Toys & Games — مجسمات بالصوت وميداليات 3D',
     description:
-      'استوديو 2b SAYS لمجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.',
+      'استوديو 2b SAYS لمجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.',
     email: 'support@2bsays.com',
     phone: '01554941515',
     whatsapp: '201554941515',
@@ -45,7 +45,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   shipping: {
     defaultCost: 97,
     freeShippingThreshold: 4000,
-    deliveryEstimate: 'تُصنع خصيصًا وتُشحن عبر بوسطة (Bosta) خلال 8–10 أيام عمل',
+    deliveryEstimate: 'تُصنع خصيصًا وتُشحن عبر بوسطة (Bosta) خلال 8 إلى 10 أيام عمل',
     governorateRates: {
       Cairo: 97,
       Giza: 97,
@@ -77,16 +77,16 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     },
   },
   appearance: {
-    accentColor: '#A8F000',
+    accentColor: '#EC4858',
     defaultTheme: 'light',
-    displayFont: 'Cairo',
-    bodyFont: 'Cairo',
+    displayFont: 'Poppins',
+    bodyFont: 'Poppins',
     showDemoNotice: false,
   },
   seo: {
-    metaTitle: '2b SAYS | مجسمات مصرية تريند بالصوت وميداليات 3D',
+    metaTitle: '2b SAYS | مجسمات مصرية بالصوت وميداليات 3D',
     metaDescription:
-      'تسوق مجسمات الشخصيات المصرية الكوميدية بقاعدة خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد من استوديو 2b SAYS مع توصيل لجميع محافظات مصر.',
+      'مجسمات مصرية مرسومة يدويًا على قواعد خشبية صوتية وميداليات أبطال ثلاثية الأبعاد، تُصنع خصيصًا في استوديو 2b SAYS مع توصيل لجميع محافظات مصر.',
     ogImage: FIGURINE_IMAGES.trendCreator,
   },
 };
@@ -396,6 +396,149 @@ async function ensureStartupFinanceSchemaUpgrade(db: D1Database): Promise<void> 
   ]);
 }
 
+async function ensureBrandStyleSyncV2(db: D1Database): Promise<void> {
+  try {
+    const settingsRow = await db
+      .prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'")
+      .first<{ value_json: string }>();
+
+    if (settingsRow?.value_json) {
+      try {
+        const parsed = JSON.parse(settingsRow.value_json) as Partial<StoreSettings>;
+        const general = { ...DEFAULT_STORE_SETTINGS.general, ...(parsed.general || {}) };
+        const shipping = {
+          ...DEFAULT_STORE_SETTINGS.shipping,
+          ...(parsed.shipping || {}),
+          governorateRates: {
+            ...DEFAULT_STORE_SETTINGS.shipping.governorateRates,
+            ...(parsed.shipping?.governorateRates || {}),
+          },
+        };
+        const appearance = { ...DEFAULT_STORE_SETTINGS.appearance, ...(parsed.appearance || {}) };
+        const seo = { ...DEFAULT_STORE_SETTINGS.seo, ...(parsed.seo || {}) };
+        let changed = false;
+
+        if ((appearance.accentColor || '').toUpperCase() === '#A8F000') {
+          appearance.accentColor = '#EC4858';
+          changed = true;
+        }
+        if ((appearance.displayFont || '') === 'Cairo') {
+          appearance.displayFont = 'Poppins';
+          changed = true;
+        }
+        if ((appearance.bodyFont || '') === 'Cairo') {
+          appearance.bodyFont = 'Poppins';
+          changed = true;
+        }
+        if (general.description === 'استوديو 2b SAYS لمجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.') {
+          general.description = DEFAULT_STORE_SETTINGS.general.description;
+          changed = true;
+        }
+        if (shipping.deliveryEstimate === 'تُصنع خصيصًا وتُشحن عبر بوسطة (Bosta) خلال 8–10 أيام عمل') {
+          shipping.deliveryEstimate = DEFAULT_STORE_SETTINGS.shipping.deliveryEstimate;
+          changed = true;
+        }
+        if (seo.metaTitle === '2b SAYS | مجسمات مصرية تريند بالصوت وميداليات 3D') {
+          seo.metaTitle = DEFAULT_STORE_SETTINGS.seo.metaTitle;
+          changed = true;
+        }
+        if (
+          seo.metaDescription ===
+          'تسوق مجسمات الشخصيات المصرية الكوميدية بقاعدة خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد من استوديو 2b SAYS مع توصيل لجميع محافظات مصر.'
+        ) {
+          seo.metaDescription = DEFAULT_STORE_SETTINGS.seo.metaDescription;
+          changed = true;
+        }
+
+        if (changed) {
+          const nextSettings: StoreSettings = {
+            general,
+            payment: { ...DEFAULT_STORE_SETTINGS.payment, ...(parsed.payment || {}) },
+            shipping,
+            appearance,
+            seo,
+          };
+          await db
+            .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, datetime('now'))")
+            .bind(JSON.stringify(nextSettings))
+            .run();
+        }
+      } catch {
+        // Keep existing settings if JSON parse fails
+      }
+    }
+
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET title = ?, subtitle = ?, content_json = ?, updated_at = datetime('now')
+           WHERE section_key = 'hero' AND title = 'مجسمات مصرية تتكلم بصوتك'`
+        )
+        .bind(
+          'اصنع مجسمك الخاص بالصوت الذي تختاره',
+          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
+          JSON.stringify({
+            imageUrl: FIGURINE_IMAGES.tarabDiva,
+            primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
+            primaryCtaLink: 'whatsapp',
+            secondaryCtaLabel: 'تصفح التشكيلة',
+            secondaryCtaLink: '/shop',
+            kicker: 'استوديو 2b SAYS للتصميم الخاص',
+          })
+        ),
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET title = ?, subtitle = ?, content_json = ?, is_visible = 0, updated_at = datetime('now')
+           WHERE section_key = 'promo_banner' AND title = 'سجّل صوتك أو إفيهك على أي مجسم'`
+        )
+        .bind(
+          'أضف صوتك الخاص على أي مجسم',
+          'استخدم كود PLAY10 عند الدفع لخصم 10% على أول طلب.',
+          JSON.stringify({
+            imageUrl: FIGURINE_IMAGES.trendCreator,
+            ctaLabel: 'تصفح العروض',
+            ctaLink: '/shop?onSale=true',
+            badgeText: 'قاعدة بالصوت الخاص',
+            promoCode: 'PLAY10',
+          })
+        ),
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET content_json = ?, updated_at = datetime('now')
+           WHERE section_key = 'why_13playx' AND content_json LIKE '%شخصيات مصرية%'`
+        )
+        .bind(
+          JSON.stringify({
+            items: [
+              { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
+              { title: 'قاعدة خشبية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
+              { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
+              { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
+            ],
+          })
+        ),
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET subtitle = ?, content_json = ?, updated_at = datetime('now')
+           WHERE section_key = 'newsletter' AND subtitle = 'اشترك ليصلك كل جديد فور نزوله.'`
+        )
+        .bind(
+          'اشترك ليصلك إشعار فور طرح شخصيات جديدة.',
+          JSON.stringify({ placeholder: 'أدخل بريدك الإلكتروني', buttonLabel: 'اشترك' })
+        ),
+      db.prepare("UPDATE categories SET name = 'الطرب والأفراح' WHERE slug = 'shaabi-tarab' AND name = 'الطرب والفرح الشعبي'"),
+      db.prepare("UPDATE categories SET name = 'ميداليات 3D' WHERE slug = 'keychains' AND name = 'ميداليات'"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('brand_style_sync_v2', 'true', datetime('now'))"),
+    ]);
+  } catch {
+    // Non-fatal style sync guard
+  }
+}
+
 async function runSchemaAndSeed(db: D1Database): Promise<void> {
   // Fast check: if media_chunks and store_settings already exist and settings are seeded, skip DDL
   try {
@@ -404,7 +547,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_style_sync_v2', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -416,6 +559,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('brand_2bsays_v1')) {
           await migrateBrandIdentityTo2bSays(db);
+        }
+        if (!keys.has('brand_style_sync_v2')) {
+          await ensureBrandStyleSyncV2(db);
         }
         if (!keys.has('reviews_schema_v2')) {
           await ensureReviewsSchemaUpgrade(db);
@@ -1201,6 +1347,7 @@ async function seedIfEmpty(db: D1Database): Promise<void> {
     db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('catalog_seed_v2', 'true')"),
     db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('catalog_seed_v3', 'true')"),
     db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('catalog_seed_v4', 'true')"),
+    db.prepare("INSERT OR IGNORE INTO store_settings (key, value_json) VALUES ('brand_style_sync_v2', 'true')"),
   ]);
 
   const cmsRow = await db.prepare('SELECT COUNT(*) as cnt FROM cms_pages').first<{ cnt: number }>();
@@ -1287,10 +1434,10 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         .bind('تريندات السوشيال', 'viral-trends', 'شخصيات التريند مع تسجيل صوتك.', FIGURINE_IMAGES.trendCreator, 3, 1),
       db
         .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('الطرب والفرح الشعبي', 'shaabi-tarab', 'نجوم الطرب والأفراح بسماعة مدمجة.', FIGURINE_IMAGES.shaabiStar, 4, 1),
+        .bind('الطرب والأفراح', 'shaabi-tarab', 'نجوم الطرب والأفراح بسماعة مدمجة.', FIGURINE_IMAGES.shaabiStar, 4, 1),
       db
         .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('ميداليات', 'keychains', 'ميداليات 3D للأبطال الخارقين.', KEYCHAIN_IMAGES.batman, 5, 1),
+        .bind('ميداليات 3D', 'keychains', 'ميداليات 3D للأبطال الخارقين.', KEYCHAIN_IMAGES.batman, 5, 1),
     ]);
   }
 
@@ -1739,15 +1886,15 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         .prepare('INSERT OR IGNORE INTO homepage_sections (section_key, title, subtitle, content_json, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
         .bind(
           'hero',
-          'مجسمات مصرية تتكلم بصوتك',
-          'شخصيات كوميدية على قاعدة صوتية وميداليات 3D تُصنع خصيصًا.',
+          'اصنع مجسمك الخاص بالصوت الذي تختاره',
+          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
           JSON.stringify({
             imageUrl: FIGURINE_IMAGES.tarabDiva,
-            primaryCtaLabel: 'تسوق المجسمات',
-            primaryCtaLink: '/shop',
-            secondaryCtaLabel: 'الأكثر مبيعًا',
-            secondaryCtaLink: '/shop?sort=best_selling',
-            kicker: '2b SAYS Studio · تُصنع خصيصًا',
+            primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
+            primaryCtaLink: 'whatsapp',
+            secondaryCtaLabel: 'تصفح التشكيلة',
+            secondaryCtaLink: '/shop',
+            kicker: 'استوديو 2b SAYS للتصميم الخاص',
           }),
           1,
           1
@@ -1762,17 +1909,17 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         .prepare('INSERT OR IGNORE INTO homepage_sections (section_key, title, subtitle, content_json, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
         .bind(
           'promo_banner',
-          'سجّل صوتك أو إفيهك على أي مجسم',
-          'استخدم كود PLAY10 لخصم 10% على أول طلب.',
+          'أضف صوتك الخاص على أي مجسم',
+          'استخدم كود PLAY10 عند الدفع لخصم 10% على أول طلب.',
           JSON.stringify({
             imageUrl: FIGURINE_IMAGES.trendCreator,
             ctaLabel: 'تصفح العروض',
             ctaLink: '/shop?onSale=true',
-            badgeText: 'صناعة خاصة بالصوت',
+            badgeText: 'قاعدة بالصوت الخاص',
             promoCode: 'PLAY10',
           }),
           4,
-          1
+          0
         ),
       db
         .prepare('INSERT OR IGNORE INTO homepage_sections (section_key, title, subtitle, content_json, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
@@ -1791,10 +1938,10 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
           '',
           JSON.stringify({
             items: [
-              { title: 'شخصيات مصرية', description: 'تلوين يدوي وتفاصيل كوميدية.' },
-              { title: 'قاعدة بالصوت', description: 'إفيهات جاهزة أو صوتك الخاص.' },
-              { title: 'تُصنع خصيصًا لك', description: 'تجهيز وتوصيل خلال 8–10 أيام عمل.' },
-              { title: 'طلب سهل', description: 'ديبوزيت 50% إنستاباي أو واتساب.' },
+              { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
+              { title: 'قاعدة خشبية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
+              { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
+              { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
             ],
           }),
           8,
@@ -1805,8 +1952,8 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         .bind(
           'newsletter',
           'تنبيهات الإصدارات الجديدة',
-          'اشترك ليصلك كل جديد فور نزوله.',
-          JSON.stringify({ placeholder: 'اكتب بريدك الإلكتروني', buttonLabel: 'اشترك' }),
+          'اشترك ليصلك إشعار فور طرح شخصيات جديدة.',
+          JSON.stringify({ placeholder: 'أدخل بريدك الإلكتروني', buttonLabel: 'اشترك' }),
           9,
           1
         ),
