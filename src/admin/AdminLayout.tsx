@@ -32,7 +32,9 @@ import {
   type AdminModuleKey,
 } from './adminApi';
 import { getRoleDisplayName } from '../lib/rbac';
-import type { NotificationItem } from '../types';
+import { extractOrderNumberFromNotification } from '../lib/notificationUtils';
+import { AdminNotificationsPanel } from './AdminNotificationsPanel';
+import type { AdminNotificationsResponse, NotificationItem } from '../types';
 
 const AdminOverview = lazy(() => import('./AdminOverview').then((m) => ({ default: m.AdminOverview })));
 const AdminProducts = lazy(() => import('./AdminProducts').then((m) => ({ default: m.AdminProducts })));
@@ -97,6 +99,16 @@ export function AdminLayout() {
   const [activeMod, setActiveMod] = useState<AdminModuleKey>(() => resolveModuleFromRoute(route));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notifCounts, setNotifCounts] = useState<AdminNotificationsResponse['counts']>({
+    all: 0,
+    unread: 0,
+    orders: 0,
+    inventory: 0,
+    reviews: 0,
+    other: 0,
+  });
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifBusy, setNotifBusy] = useState(false);
   const [totalOrdersCount, setTotalOrdersCount] = useState(0);
   const [pendingReviewsCount, setPendingReviewsCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -139,46 +151,153 @@ export function AdminLayout() {
   }, [route, canAccessModule, permittedNav, navigate]);
 
   const canLoadOverviewMeta = can('overview.view');
-  const canViewNotifications = can('overview.view') && can('overview.notifications');
+  const canViewNotifications = can('overview.notifications');
 
-  const loadNotifications = useCallback(async () => {
-    if (!canLoadOverviewMeta) {
+  const applyNotifResponse = useCallback((res: AdminNotificationsResponse) => {
+    const list = Array.isArray(res.notifications) ? res.notifications : [];
+    setNotifications(list);
+    if (res.counts) {
+      setNotifCounts(res.counts);
+    } else {
+      const unread = list.filter((n) => !n.is_read).length;
+      setNotifCounts({
+        all: list.length,
+        unread,
+        orders: 0,
+        inventory: 0,
+        reviews: 0,
+        other: 0,
+      });
+    }
+  }, []);
+
+  const loadNotificationsOnly = useCallback(
+    async (showSpinner = false) => {
+      if (!canViewNotifications) {
+        setNotifications([]);
+        setNotifCounts({ all: 0, unread: 0, orders: 0, inventory: 0, reviews: 0, other: 0 });
+        return;
+      }
+      if (showSpinner) setNotifLoading(true);
+      try {
+        const res = await adminFetch<AdminNotificationsResponse>('/api/admin/notifications');
+        applyNotifResponse(res);
+      } catch {
+        // ignore transient network failure
+      } finally {
+        if (showSpinner) setNotifLoading(false);
+      }
+    },
+    [adminFetch, applyNotifResponse, canViewNotifications]
+  );
+
+  const loadHeaderMeta = useCallback(async () => {
+    const tasks: Array<Promise<void>> = [];
+    if (canViewNotifications) {
+      tasks.push(loadNotificationsOnly(false));
+    } else {
       setNotifications([]);
+      setNotifCounts({ all: 0, unread: 0, orders: 0, inventory: 0, reviews: 0, other: 0 });
+    }
+    if (canLoadOverviewMeta) {
+      tasks.push(
+        adminFetch<{
+          kpis?: { totalOrders?: number; newOrders?: number; pendingReviews?: number };
+        }>('/api/admin/overview')
+          .then((res) => {
+            setTotalOrdersCount(Number(res.kpis?.totalOrders || 0));
+            setPendingReviewsCount(Number(res.kpis?.pendingReviews || 0));
+          })
+          .catch(() => {
+            // ignore transient failure
+          })
+      );
+    } else {
       setTotalOrdersCount(0);
       setPendingReviewsCount(0);
-      return;
     }
-    try {
-      const res = await adminFetch<{
-        notifications: NotificationItem[];
-        kpis?: { totalOrders?: number; newOrders?: number; pendingReviews?: number };
-      }>('/api/admin/overview');
-      setNotifications(canViewNotifications ? res.notifications || [] : []);
-      setTotalOrdersCount(Number(res.kpis?.totalOrders || 0));
-      setPendingReviewsCount(Number(res.kpis?.pendingReviews || 0));
-    } catch {
-      // ignore if user lacks overview permission or transient failure
-    }
-  }, [adminFetch, canLoadOverviewMeta, canViewNotifications]);
+    await Promise.all(tasks);
+  }, [adminFetch, canLoadOverviewMeta, canViewNotifications, loadNotificationsOnly]);
 
   useEffect(() => {
-    void loadNotifications();
-  }, [activeMod, loadNotifications]);
+    void loadHeaderMeta();
+  }, [activeMod, loadHeaderMeta]);
 
   useAdminLiveSync(() => {
-    void loadNotifications();
+    void loadHeaderMeta();
     void refreshAdminSession();
   }, 25000);
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const unreadCount = notifCounts.unread;
 
-  const markNotificationsRead = async () => {
+  const handleToggleNotifPanel = () => {
+    setNotifOpen((prev) => {
+      const next = !prev;
+      if (next) void loadNotificationsOnly(true);
+      return next;
+    });
+  };
+
+  const handleMarkAllRead = async (category?: 'all' | 'orders' | 'inventory' | 'reviews') => {
     if (!canViewNotifications) return;
+    setNotifBusy(true);
     try {
-      await adminFetch('/api/admin/notifications/read', { method: 'POST' });
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+      const res = await adminFetch<AdminNotificationsResponse>('/api/admin/notifications/read', {
+        method: 'POST',
+        body: JSON.stringify({ category: category || 'all', isRead: true }),
+      });
+      applyNotifResponse(res);
     } catch {
       // ignore transient network failure
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleToggleSingleRead = async (n: NotificationItem) => {
+    if (!canViewNotifications) return;
+    setNotifBusy(true);
+    try {
+      const res = await adminFetch<AdminNotificationsResponse>('/api/admin/notifications/read', {
+        method: 'POST',
+        body: JSON.stringify({ id: n.id, isRead: !n.is_read }),
+      });
+      applyNotifResponse(res);
+    } catch {
+      // ignore transient network failure
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleDeleteNotification = async (id: number) => {
+    if (!canViewNotifications) return;
+    setNotifBusy(true);
+    try {
+      const res = await adminFetch<AdminNotificationsResponse>(`/api/admin/notifications/${id}`, {
+        method: 'DELETE',
+      });
+      applyNotifResponse(res);
+    } catch {
+      // ignore transient network failure
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleClearNotifications = async (scope: 'read' | 'all') => {
+    if (!canViewNotifications) return;
+    setNotifBusy(true);
+    try {
+      const res = await adminFetch<AdminNotificationsResponse>(
+        `/api/admin/notifications?scope=${encodeURIComponent(scope)}`,
+        { method: 'DELETE' }
+      );
+      applyNotifResponse(res);
+    } catch {
+      // ignore transient network failure
+    } finally {
+      setNotifBusy(false);
     }
   };
 
@@ -188,11 +307,32 @@ export function AdminLayout() {
 
   const handleNotificationClick = (n: NotificationItem) => {
     setNotifOpen(false);
+    if (!n.is_read && canViewNotifications) {
+      // Optimistically mark single notification read and sync with server
+      setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, is_read: 1 } : item)));
+      setNotifCounts((prev) => ({ ...prev, unread: Math.max(0, prev.unread - 1) }));
+      void adminFetch<AdminNotificationsResponse>('/api/admin/notifications/read', {
+        method: 'POST',
+        body: JSON.stringify({ id: n.id, isRead: true }),
+      })
+        .then(applyNotifResponse)
+        .catch(() => {
+          // non-fatal
+        });
+    }
+
     const link = (n.link || '').trim();
     if (link.startsWith('/admin/')) {
-      const seg = link.slice('/admin/'.length).split('/')[0] as AdminModuleKey;
+      const [pathPart] = link.split('?');
+      const seg = pathPart.slice('/admin/'.length).split('/')[0] as AdminModuleKey;
       if (NAV_ITEMS.some((i) => i.key === seg) && canAccessModule(seg)) {
-        selectModule(seg);
+        setActiveMod(seg);
+        if (seg === 'orders' && !link.includes('order=')) {
+          const ordNum = extractOrderNumberFromNotification(n);
+          navigate(ordNum ? `/admin/orders?order=${encodeURIComponent(ordNum)}` : link);
+        } else {
+          navigate(link);
+        }
         return;
       }
     }
@@ -201,7 +341,9 @@ export function AdminLayout() {
     } else if (n.type === 'low_stock' && canAccessModule('inventory')) {
       selectModule('inventory');
     } else if (canAccessModule('orders')) {
-      selectModule('orders');
+      const ordNum = extractOrderNumberFromNotification(n);
+      setActiveMod('orders');
+      navigate(ordNum ? `/admin/orders?order=${encodeURIComponent(ordNum)}` : '/admin/orders');
     }
   };
 
@@ -430,56 +572,41 @@ export function AdminLayout() {
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setNotifOpen((o) => !o)}
+                  onClick={handleToggleNotifPanel}
                   aria-label={t('adminNotifications')}
-                  className="relative w-9 h-9 rounded-lg border border-neutral-200 bg-white flex items-center justify-center text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                  aria-expanded={notifOpen}
+                  className={`relative w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                    notifOpen
+                      ? 'border-[#111111] bg-[#111111] text-white'
+                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100'
+                  }`}
                 >
                   <Bell className="w-4 h-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-md bg-[#EC4858] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                      {unreadCount}
+                    <span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-[#EC4858] text-white text-[10px] font-bold flex items-center justify-center tabular-nums ring-2 ring-white">
+                      {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
 
-                {notifOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                    <div className="fixed sm:absolute top-16 sm:top-full sm:mt-2 inset-x-3 sm:inset-x-auto sm:end-0 sm:w-80 bg-white border border-neutral-200 rounded-xl shadow-xl p-3 z-50">
-                      <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-                        <span className="text-xs font-bold text-[#111111]">{t('adminNotifications')}</span>
-                        {unreadCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={markNotificationsRead}
-                            className="text-[11px] font-semibold text-neutral-500 hover:text-[#111111] cursor-pointer"
-                          >
-                            {t('adminMarkAllRead')}
-                          </button>
-                        )}
-                      </div>
-                      <div className="max-h-64 overflow-y-auto divide-y divide-neutral-100">
-                        {notifications.length === 0 ? (
-                          <p className="py-6 text-center text-xs text-neutral-500">{t('adminNoNotifications')}</p>
-                        ) : (
-                          notifications.map((n) => (
-                            <button
-                              key={n.id}
-                              type="button"
-                              onClick={() => handleNotificationClick(n)}
-                              className="w-full text-start py-2.5 px-1.5 rounded-lg hover:bg-neutral-50 transition-colors text-xs cursor-pointer"
-                            >
-                              <p className={`font-semibold ${n.is_read ? 'text-neutral-500' : 'text-[#111111]'}`}>
-                                {n.title}
-                              </p>
-                              <p className="text-neutral-500 mt-0.5">{n.message}</p>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
+                <AdminNotificationsPanel
+                  open={notifOpen}
+                  onClose={() => setNotifOpen(false)}
+                  lang={lang}
+                  notifications={notifications}
+                  counts={notifCounts}
+                  loading={notifLoading}
+                  busyAction={notifBusy}
+                  canOrders={canAccessModule('orders')}
+                  canInventory={canAccessModule('inventory') || canAccessModule('products')}
+                  canReviews={canAccessModule('reviews')}
+                  onRefresh={() => void loadNotificationsOnly(true)}
+                  onSelectNotification={handleNotificationClick}
+                  onToggleRead={(item) => void handleToggleSingleRead(item)}
+                  onMarkAllRead={(cat) => void handleMarkAllRead(cat)}
+                  onDeleteOne={(id) => void handleDeleteNotification(id)}
+                  onClearScope={(scope) => void handleClearNotifications(scope)}
+                />
               </div>
             )}
 

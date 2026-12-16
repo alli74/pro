@@ -1561,6 +1561,14 @@ export function redactOverviewForPermissions<T extends Record<string, unknown>>(
         return hasPermission(permissions, 'orders.view');
       })
     : [];
+  const unreadNotificationsCount = canNotifs
+    ? typeof payload.unreadNotificationsCount === 'number'
+      ? Math.max(
+          notifications.filter((n) => !n.is_read).length,
+          Number(payload.unreadNotificationsCount || 0)
+        )
+      : notifications.filter((n) => !n.is_read).length
+    : 0;
 
   return {
     ...payload,
@@ -1571,6 +1579,7 @@ export function redactOverviewForPermissions<T extends Record<string, unknown>>(
     lowStockAlerts,
     recentActivities: canActivity ? payload.recentActivities : [],
     notifications,
+    unreadNotificationsCount,
     restrictedFields: {
       revenue: !canRevenue,
       orders: !canOrders,

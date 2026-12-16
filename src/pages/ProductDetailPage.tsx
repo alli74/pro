@@ -134,10 +134,15 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     );
   }
 
+  const isFlagshipCustom = product.slug === 'custom-your-figurine';
   const localizedProduct = getLocalizedProductText(product, lang);
   const localizedCatName = product.category_name
     ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang).name
-    : t('collectibleFallback');
+    : isFlagshipCustom
+      ? lang === 'ar'
+        ? 'تصميم خاص بك'
+        : 'Bespoke Studio'
+      : t('collectibleFallback');
 
   const gallery = product.images.length > 0 ? product.images.map((im) => im.image_url) : [product.main_image].filter(Boolean);
   const localizedVariants = localizedProduct.variants || [];
@@ -154,16 +159,26 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const wishlisted = isWishlisted(product.id);
   const whatsappNumber = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
   const storeBrand = settings?.general.storeName || '2b SAYS';
-  const inquiryMessage = [
-    `أهلاً بفريق ${storeBrand}،`,
-    ``,
-    `حابب أستفسر عن المنتج ده:`,
-    `• المنتج: ${localizedProduct.name}`,
-    `• الكود: ${product.sku}`,
-    `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
-    ``,
-    `يا ريت تبلغوني بتوفره وتفاصيل التوصيل، وشكراً ليكم.`,
-  ].join('\n');
+  const inquiryMessage = isFlagshipCustom
+    ? [
+        `أهلاً بفريق ${storeBrand}،`,
+        ``,
+        `حابب أطلب المنتج الرئيسي (مجسم خاص بشكلي وصوتي):`,
+        `• الإصدار: ${selectedVariant?.option_value || localizedProduct.name}`,
+        `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
+        ``,
+        `ومعايا الصورة الواضحة والتسجيل الصوتي جاهزين للإرسال دلوقتي.`,
+      ].join('\n')
+    : [
+        `أهلاً بفريق ${storeBrand}،`,
+        ``,
+        `حابب أستفسر عن المنتج ده:`,
+        `• المنتج: ${localizedProduct.name}`,
+        `• الكود: ${product.sku}`,
+        `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
+        ``,
+        `يا ريت تبلغوني بتوفره وتفاصيل التوصيل، وشكراً ليكم.`,
+      ].join('\n');
   const whatsappInquiry = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(inquiryMessage)}`;
 
   const handleBuyNow = () => {
@@ -282,7 +297,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
           <div className="space-y-3 border-b border-neutral-200 pb-6">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-[0.16em] text-neutral-500">
-              <span>{localizedCatName}</span>
+              <span className={isFlagshipCustom ? 'text-[var(--brand-accent)] font-semibold' : ''}>
+                {localizedCatName}
+              </span>
               <span aria-hidden="true" className="text-neutral-300">/</span>
               <span>{product.sku}</span>
             </div>
@@ -384,6 +401,46 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             </div>
           )}
 
+          {/* Flagship Bespoke Sculpting Canvas Guide */}
+          {isFlagshipCustom && (
+            <div className="bg-[#F7F8FA] border border-neutral-200/90 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--brand-accent)] font-semibold">
+                  {lang === 'ar' ? 'قالب خاص يُنحت بشكلك' : 'BESPOKE LIKENESS CANVAS'}
+                </span>
+                <span className="text-[10px] font-mono text-neutral-400">2b SAYS STUDIO</span>
+              </div>
+              <p className="text-xs text-neutral-600 leading-relaxed">
+                {lang === 'ar'
+                  ? 'الشكل المصمت المعروض يوضح القالب الفني للمجسم؛ وعند طلبك ننحت عليه ملامحك وملابسك وتفاصيلك بدقة مع صوتك الخاص على القاعدة الخشبية.'
+                  : 'The solid sculptural form shown represents your blank studio canvas — we hand-sculpt your exact facial likeness, hair, and outfit onto this signature piece with your custom voice base.'}
+              </p>
+              <div className="grid grid-cols-3 gap-3 pt-2.5 border-t border-neutral-200/90">
+                {(lang === 'ar'
+                  ? [
+                      { n: '01', label: 'أرسل صورتك على واتساب' },
+                      { n: '02', label: 'أرسل تسجيلك الصوتي' },
+                      { n: '03', label: 'نحت يدوي خلال 8–10 أيام' },
+                    ]
+                  : [
+                      { n: '01', label: 'Send Photo on WhatsApp' },
+                      { n: '02', label: 'Send Your Voice Note' },
+                      { n: '03', label: 'Hand-Sculpted in 8–10d' },
+                    ]
+                ).map((step) => (
+                  <div key={step.n} className="min-w-0">
+                    <span className="block text-[10px] font-mono font-semibold text-[var(--brand-accent)]">
+                      {step.n}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] font-medium text-[#111111] leading-snug">
+                      {step.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Quantity & Actions */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-2.5">
@@ -462,7 +519,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               className="w-full min-h-[44px] px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-              <span>{t('askWhatsapp')}</span>
+              <span>
+                {isFlagshipCustom
+                  ? lang === 'ar'
+                    ? 'أرسل صورتك وصوتك على واتساب'
+                    : 'Send Your Photo & Voice on WhatsApp'
+                  : t('askWhatsapp')}
+              </span>
             </button>
           </div>
 

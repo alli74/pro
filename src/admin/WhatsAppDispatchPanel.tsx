@@ -156,12 +156,20 @@ export function WhatsAppDispatchPanel({
           {evaluation.canSendTrackingLink ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300">
               <Link2 className="w-3 h-3" />
-              <span>{isAr ? `رابط التتبع جاهز (${order.tracking_code})` : `Tracking Link Ready (${order.tracking_code})`}</span>
+              <span>
+                {String(order.tracking_code || '').trim()
+                  ? isAr
+                    ? `رابط التتبع جاهز (${order.tracking_code})`
+                    : `Tracking Ready (${order.tracking_code})`
+                  : isAr
+                  ? 'رابط التتبع جاهز (بدون رقم شحنة)'
+                  : 'Tracking Ready (No Number)'}
+              </span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
               <Lock className="w-3 h-3" />
-              <span>{isAr ? 'رابط التتبع مقفول قبل الشحن' : 'Tracking Link Locked Pre-Ship'}</span>
+              <span>{isAr ? 'يتفعّل عند التسليم لشركة الشحن' : 'Active on Carrier Handover'}</span>
             </span>
           )}
         </div>
@@ -374,7 +382,7 @@ export function WhatsAppDispatchPanel({
                     <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">{log.stage}</span>
                     {log.included_tracking_link && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
-                        +Track ({log.tracking_code_at_send})
+                        {log.tracking_code_at_send ? `+Track (${log.tracking_code_at_send})` : '+Track Link'}
                       </span>
                     )}
                     <span className="text-zinc-500">by {log.actor_name}</span>

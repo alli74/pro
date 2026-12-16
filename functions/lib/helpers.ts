@@ -1,5 +1,14 @@
 import { signProofUrl } from './auth';
 import { DEFAULT_STORE_SETTINGS } from './db';
+import {
+  extractProductSkuFromNotification,
+  findOrphanedNotificationIds,
+  makeReviewSignature,
+  notificationMatchesOrder,
+  notificationMatchesProduct,
+  notificationMatchesReview,
+} from '../../src/lib/notificationUtils';
+import type { NotificationItem } from '../../src/types';
 import type {
   Coupon,
   HomepageSection,
@@ -144,7 +153,7 @@ function getCloudflareDefaultCache(): Cache | null {
   }
 }
 
-const EDGE_CACHE_VERSION = 'v3';
+const EDGE_CACHE_VERSION = 'v6';
 
 function buildEdgeCacheKey(rawUrl: string): Request {
   try {
@@ -669,6 +678,31 @@ export async function logActivity(
   }
 }
 
+async function deleteNotificationIdsD1(db: D1Database, ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  const stmts: D1PreparedStatement[] = [];
+  for (let i = 0; i < ids.length; i += 80) {
+    const chunk = ids.slice(i, i + 80);
+    const placeholders = chunk.map(() => '?').join(', ');
+    stmts.push(db.prepare(`DELETE FROM notifications WHERE id IN (${placeholders})`).bind(...chunk));
+  }
+  if (stmts.length > 0) {
+    await db.batch(stmts);
+  }
+}
+
+function normalizeNotificationRows(rows: Array<Record<string, unknown>>): NotificationItem[] {
+  return rows.map((r) => ({
+    id: Number(r.id),
+    type: String(r.type || ''),
+    title: String(r.title || ''),
+    message: String(r.message || ''),
+    link: String(r.link || ''),
+    is_read: Number(r.is_read || 0) ? 1 : 0,
+    created_at: String(r.created_at || ''),
+  }));
+}
+
 export async function createNotification(
   db: D1Database,
   type: string,
@@ -677,12 +711,154 @@ export async function createNotification(
   link = ''
 ): Promise<void> {
   try {
+    if (type === 'low_stock') {
+      const incomingSku = extractProductSkuFromNotification({ type, title, message, link });
+      if (incomingSku) {
+        const existingRes = await db
+          .prepare("SELECT * FROM notifications WHERE type = 'low_stock' ORDER BY id DESC LIMIT 60")
+          .all<Record<string, unknown>>();
+        const existingRows = normalizeNotificationRows(existingRes.results || []);
+        const dupIds = existingRows
+          .filter((row) => extractProductSkuFromNotification(row) === incomingSku)
+          .map((row) => row.id);
+        await deleteNotificationIdsD1(db, dupIds);
+      }
+    }
     await db
       .prepare('INSERT INTO notifications (type, title, message, link) VALUES (?, ?, ?, ?)')
       .bind(type, title, message, link)
       .run();
   } catch {
     // Non-fatal notification insert
+  }
+}
+
+export async function pruneAndFetchNotificationsD1(
+  db: D1Database,
+  limit = 100
+): Promise<NotificationItem[]> {
+  try {
+    const [notifRes, ordersRes, productsRes, reviewsRes] = await db.batch([
+      db.prepare('SELECT * FROM notifications ORDER BY created_at DESC, id DESC LIMIT ?').bind(Math.max(limit, 120)),
+      db.prepare('SELECT id, order_number FROM orders'),
+      db.prepare('SELECT id, name, sku, stock_quantity, low_stock_threshold FROM products'),
+      db.prepare(`
+        SELECT r.id, r.customer_name, p.name as product_name
+        FROM product_reviews r
+        LEFT JOIN products p ON p.id = r.product_id
+      `),
+    ]);
+
+    const notifications = normalizeNotificationRows((notifRes.results || []) as Array<Record<string, unknown>>);
+    if (notifications.length === 0) return [];
+
+    const existingOrderNumbers = new Set<string>();
+    const existingOrderIds = new Set<number>();
+    for (const o of (ordersRes.results || []) as Array<Record<string, unknown>>) {
+      const id = Number(o.id);
+      if (Number.isFinite(id)) existingOrderIds.add(id);
+      const ordNum = String(o.order_number || '').trim().toUpperCase();
+      if (ordNum) existingOrderNumbers.add(ordNum);
+    }
+
+    const productsStockBySku = new Map<string, { stock: number; threshold: number }>();
+    for (const p of (productsRes.results || []) as Array<Record<string, unknown>>) {
+      const sku = String(p.sku || '').trim().toUpperCase();
+      if (sku) {
+        productsStockBySku.set(sku, {
+          stock: Number(p.stock_quantity || 0),
+          threshold: Number(p.low_stock_threshold || 5),
+        });
+      }
+    }
+
+    const existingReviewIds = new Set<number>();
+    const existingReviewSignatures = new Set<string>();
+    for (const r of (reviewsRes.results || []) as Array<Record<string, unknown>>) {
+      const id = Number(r.id);
+      if (Number.isFinite(id)) existingReviewIds.add(id);
+      const cust = String(r.customer_name || '').trim();
+      const prod = String(r.product_name || '').trim();
+      if (cust && prod) {
+        existingReviewSignatures.add(makeReviewSignature(cust, prod));
+      }
+    }
+
+    const orphanIds = findOrphanedNotificationIds(notifications, {
+      existingOrderNumbers,
+      existingOrderIds,
+      productsStockBySku,
+      existingReviewIds,
+      existingReviewSignatures,
+    });
+
+    if (orphanIds.length > 0) {
+      await deleteNotificationIdsD1(db, orphanIds);
+      const orphanSet = new Set(orphanIds);
+      return notifications.filter((n) => !orphanSet.has(n.id)).slice(0, limit);
+    }
+
+    return notifications.slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteNotificationsForOrderD1(
+  db: D1Database,
+  orderNumber: string,
+  orderId?: number | null
+): Promise<void> {
+  try {
+    const res = await db
+      .prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 250')
+      .all<Record<string, unknown>>();
+    const rows = normalizeNotificationRows(res.results || []);
+    const toDelete = rows
+      .filter((n) => notificationMatchesOrder(n, orderNumber, orderId))
+      .map((n) => n.id);
+    await deleteNotificationIdsD1(db, toDelete);
+  } catch {
+    // Non-fatal cleanup
+  }
+}
+
+export async function deleteNotificationsForProductsD1(
+  db: D1Database,
+  products: Array<{ sku?: string | null; name?: string | null }>
+): Promise<void> {
+  if (products.length === 0) return;
+  try {
+    const res = await db
+      .prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 250')
+      .all<Record<string, unknown>>();
+    const rows = normalizeNotificationRows(res.results || []);
+    const toDelete = rows
+      .filter((n) => products.some((p) => notificationMatchesProduct(n, p.sku, p.name)))
+      .map((n) => n.id);
+    await deleteNotificationIdsD1(db, toDelete);
+  } catch {
+    // Non-fatal cleanup
+  }
+}
+
+export async function deleteNotificationsForReviewD1(
+  db: D1Database,
+  reviewId: number,
+  customerName?: string | null,
+  productName?: string | null
+): Promise<void> {
+  try {
+    const res = await db
+      .prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 250')
+      .all<Record<string, unknown>>();
+    const rows = normalizeNotificationRows(res.results || []);
+    const toDelete = rows
+      .filter((n) => notificationMatchesReview(n, reviewId, customerName, productName))
+      .map((n) => n.id);
+    await deleteNotificationIdsD1(db, toDelete);
+  } catch {
+    // Non-fatal cleanup
   }
 }
 

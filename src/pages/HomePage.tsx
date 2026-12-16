@@ -6,7 +6,7 @@ import { ProductCard } from '../components/ProductCard';
 import { ResilientImage } from '../components/ResilientImage';
 import HeroFigurine3D from '../components/HeroFigurine3D';
 import { getLocalizedCategoryText, getLocalizedProductText, getLocalizedSectionText } from '../i18n';
-import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
+import { DEFAULT_STORE_SETTINGS, FIGURINE_IMAGES } from '../lib/localStoreSeed';
 import { safeExternalHref } from '../utils/urlSafety';
 import type { HomepageSection } from '../types';
 
@@ -57,24 +57,36 @@ export function HomePage() {
     }
   };
 
+  const flagshipCustomProduct = useMemo(
+    () => products.find((p) => p.slug === 'custom-your-figurine') || null,
+    [products]
+  );
+
   // Curate 3 flagship campaign lookbook pieces for the Zara-style interactive first-fold switcher
   const heroSlides = useMemo(() => {
     const heroSec = homepageSections.find((s) => s.section_key === 'hero');
-    const defaultDivaImg = '/assets/aistudio/Glamorous_Arab_Performer_Figurine_on_Speaker_Base_e5280e51.png';
+    const defaultBlankHeroImg = FIGURINE_IMAGES.customBlankHero;
     const rawCmsHeroImg =
       typeof heroSec?.content?.imageUrl === 'string' ? heroSec.content.imageUrl.trim() : '';
     const isCustomCmsHero =
       rawCmsHeroImg &&
       !rawCmsHeroImg.includes('hero_collectibles_showcase') &&
-      !rawCmsHeroImg.includes('hero_bimmypo_sculpt_3d');
-    const primaryHeroImg = isCustomCmsHero ? rawCmsHeroImg : defaultDivaImg;
+      !rawCmsHeroImg.includes('hero_bimmypo_sculpt_3d') &&
+      !rawCmsHeroImg.includes('Glamorous_Arab_Performer_Figurine') &&
+      !rawCmsHeroImg.includes('custom_blank_figurine_hero') &&
+      !rawCmsHeroImg.includes('custom_figure_obsidian_gold_1797246602906.jpg');
+    const primaryHeroImg = isCustomCmsHero
+      ? rawCmsHeroImg
+      : flagshipCustomProduct?.main_image || defaultBlankHeroImg;
 
     const figurinePool = products.filter((p) => p.category_slug !== 'keychains');
-    const diva = figurinePool.find((p) => p.slug === 'tarab-star-edition') || figurinePool[0];
-    const second = figurinePool.find((p) => p.slug === 'kimo-trend' && p.id !== diva?.id) || figurinePool[1];
+    const flagship = flagshipCustomProduct || figurinePool[0];
+    const second =
+      figurinePool.find((p) => p.slug === 'tarab-star-edition' && p.id !== flagship?.id) ||
+      figurinePool.find((p) => p.id !== flagship?.id);
     const third =
-      figurinePool.find((p) => p.slug === 'el-meallem-sultan' && p.id !== diva?.id && p.id !== second?.id) ||
-      figurinePool[2];
+      figurinePool.find((p) => p.slug === 'kimo-trend' && p.id !== flagship?.id && p.id !== second?.id) ||
+      figurinePool.find((p) => p.id !== flagship?.id && p.id !== second?.id);
 
     const list: Array<{
       id: string;
@@ -86,30 +98,37 @@ export function HomePage() {
       href: string;
     }> = [];
 
-    if (diva) {
-      const loc = getLocalizedProductText(diva, lang);
-      const divaPrice =
-        diva.sale_price !== null && diva.sale_price < diva.regular_price
-          ? diva.sale_price
-          : diva.regular_price;
+    if (flagship) {
+      const loc = getLocalizedProductText(flagship, lang);
+      const flagshipPrice =
+        flagship.sale_price !== null && flagship.sale_price < flagship.regular_price
+          ? flagship.sale_price
+          : flagship.regular_price;
       list.push({
-        id: String(diva.id),
+        id: String(flagship.id),
         number: '01',
         name: loc.name,
-        subtitle: lang === 'ar' ? 'قاعدة صوتية مدمجة' : 'Built-in Audio Base',
-        price: Number(divaPrice),
+        subtitle:
+          flagship.slug === 'custom-your-figurine'
+            ? lang === 'ar'
+              ? 'نحت يدوي بصورتك وصوتك'
+              : 'Sculpted From Your Photo & Voice'
+            : lang === 'ar'
+            ? 'قاعدة صوتية مدمجة'
+            : 'Built-in Audio Base',
+        price: Number(flagshipPrice),
         image: primaryHeroImg,
-        href: `/product/${encodeURIComponent(diva.slug)}`,
+        href: `/product/${encodeURIComponent(flagship.slug)}`,
       });
     } else {
       list.push({
         id: 'default-01',
         number: '01',
-        name: lang === 'ar' ? 'نجمة الطرب' : 'Tarab Diva Edition',
-        subtitle: lang === 'ar' ? 'قاعدة صوتية مدمجة' : 'Built-in Audio Base',
-        price: 1590,
+        name: lang === 'ar' ? 'مجسمك الخاص بشكلك' : 'Your Custom Figurine',
+        subtitle: lang === 'ar' ? 'نحت يدوي بصورتك وصوتك' : 'Sculpted From Your Photo & Voice',
+        price: 1650,
         image: primaryHeroImg,
-        href: '/shop',
+        href: '/product/custom-your-figurine',
       });
     }
 
@@ -123,7 +142,7 @@ export function HomePage() {
         id: String(second.id),
         number: '02',
         name: loc.name,
-        subtitle: lang === 'ar' ? 'تلوين يدوي بصوت مخصص' : 'Hand-Painted with Custom Voice',
+        subtitle: lang === 'ar' ? 'قاعدة صوتية مدمجة' : 'Built-in Audio Base',
         price: Number(secondPrice),
         image: second.main_image,
         href: `/product/${encodeURIComponent(second.slug)}`,
@@ -140,7 +159,7 @@ export function HomePage() {
         id: String(third.id),
         number: '03',
         name: loc.name,
-        subtitle: lang === 'ar' ? 'إصدار استوديو محدود' : 'Limited Studio Edition',
+        subtitle: lang === 'ar' ? 'تلوين يدوي بصوت مخصص' : 'Hand-Painted with Custom Voice',
         price: Number(thirdPrice),
         image: third.main_image,
         href: `/product/${encodeURIComponent(third.slug)}`,
@@ -148,7 +167,7 @@ export function HomePage() {
     }
 
     return list;
-  }, [homepageSections, products, lang]);
+  }, [homepageSections, products, flagshipCustomProduct, lang]);
 
   const activeSlide = heroSlides[heroSlideIdx] || heroSlides[0];
 
@@ -178,7 +197,14 @@ export function HomePage() {
         );
 
         const whatsappNumber = (settings?.payment.whatsappNumber || settings?.general.whatsapp || '201554941515').replace(/\D/g, '');
-        const customOrderPrice = 1650;
+        const customOrderPrice = flagshipCustomProduct
+          ? Number(
+              flagshipCustomProduct.sale_price !== null &&
+                flagshipCustomProduct.sale_price < flagshipCustomProduct.regular_price
+                ? flagshipCustomProduct.sale_price
+                : flagshipCustomProduct.regular_price
+            )
+          : 1650;
         const customFigurineMsg =
           'أهلاً بفريق 2b SAYS، حابب أطلب مجسم مخصص بالصوت، ومعايا الصورة والتسجيل الصوتي جاهزين للإرسال في أي وقت.';
         const customWhatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(customFigurineMsg)}`;
@@ -675,7 +701,10 @@ export function HomePage() {
       }
 
       case 'new_arrivals': {
-        const items = products.filter((p) => p.is_new_arrival).slice(0, Number(content.maxItems || 4));
+        const items = [...products]
+          .filter((p) => p.is_new_arrival)
+          .sort((a, b) => (a.slug === 'custom-your-figurine' ? -1 : b.slug === 'custom-your-figurine' ? 1 : 0))
+          .slice(0, Number(content.maxItems || 4));
         if (items.length === 0) return null;
 
         return (
@@ -862,7 +891,10 @@ export function HomePage() {
       }
 
       case 'best_sellers': {
-        const items = products.filter((p) => p.is_best_seller).slice(0, Number(content.maxItems || 4));
+        const items = [...products]
+          .filter((p) => p.is_best_seller)
+          .sort((a, b) => (a.slug === 'custom-your-figurine' ? -1 : b.slug === 'custom-your-figurine' ? 1 : 0))
+          .slice(0, Number(content.maxItems || 4));
         if (items.length === 0) return null;
 
         return (
@@ -908,7 +940,10 @@ export function HomePage() {
       }
 
       case 'featured_products': {
-        const items = products.filter((p) => p.is_featured).slice(0, Number(content.maxItems || 4));
+        const items = [...products]
+          .filter((p) => p.is_featured)
+          .sort((a, b) => (a.slug === 'custom-your-figurine' ? -1 : b.slug === 'custom-your-figurine' ? 1 : 0))
+          .slice(0, Number(content.maxItems || 4));
         if (items.length === 0) return null;
 
         return (

@@ -15,6 +15,7 @@ import {
   createInitialHomepageSections,
   createInitialProducts,
   DEFAULT_STORE_SETTINGS,
+  FIGURINE_IMAGES,
 } from './src/lib/localStoreSeed.ts';
 import { getLocalizedProductText } from './src/i18n.ts';
 import { isValidReviewAvatarId } from './src/lib/reviewAvatars.ts';
@@ -51,6 +52,17 @@ import {
   sanitizePermissionOverrides,
   SENSITIVE_PERMISSION_KEYS,
 } from './src/lib/rbac.ts';
+import {
+  buildNotificationsPayload,
+  canViewNotification,
+  extractProductSkuFromNotification,
+  findOrphanedNotificationIds,
+  getNotificationCategory,
+  makeReviewSignature,
+  notificationMatchesOrder,
+  notificationMatchesProduct,
+  notificationMatchesReview,
+} from './src/lib/notificationUtils.ts';
 import type {
   ActivityLog,
   AdminRole,
@@ -602,9 +614,9 @@ function createSeedDatabase(): StoreDatabase {
     nextIds: {
       user: 1,
       category: 6,
-      product: 13,
-      productImage: 13,
-      productVariant: 25,
+      product: 14,
+      productImage: 15,
+      productVariant: 27,
       customer: 1,
       order: 1,
       orderItem: 1,
@@ -782,6 +794,113 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
         if (parsed.nextIds && typeof parsed.nextIds.review !== 'number') {
           const maxRevId = (parsed.reviews || []).reduce((m, r) => Math.max(m, Number(r.id || 0)), 0);
           parsed.nextIds.review = maxRevId + 1;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.products.some((p) => p.slug === 'custom-your-figurine')) {
+          const flagshipTemplate = createInitialProducts(nowIso()).find((p) => p.slug === 'custom-your-figurine');
+          if (flagshipTemplate) {
+            const maxProdId = parsed.products.reduce((m, p) => Math.max(m, Number(p.id || 0)), 0);
+            const maxImgId = parsed.products.reduce(
+              (m, p) => Math.max(m, ...(p.images || []).map((im) => Number(im.id || 0))),
+              0
+            );
+            const maxVarId = parsed.products.reduce(
+              (m, p) => Math.max(m, ...(p.variants || []).map((v) => Number(v.id || 0))),
+              0
+            );
+            const newProdId = Math.max(13, Number(parsed.nextIds?.product || 13), maxProdId + 1);
+            let nextImgId = Math.max(13, Number(parsed.nextIds?.productImage || 13), maxImgId + 1);
+            let nextVarId = Math.max(25, Number(parsed.nextIds?.productVariant || 25), maxVarId + 1);
+            const insertedFlagship: Product = {
+              ...flagshipTemplate,
+              id: newProdId,
+              images: (flagshipTemplate.images || []).map((im) => ({
+                ...im,
+                id: nextImgId++,
+                product_id: newProdId,
+              })),
+              variants: (flagshipTemplate.variants || []).map((v) => ({
+                ...v,
+                id: nextVarId++,
+                product_id: newProdId,
+              })),
+            };
+            parsed.products.unshift(insertedFlagship);
+            if (parsed.nextIds) {
+              parsed.nextIds.product = Math.max(Number(parsed.nextIds.product || 1), newProdId + 1);
+              parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+              parsed.nextIds.productVariant = Math.max(Number(parsed.nextIds.productVariant || 1), nextVarId);
+            }
+            dirty = true;
+          }
+          if (Array.isArray(parsed.homepageSections)) {
+            const heroSec = parsed.homepageSections.find((s) => s.section_key === 'hero');
+            if (heroSec && heroSec.content) {
+              const curImg = typeof heroSec.content.imageUrl === 'string' ? heroSec.content.imageUrl.trim() : '';
+              const isPreviousDefault =
+                !curImg ||
+                curImg.includes('Glamorous_Arab_Performer_Figurine') ||
+                curImg.includes('hero_bimmypo_sculpt_3d') ||
+                curImg.includes('hero_collectibles_showcase');
+              if (isPreviousDefault) {
+                heroSec.content.imageUrl = FIGURINE_IMAGES.customBlankHero;
+                dirty = true;
+              }
+            }
+          }
+        }
+        if (Array.isArray(parsed.products)) {
+          for (const p of parsed.products) {
+            if (p.slug === 'custom-your-figurine') {
+              if (
+                typeof p.main_image === 'string' &&
+                (p.main_image.includes('custom_blank_figurine_hero') ||
+                  p.main_image.includes('custom_figure_obsidian_gold_1797246602906.jpg'))
+              ) {
+                p.main_image = FIGURINE_IMAGES.customBlankHero;
+                dirty = true;
+              }
+              if (Array.isArray(p.images)) {
+                for (const im of p.images) {
+                  if (
+                    typeof im.image_url === 'string' &&
+                    (im.image_url.includes('custom_blank_figurine_hero') ||
+                      im.image_url.includes('custom_figure_obsidian_gold_1797246602906.jpg'))
+                  ) {
+                    im.image_url = FIGURINE_IMAGES.customBlankHero;
+                    dirty = true;
+                  } else if (
+                    typeof im.image_url === 'string' &&
+                    (im.image_url.includes('custom_blank_figurine_angle') ||
+                      im.image_url.includes('custom_figure_pearl_sculpture_1797246605416.jpg'))
+                  ) {
+                    im.image_url = FIGURINE_IMAGES.customBlankAngle;
+                    dirty = true;
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (Array.isArray(parsed.homepageSections)) {
+          const heroSec = parsed.homepageSections.find((s) => s.section_key === 'hero');
+          if (
+            heroSec?.content &&
+            typeof heroSec.content.imageUrl === 'string' &&
+            (heroSec.content.imageUrl.includes('custom_blank_figurine_hero') ||
+              heroSec.content.imageUrl.includes('custom_figure_obsidian_gold_1797246602906.jpg'))
+          ) {
+            heroSec.content.imageUrl = FIGURINE_IMAGES.customBlankHero;
+            dirty = true;
+          }
+        }
+        if (
+          parsed.settings?.seo &&
+          typeof parsed.settings.seo.ogImage === 'string' &&
+          (parsed.settings.seo.ogImage.includes('custom_blank_figurine_hero') ||
+            parsed.settings.seo.ogImage.includes('custom_figure_obsidian_gold_1797246602906.jpg'))
+        ) {
+          parsed.settings.seo.ogImage = FIGURINE_IMAGES.customBlankHero;
           dirty = true;
         }
         dbEnvMap.set(parsed, 'production');
@@ -1049,6 +1168,16 @@ function logActivity(
 }
 
 function createNotification(db: StoreDatabase, type: string, title: string, message: string, link = ''): void {
+  if (type === 'low_stock') {
+    const incomingSku = extractProductSkuFromNotification({ type, title, message, link });
+    if (incomingSku) {
+      db.notifications = db.notifications.filter((existing) => {
+        if (existing.type !== 'low_stock') return true;
+        const existingSku = extractProductSkuFromNotification(existing);
+        return existingSku !== incomingSku;
+      });
+    }
+  }
   db.notifications.unshift({
     id: db.nextIds.notification++,
     type,
@@ -1059,6 +1188,44 @@ function createNotification(db: StoreDatabase, type: string, title: string, mess
     created_at: nowIso(),
   });
   if (db.notifications.length > 100) db.notifications.length = 100;
+}
+
+function pruneOrphanedNotifications(db: StoreDatabase): boolean {
+  if (!Array.isArray(db.notifications) || db.notifications.length === 0) return false;
+  const existingOrderNumbers = new Set(db.orders.map((o) => String(o.order_number || '').trim().toUpperCase()).filter(Boolean));
+  const existingOrderIds = new Set(db.orders.map((o) => o.id));
+  const productsStockBySku = new Map<string, { stock: number; threshold: number }>();
+  const productNameById = new Map<number, string>();
+  for (const p of db.products) {
+    productNameById.set(p.id, p.name);
+    const skuKey = String(p.sku || '').trim().toUpperCase();
+    if (skuKey) {
+      productsStockBySku.set(skuKey, {
+        stock: Number(p.stock_quantity || 0),
+        threshold: Number(p.low_stock_threshold || 5),
+      });
+    }
+  }
+  const existingReviewIds = new Set<number>();
+  const existingReviewSignatures = new Set<string>();
+  for (const r of db.reviews || []) {
+    existingReviewIds.add(r.id);
+    const prodName = r.product_name || productNameById.get(r.product_id) || '';
+    if (r.customer_name && prodName) {
+      existingReviewSignatures.add(makeReviewSignature(r.customer_name, prodName));
+    }
+  }
+  const orphanIds = findOrphanedNotificationIds(db.notifications, {
+    existingOrderNumbers,
+    existingOrderIds,
+    productsStockBySku,
+    existingReviewIds,
+    existingReviewSignatures,
+  });
+  if (orphanIds.length === 0) return false;
+  const orphanSet = new Set(orphanIds);
+  db.notifications = db.notifications.filter((n) => !orphanSet.has(n.id));
+  return true;
 }
 
 function parseCouponInput(db: StoreDatabase, b: Record<string, unknown>, fallback?: Coupon) {
@@ -1463,7 +1630,12 @@ async function startServer() {
       .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
     const products = db.products
       .filter((p) => p.status === 'published')
-      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+      .sort((a, b) => {
+        const pinA = a.slug === 'custom-your-figurine' ? 0 : 1;
+        const pinB = b.slug === 'custom-your-figurine' ? 0 : 1;
+        if (pinA !== pinB) return pinA - pinB;
+        return b.created_at.localeCompare(a.created_at) || b.id - a.id;
+      })
       .map((p) => stripPublicProductCost(hydrateProduct(db, p) as unknown as Record<string, unknown>));
     const cmsPages = db.cmsPages
       .map((p) => ({ slug: p.slug, title: p.title, subtitle: p.subtitle }))
@@ -1520,6 +1692,8 @@ async function startServer() {
     list.sort((a, b) => {
       const priceA = a.sale_price ?? a.regular_price;
       const priceB = b.sale_price ?? b.regular_price;
+      const pinA = a.slug === 'custom-your-figurine' ? 0 : 1;
+      const pinB = b.slug === 'custom-your-figurine' ? 0 : 1;
       switch (sort) {
         case 'oldest':
           return a.created_at.localeCompare(b.created_at) || a.id - b.id;
@@ -1528,11 +1702,11 @@ async function startServer() {
         case 'price_desc':
           return priceB - priceA;
         case 'best_selling':
-          return b.sales_count - a.sales_count || b.id - a.id;
+          return pinA - pinB || b.sales_count - a.sales_count || b.id - a.id;
         case 'popular':
-          return b.views_count - a.views_count || b.sales_count - a.sales_count;
+          return pinA - pinB || b.views_count - a.views_count || b.sales_count - a.sales_count;
         default:
-          return b.created_at.localeCompare(a.created_at) || b.id - a.id;
+          return pinA - pinB || b.created_at.localeCompare(a.created_at) || b.id - a.id;
       }
     });
 
@@ -1693,7 +1867,7 @@ async function startServer() {
       'new_review',
       `تقييم جديد بانتظار المراجعة — ${found.name}`,
       `${customerName} أضاف تقييم ${ratingNum}/5 نجوم لمنتج ${found.name}.`,
-      '/admin/reviews'
+      `/admin/reviews?review=${created.id}`
     );
     logActivity(
       db,
@@ -2040,7 +2214,7 @@ async function startServer() {
               'low_stock',
               'Low Stock Alert',
               `${item.name} (${item.sku}) has ${newStock} unit(s) left.`,
-              '/admin/inventory'
+              `/admin/inventory?search=${encodeURIComponent(item.sku)}`
             );
           }
         }
@@ -2111,7 +2285,7 @@ async function startServer() {
         'new_order',
         `New Order ${orderNumber}`,
         `${customerName} placed an order for ${totalAmount.toLocaleString()} EGP (${planText}) via ${paymentMethod.toUpperCase()}.`,
-        '/admin/orders'
+        `/admin/orders?order=${encodeURIComponent(orderNumber)}`
       );
       logActivity(
         db,
@@ -2307,7 +2481,7 @@ async function startServer() {
       'payment_proof_resubmitted',
       `Payment Proof Resubmitted (${existing.order_number})`,
       `${existing.customer_name} uploaded a replacement payment proof for review.`,
-      '/admin/orders'
+      `/admin/orders?order=${encodeURIComponent(existing.order_number)}`
     );
     logActivity(
       db,
@@ -2602,6 +2776,11 @@ async function startServer() {
         main_image: p.main_image,
       }));
 
+    if (pruneOrphanedNotifications(db)) {
+      saveDb(db);
+    }
+    const notifSummary = buildNotificationsPayload(db.notifications, session.permissions, 30);
+
     res.setHeader('Cache-Control', 'no-store');
     res.json(
       redactOverviewForPermissions(
@@ -2625,22 +2804,82 @@ async function startServer() {
           bestSellingProducts,
           lowStockAlerts,
           recentActivities: db.activityLogs.slice(0, 10),
-          notifications: db.notifications.slice(0, 15),
+          notifications: notifSummary.notifications,
+          unreadNotificationsCount: notifSummary.unreadCount,
         },
         session.permissions
       )
     );
   });
 
+  app.get('/api/admin/notifications', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'overview.notifications');
+    if (!session) return;
+    if (pruneOrphanedNotifications(db)) {
+      saveDb(db);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(buildNotificationsPayload(db.notifications, session.permissions, 50));
+  });
+
   app.post('/api/admin/notifications/read', (req, res) => {
     const db = loadDb();
     const session = requireAdmin(req, res, db, 'overview.notifications');
     if (!session) return;
-    db.notifications.forEach((n) => {
-      n.is_read = 1;
-    });
+    pruneOrphanedNotifications(db);
+    const b = (req.body || {}) as Record<string, unknown>;
+    const singleId = b.id !== undefined && b.id !== null ? Number(b.id) : null;
+    const desiredRead = b.isRead === false ? 0 : 1;
+    const categoryFilter = typeof b.category === 'string' && b.category !== 'all' ? b.category : null;
+
+    if (singleId && Number.isFinite(singleId)) {
+      const target = db.notifications.find((n) => n.id === singleId);
+      if (target && canViewNotification(target, session.permissions)) {
+        target.is_read = desiredRead;
+      }
+    } else {
+      db.notifications.forEach((n) => {
+        if (!canViewNotification(n, session.permissions)) return;
+        if (categoryFilter && getNotificationCategory(n.type, n.link) !== categoryFilter) return;
+        n.is_read = desiredRead;
+      });
+    }
     saveDb(db);
-    res.json({ success: true });
+    res.json({ success: true, ...buildNotificationsPayload(db.notifications, session.permissions, 50) });
+  });
+
+  app.delete('/api/admin/notifications/:id', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'overview.notifications');
+    if (!session) return;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: 'Invalid notification id.' });
+      return;
+    }
+    const target = db.notifications.find((n) => n.id === id);
+    if (target && canViewNotification(target, session.permissions)) {
+      db.notifications = db.notifications.filter((n) => n.id !== id);
+    }
+    pruneOrphanedNotifications(db);
+    saveDb(db);
+    res.json({ success: true, ...buildNotificationsPayload(db.notifications, session.permissions, 50) });
+  });
+
+  app.delete('/api/admin/notifications', (req, res) => {
+    const db = loadDb();
+    const session = requireAdmin(req, res, db, 'overview.notifications');
+    if (!session) return;
+    const scope = String(req.query.scope || 'read').toLowerCase();
+    db.notifications = db.notifications.filter((n) => {
+      if (!canViewNotification(n, session.permissions)) return true;
+      if (scope === 'all') return false;
+      return !n.is_read;
+    });
+    pruneOrphanedNotifications(db);
+    saveDb(db);
+    res.json({ success: true, ...buildNotificationsPayload(db.notifications, session.permissions, 50) });
   });
 
   // ==========================================
@@ -2738,7 +2977,13 @@ async function startServer() {
         }
       });
     } else if (action === 'delete') {
+      const deletedProducts = db.products.filter((p) => ids.includes(p.id));
       db.products = db.products.filter((p) => !ids.includes(p.id));
+      if (deletedProducts.length > 0) {
+        db.notifications = db.notifications.filter(
+          (n) => !deletedProducts.some((dp) => notificationMatchesProduct(n, dp.sku, dp.name))
+        );
+      }
     } else {
       res.status(400).json({ error: 'Invalid bulk action.' });
       return;
@@ -3047,6 +3292,7 @@ async function startServer() {
       return;
     }
     db.products = db.products.filter((p) => p.id !== id);
+    db.notifications = db.notifications.filter((n) => !notificationMatchesProduct(n, existing.sku, existing.name));
     logActivity(db, session.userId, session.name, 'product_deleted', 'product', String(id), `${existing.name} (${existing.sku})`);
     saveDb(db);
     res.json({ success: true });
@@ -4136,17 +4382,15 @@ async function startServer() {
     const messagePreview = String(b.message_preview || '').trim().slice(0, 1200);
     const currentTrackingCode = String(existing.tracking_code || '').trim();
 
-    // Critical tracking-link enforcement: NEVER allow logging/sending a tracking link prior to actual shipment
+    // Studio tracking-link enforcement: allowed once handed over to shipping carrier (shipment number optional)
     if (includedTrackingLink) {
-      if (existing.order_status !== 'shipped' && existing.order_status !== 'out_for_delivery') {
+      if (
+        existing.order_status !== 'shipped' &&
+        existing.order_status !== 'out_for_delivery' &&
+        existing.order_status !== 'delivered'
+      ) {
         res.status(400).json({
-          error: 'Tracking links cannot be sent before the order status is saved as Shipped or Out for Delivery.',
-        });
-        return;
-      }
-      if (currentTrackingCode.length < 3) {
-        res.status(400).json({
-          error: 'A valid courier tracking code must be saved on the order before sending a tracking link.',
+          error: 'Tracking links cannot be sent before the order status is saved as Handed Over to Carrier.',
         });
         return;
       }
@@ -4187,12 +4431,16 @@ async function startServer() {
 
       const priorSameStage = existingLogs.filter((l) => l.stage === stage);
       if (priorSameStage.length > 0) {
-        const canSendTrackingFollowUp =
+        const canSendLinkFollowUp =
           (stage === 'shipped' || stage === 'out_for_delivery') &&
           includedTrackingLink &&
           !priorSameStage.some((l) => l.included_tracking_link);
+        const canSendShipmentCodeFollowUp =
+          (stage === 'shipped' || stage === 'out_for_delivery') &&
+          currentTrackingCode.length >= 2 &&
+          !priorSameStage.some((l) => String(l.tracking_code_at_send || '').trim().length >= 2);
 
-        if (!canSendTrackingFollowUp) {
+        if (!canSendLinkFollowUp && !canSendShipmentCodeFollowUp) {
           res.status(409).json({
             error: `A WhatsApp notification for stage "${stage}" has already been sent for order ${existing.order_number}.`,
           });
@@ -4297,6 +4545,7 @@ async function startServer() {
     const orderNumber = existing.order_number;
     const customerId = existing.customer_id;
     db.orders = db.orders.filter((o) => o.id !== id);
+    db.notifications = db.notifications.filter((n) => !notificationMatchesOrder(n, orderNumber, id));
     recalculateCustomerStats(db, customerId);
 
     const pdfPath = getSafePdfPath(orderNumber);
@@ -5220,7 +5469,11 @@ async function startServer() {
       return;
     }
 
+    const reviewProduct = db.products.find((p) => p.id === existing.product_id);
     db.reviews = db.reviews.filter((r) => r.id !== id);
+    db.notifications = db.notifications.filter(
+      (n) => !notificationMatchesReview(n, id, existing.customer_name, reviewProduct?.name || existing.product_name)
+    );
     logActivity(
       db,
       session.userId,

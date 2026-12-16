@@ -8,7 +8,6 @@ import {
   Copy,
   ExternalLink,
   FileText,
-  Navigation,
   Package,
   PackageCheck,
   RefreshCw,
@@ -23,55 +22,54 @@ import { ResilientImage } from '../components/ResilientImage';
 import { OrderReportModal } from '../components/OrderReportModal';
 import { WhatsAppDispatchPanel } from './WhatsAppDispatchPanel';
 
-const COURIER_PRESETS = ['Bosta'];
+const COURIER_PRESETS = ['Bosta', 'Aramex', 'Mylerz'];
 
 const TRACKING_STAGES: Array<{
-  key: 'processing' | 'ready_for_shipping' | 'shipped' | 'out_for_delivery' | 'delivered';
+  key: 'paid' | 'processing' | 'ready_for_shipping' | 'shipped';
+  stepNum: string;
   icon: React.ComponentType<{ className?: string }>;
   arLabel: string;
   enLabel: string;
   arHint: string;
   enHint: string;
+  isFinal?: boolean;
 }> = [
   {
+    key: 'paid',
+    stepNum: '02',
+    icon: CheckCircle2,
+    arLabel: 'تم تأكيد الطلب',
+    enLabel: 'Order Confirmed',
+    arHint: 'تم تأكيد الطلب ودخوله جدول العمل في الاستوديو',
+    enHint: 'Order confirmed and queued in studio',
+  },
+  {
     key: 'processing',
+    stepNum: '03',
     icon: Box,
-    arLabel: 'تحت التجهيز',
-    enLabel: 'Under Preparation',
-    arHint: 'جاري فحص القطع وتجهيز الطلب داخل الاستوديو',
-    enHint: 'Inspecting items and packing in studio',
+    arLabel: 'جاري التنفيذ والتجهيز',
+    enLabel: 'In Studio Production',
+    arHint: 'جاري تنفيذ القطع ومراجعة التفاصيل داخل الاستوديو',
+    enHint: 'Crafting and inspecting items in studio',
   },
   {
     key: 'ready_for_shipping',
+    stepNum: '04',
     icon: PackageCheck,
-    arLabel: 'تم التجهيز',
-    enLabel: 'Prepared & Ready',
-    arHint: 'تم التغليف والطلب جاهز للتسليم لشركة الشحن',
-    enHint: 'Packed and ready for courier pickup',
+    arLabel: 'تم التجهيز والتغليف',
+    enLabel: 'Packed & Inspected',
+    arHint: 'تم الفحص والتغليف والطلب جاهز للتسليم لشركة الشحن',
+    enHint: 'Packed securely and ready for carrier handover',
   },
   {
     key: 'shipped',
+    stepNum: '05',
     icon: Truck,
-    arLabel: 'تم الشحن',
-    enLabel: 'Shipped',
-    arHint: 'تم تسليم الشحنة لشركة الشحن وأصبحت في طريقها',
-    enHint: 'Handed over to shipping carrier',
-  },
-  {
-    key: 'out_for_delivery',
-    icon: Navigation,
-    arLabel: 'خرج للتوصيل',
-    enLabel: 'Out for Delivery',
-    arHint: 'الشحنة مع مندوب التوصيل وفي طريقها للعميل اليوم',
-    enHint: 'With local delivery courier on the way today',
-  },
-  {
-    key: 'delivered',
-    icon: CheckCircle2,
-    arLabel: 'تم التوصيل',
-    enLabel: 'Delivered',
-    arHint: 'استلم العميل الشحنة بنجاح',
-    enHint: 'Delivered to customer',
+    arLabel: 'تم التسليم لشركة الشحن',
+    enLabel: 'Handed Over to Carrier',
+    arHint: 'المرحلة النهائية للاستوديو — يمكنك إرفاق رقم الشحنة أو تركه فارغاً',
+    enHint: 'Final studio stage — attach an optional shipment number or leave blank',
+    isFinal: true,
   },
 ];
 
@@ -80,15 +78,15 @@ function getStepIndex(status: OrderStatus): number {
     case 'new':
     case 'pending_payment':
     case 'payment_pending_verification':
-    case 'paid':
       return 0;
-    case 'processing':
+    case 'paid':
       return 1;
-    case 'ready_for_shipping':
+    case 'processing':
       return 2;
+    case 'ready_for_shipping':
+      return 3;
     case 'shipped':
     case 'out_for_delivery':
-      return 3;
     case 'delivered':
       return 4;
     default:
@@ -113,8 +111,9 @@ export function AdminTracking() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const [draftStatus, setDraftStatus] = useState<OrderStatus>('new');
-  const [carrier, setCarrier] = useState('Bosta');
+  const [carrier, setCarrier] = useState('');
   const [trackingCode, setTrackingCode] = useState('');
+  const [includeTrackingCode, setIncludeTrackingCode] = useState(false);
   const [trackingNote, setTrackingNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -153,8 +152,10 @@ export function AdminTracking() {
   useEffect(() => {
     if (selectedOrder) {
       setDraftStatus(selectedOrder.order_status);
-      setCarrier(selectedOrder.shipping_carrier || 'Bosta');
-      setTrackingCode(selectedOrder.tracking_code || '');
+      setCarrier(selectedOrder.shipping_carrier || '');
+      const savedCode = selectedOrder.tracking_code || '';
+      setTrackingCode(savedCode);
+      setIncludeTrackingCode(Boolean(savedCode.trim()));
       setTrackingNote(selectedOrder.tracking_note || '');
       setCopiedLink(false);
     }
@@ -167,7 +168,9 @@ export function AdminTracking() {
     ).length;
     const processing = orders.filter((o) => o.order_status === 'processing').length;
     const prepared = orders.filter((o) => o.order_status === 'ready_for_shipping').length;
-    const shipped = orders.filter((o) => o.order_status === 'shipped' || o.order_status === 'out_for_delivery').length;
+    const shipped = orders.filter((o) =>
+      ['shipped', 'out_for_delivery', 'delivered'].includes(o.order_status)
+    ).length;
     return { pending, processing, prepared, shipped };
   }, [orders]);
 
@@ -176,7 +179,7 @@ export function AdminTracking() {
       if (stageFilter === 'pending') {
         if (!['new', 'pending_payment', 'payment_pending_verification', 'paid'].includes(ord.order_status)) return false;
       } else if (stageFilter === 'shipped') {
-        if (ord.order_status !== 'shipped' && ord.order_status !== 'out_for_delivery') return false;
+        if (!['shipped', 'out_for_delivery', 'delivered'].includes(ord.order_status)) return false;
       } else if (stageFilter !== 'all') {
         if (ord.order_status !== stageFilter) return false;
       }
@@ -195,11 +198,13 @@ export function AdminTracking() {
     });
   }, [orders, stageFilter, search]);
 
+  const effectiveTrackingCode = includeTrackingCode ? trackingCode.trim() : '';
+
   const hasUnsavedChanges = Boolean(
     selectedOrder &&
       (draftStatus !== selectedOrder.order_status ||
         carrier.trim() !== (selectedOrder.shipping_carrier || '').trim() ||
-        trackingCode.trim() !== (selectedOrder.tracking_code || '').trim() ||
+        effectiveTrackingCode !== (selectedOrder.tracking_code || '').trim() ||
         trackingNote.trim() !== (selectedOrder.tracking_note || '').trim())
   );
 
@@ -212,19 +217,21 @@ export function AdminTracking() {
         body: JSON.stringify({
           order_status: draftStatus,
           shipping_carrier: carrier.trim(),
-          tracking_code: trackingCode.trim(),
+          tracking_code: effectiveTrackingCode,
           tracking_note: trackingNote.trim(),
         }),
       });
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       setDraftStatus(updated.order_status);
       setCarrier(updated.shipping_carrier || '');
-      setTrackingCode(updated.tracking_code || '');
+      const savedCode = updated.tracking_code || '';
+      setTrackingCode(savedCode);
+      setIncludeTrackingCode(Boolean(savedCode.trim()));
       setTrackingNote(updated.tracking_note || '');
       await refreshStore();
       showToast(
         isAr
-          ? `تم تحديث حالة التتبع إلى: ${getOrderStatusLabel(updated.order_status, lang)}`
+          ? `تم تحديث مرحلة التتبع إلى: ${getOrderStatusLabel(updated.order_status, lang)}`
           : `Tracking updated to: ${getOrderStatusLabel(updated.order_status, lang)}`
       );
     } catch (err) {
@@ -263,31 +270,31 @@ export function AdminTracking() {
   const summaryCards = [
     {
       key: 'pending',
-      label: isAr ? 'بانتظار التجهيز' : 'Awaiting Prep',
+      label: isAr ? 'بانتظار التنفيذ' : 'Awaiting Prep',
       count: counts.pending,
       icon: Clock,
     },
     {
       key: 'processing',
-      label: isAr ? 'تحت التجهيز' : 'Under Preparation',
+      label: isAr ? 'جاري التنفيذ' : 'In Production',
       count: counts.processing,
       icon: Box,
     },
     {
       key: 'ready_for_shipping',
-      label: isAr ? 'تم التجهيز' : 'Prepared & Ready',
+      label: isAr ? 'تم التغليف' : 'Packed & Ready',
       count: counts.prepared,
       icon: PackageCheck,
     },
     {
       key: 'shipped',
-      label: isAr ? 'وصل لشركة الشحن' : 'With Shipping Company',
+      label: isAr ? 'تم التسليم لشركة الشحن' : 'Handed to Carrier',
       count: counts.shipped,
       icon: Truck,
     },
   ];
 
-  const activeStep = selectedOrder ? getStepIndex(selectedOrder.order_status) : -1;
+  const activeStep = selectedOrder ? getStepIndex(draftStatus) : -1;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -295,12 +302,12 @@ export function AdminTracking() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">
-            {isAr ? 'إدارة تتبع وتجهيز الطلبات' : 'Order Tracking & Fulfillment'}
+            {isAr ? 'تتبع مراحل الاستوديو والتسليم للشحن' : 'Studio Fulfillment & Carrier Handover'}
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             {isAr
-              ? 'تحديث مراحل تجهيز الطلبات، إضافة بيانات شركة الشحن، ومتابعة سجل التتبع.'
-              : 'Manage preparation stages, assign shipping carriers, and push live tracking updates.'}
+              ? 'مراحل تتبع خاصة بالاستوديو فقط حتى التسليم لشركة الشحن، مع إمكانية إضافة رقم الشحنة أو تركه فارغاً.'
+              : 'Studio-owned tracking stages ending at carrier handover, with an optional shipment number.'}
           </p>
         </div>
 
@@ -363,11 +370,10 @@ export function AdminTracking() {
             <div className="flex flex-wrap gap-1.5">
               {[
                 { val: 'all', label: isAr ? 'الكل' : 'All' },
-                { val: 'processing', label: isAr ? 'تحت التجهيز' : 'Under Prep' },
-                { val: 'ready_for_shipping', label: isAr ? 'تم التجهيز' : 'Prepared' },
-                { val: 'shipped', label: isAr ? 'تم الشحن' : 'Shipped' },
-                { val: 'out_for_delivery', label: isAr ? 'خرج للتوصيل' : 'Out for Delivery' },
-                { val: 'delivered', label: isAr ? 'تم التوصيل' : 'Delivered' },
+                { val: 'pending', label: isAr ? 'بانتظار التنفيذ' : 'Queued' },
+                { val: 'processing', label: isAr ? 'جاري التنفيذ' : 'In Production' },
+                { val: 'ready_for_shipping', label: isAr ? 'تم التغليف' : 'Packed' },
+                { val: 'shipped', label: isAr ? 'تم التسليم لشركة الشحن' : 'Handed to Carrier' },
               ].map((pill) => (
                 <button
                   key={pill.val}
@@ -553,18 +559,23 @@ export function AdminTracking() {
                 </div>
               </div>
 
-              {/* Visual Progress Bar */}
+              {/* Visual Progress Bar — Mirrors Exact 5-Step Customer Studio Tracker */}
               <div className="p-3.5 sm:p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-3 sm:mb-4">
-                  {isAr ? 'مسار التتبع الظاهر للعميل' : 'Live Customer Tracking Progress'}
-                </p>
+                <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+                  <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                    {isAr ? 'مسار التتبع الظاهر للعميل (5 مراحل خاصة بالاستوديو)' : 'Live Customer Studio Progress (5 Stages)'}
+                  </p>
+                  <span className="text-[11px] font-mono text-zinc-500">
+                    {activeStep >= 0 ? `${activeStep + 1}/5` : '—'}
+                  </span>
+                </div>
                 <div className="grid grid-cols-5 gap-1 sm:gap-2">
                   {[
-                    { idx: 0, label: t('trackStepConfirmed'), icon: ClipboardCheck },
-                    { idx: 1, label: t('trackStepProcessing'), icon: Box },
-                    { idx: 2, label: t('trackStepPrepared'), icon: PackageCheck },
-                    { idx: 3, label: t('trackStepShipped'), icon: Truck },
-                    { idx: 4, label: t('trackStepDelivered'), icon: CheckCircle2 },
+                    { idx: 0, label: t('trackStepReceived'), icon: ClipboardCheck },
+                    { idx: 1, label: t('trackStepConfirmed'), icon: CheckCircle2 },
+                    { idx: 2, label: t('trackStepProcessing'), icon: Box },
+                    { idx: 3, label: t('trackStepPrepared'), icon: PackageCheck },
+                    { idx: 4, label: t('trackStepShipped'), icon: Truck },
                   ].map((step) => {
                     const Icon = step.icon;
                     const reached = activeStep >= step.idx;
@@ -572,7 +583,7 @@ export function AdminTracking() {
                     return (
                       <div key={step.idx} className="flex flex-col items-center text-center gap-1.5 sm:gap-2">
                         <div
-                          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center border-2 transition-colors ${
+                          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center border-2 transition-colors ${
                             current
                               ? 'border-zinc-950 dark:border-white text-white shadow-sm'
                               : reached
@@ -596,17 +607,20 @@ export function AdminTracking() {
                 </div>
               </div>
 
-              {/* 3 Main Stage Buttons + Delivered */}
+              {/* Studio-Owned Tracking Stage Selector */}
               {canEdit ? (
                 <>
                   <div className="space-y-2.5">
                     <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                      {isAr ? 'اختر مرحلة التتبع (ثم اضغط حفظ البيانات بالأسفل)' : 'Select Tracking Stage (then click Save below)'}
+                      {isAr ? 'اختر مرحلة الاستوديو (تنتهي بالتسليم لشركة الشحن)' : 'Select Studio Stage (Ends at Carrier Handover)'}
                     </label>
                     <div className="grid sm:grid-cols-2 gap-3">
                       {TRACKING_STAGES.map((stage) => {
                         const Icon = stage.icon;
-                        const isCurrent = draftStatus === stage.key;
+                        const isCurrent =
+                          draftStatus === stage.key ||
+                          (stage.key === 'shipped' &&
+                            (draftStatus === 'out_for_delivery' || draftStatus === 'delivered'));
                         return (
                           <button
                             key={stage.key}
@@ -629,8 +643,13 @@ export function AdminTracking() {
                             >
                               <Icon className="w-4 h-4" />
                             </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold">{isAr ? stage.arLabel : stage.enLabel}</p>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-bold">{isAr ? stage.arLabel : stage.enLabel}</p>
+                                <span className={`text-[10px] font-mono ${isCurrent ? 'opacity-75' : 'text-zinc-400'}`}>
+                                  {stage.stepNum}
+                                </span>
+                              </div>
                               <p className={`text-[11px] mt-0.5 ${isCurrent ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
                                 {isAr ? stage.arHint : stage.enHint}
                               </p>
@@ -641,60 +660,138 @@ export function AdminTracking() {
                     </div>
                   </div>
 
-                  {/* Courier & Tracking Code Details */}
+                  {/* Optional Carrier Handover & Shipment Number Box */}
                   <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold text-zinc-950 dark:text-white">
-                        {isAr ? 'بيانات شركة الشحن ورقم البوليصة' : 'Courier & Waybill Details'}
-                      </h3>
-                      <div className="flex flex-wrap gap-1.5">
-                        {COURIER_PRESETS.map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setCarrier(preset)}
-                            className={`px-2 py-0.5 rounded text-[11px] font-medium border cursor-pointer ${
-                              carrier === preset
-                                ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border-zinc-950'
-                                : 'border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-400'
-                            }`}
-                          >
-                            {preset}
-                          </button>
-                        ))}
+                      <div>
+                        <h3 className="text-xs font-bold text-zinc-950 dark:text-white">
+                          {isAr ? 'بيانات التسليم لشركة الشحن (اختياري)' : 'Carrier Handover Details (Optional)'}
+                        </h3>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          {isAr
+                            ? 'اختر هل تريد إظهار رقم الشحنة للعميل عند التسليم أم الاكتفاء بتأكيد التسليم لشركة الشحن.'
+                            : 'Choose whether to display a shipment number to the customer or show a clean handover confirmation without one.'}
+                        </p>
+                      </div>
+
+                      {/* Explicit Optional Shipment Number Mode Switch */}
+                      <div className="inline-flex items-center p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIncludeTrackingCode(false);
+                            setTrackingCode('');
+                          }}
+                          className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                            !includeTrackingCode
+                              ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
+                              : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-950'
+                          }`}
+                        >
+                          {isAr ? 'بدون رقم شحنة' : 'No Number'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIncludeTrackingCode(true)}
+                          className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                            includeTrackingCode
+                              ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
+                              : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-950'
+                          }`}
+                        >
+                          {isAr ? 'إضافة رقم شحنة' : 'With Number'}
+                        </button>
                       </div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                          {t('trackCarrierLabel')}
-                        </label>
+                      {includeTrackingCode && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                            {isAr ? 'رقم الشحنة للعميل' : 'Customer Shipment Number'}
+                          </label>
+                          <input
+                            type="text"
+                            value={trackingCode}
+                            onChange={(e) => setTrackingCode(e.target.value)}
+                            placeholder={isAr ? 'مثال: BST-904182' : 'e.g. BST-904182'}
+                            dir="ltr"
+                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono text-zinc-950 dark:text-white"
+                          />
+                        </div>
+                      )}
+
+                      <div className={!includeTrackingCode ? 'sm:col-span-2' : ''}>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                            {isAr ? 'اسم شركة الشحن (اختياري)' : 'Shipping Carrier (Optional)'}
+                          </label>
+                          <div className="flex items-center gap-1">
+                            {COURIER_PRESETS.map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setCarrier(carrier === preset ? '' : preset)}
+                                className={`px-2 py-0.5 rounded text-[10px] font-medium border cursor-pointer transition-colors ${
+                                  carrier === preset
+                                    ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border-zinc-950'
+                                    : 'border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-400'
+                                }`}
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                            {carrier && (
+                              <button
+                                type="button"
+                                onClick={() => setCarrier('')}
+                                className="px-1.5 py-0.5 rounded text-[10px] font-medium text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                              >
+                                {isAr ? 'مسح' : 'Clear'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
                         <input
                           type="text"
                           value={carrier}
                           onChange={(e) => setCarrier(e.target.value)}
-                          placeholder={isAr ? 'بوسطة (Bosta)' : 'Bosta'}
+                          placeholder={isAr ? 'اختياري — اتركه فارغاً أو اكتب اسم الشركة' : 'Optional — leave blank or enter carrier name'}
                           className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                          {t('trackWaybillLabel')}
-                        </label>
-                        <input
-                          type="text"
-                          value={trackingCode}
-                          onChange={(e) => setTrackingCode(e.target.value)}
-                          placeholder={isAr ? 'مثال: BST-904182' : 'e.g. BST-904182'}
-                          className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono text-zinc-950 dark:text-white"
                         />
                       </div>
                     </div>
 
+                    {/* Live Customer Preview of Handover Card */}
+                    {['shipped', 'out_for_delivery', 'delivered'].includes(draftStatus) && (
+                      <div className="p-3.5 rounded-lg bg-[#111111] text-white space-y-1.5">
+                        <p className="text-[10px] text-neutral-400">
+                          {isAr ? 'معاينة ما سيظهر للعميل في صفحة التتبع:' : 'Live preview on customer tracking page:'}
+                        </p>
+                        <p className="text-xs font-bold">
+                          {isAr ? 'تم تسليم طلبك لشركة الشحن' : 'Handed Over to Shipping Carrier'}
+                          {carrier.trim() ? ` · ${carrier.trim()}` : ''}
+                        </p>
+                        {effectiveTrackingCode ? (
+                          <p className="text-xs text-neutral-300">
+                            {isAr ? 'رقم شحنتك: ' : 'Your shipment number: '}
+                            <span className="font-mono font-bold text-white" dir="ltr">
+                              {effectiveTrackingCode}
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="text-xs text-neutral-300">
+                            {isAr
+                              ? 'تم التسليم بنجاح بدون رقم تتبع — سيتواصل مندوب التوصيل مع العميل هاتفياً قبل الوصول.'
+                              : 'Handed over cleanly without a waybill number — courier will call the customer directly.'}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     <div>
                       <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                        {isAr ? 'رسالة متابعة للعميل (تظهر في صفحة التتبع)' : 'Customer Tracking Note (Visible on Track Page)'}
+                        {isAr ? 'ملاحظة للعميل في صفحة التتبع (اختياري)' : 'Customer Studio Note (Optional)'}
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
@@ -703,8 +800,8 @@ export function AdminTracking() {
                           onChange={(e) => setTrackingNote(e.target.value)}
                           placeholder={
                             isAr
-                              ? 'مثال: تم تغليف المجسمات وتسليمها لمندوب بوسطة'
-                              : 'e.g. Figures packed in protective foam and handed to courier'
+                              ? 'مثال: تم تغليف المجسم بعناية وتسليمه لشركة الشحن اليوم'
+                              : 'e.g. Carefully packed and handed over to carrier today'
                           }
                           className="flex-1 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
                         />

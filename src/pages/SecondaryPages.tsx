@@ -22,25 +22,94 @@ import { getPolicyFaqItems } from '../utils/seo';
 import { buildCustomerFollowUpWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
 import type { CmsPage, Order, OrderStatus } from '../types';
 
-function getTrackerStep(status: OrderStatus): number {
+function getStudioTrackerStep(status: OrderStatus): number {
   switch (status) {
     case 'new':
     case 'pending_payment':
     case 'payment_pending_verification':
-    case 'paid':
       return 0;
-    case 'processing':
+    case 'paid':
       return 1;
-    case 'ready_for_shipping':
+    case 'processing':
       return 2;
+    case 'ready_for_shipping':
+      return 3;
     case 'shipped':
     case 'out_for_delivery':
-      return 3;
     case 'delivered':
       return 4;
     default:
       return -1;
   }
+}
+
+function getCustomerStudioHeadline(order: Order, lang: 'ar' | 'en'): { title: string; subtitle: string } {
+  const isAr = lang === 'ar';
+  switch (order.order_status) {
+    case 'new':
+      return {
+        title: isAr ? 'تم استلام طلبك بنجاح' : 'Order Received',
+        subtitle: isAr
+          ? 'تم تسجيل طلبك في استوديو 2b SAYS وجارٍ مراجعة تفاصيله للتأكيد.'
+          : 'Your order is recorded with 2b SAYS Studio and is being reviewed for confirmation.',
+      };
+    case 'pending_payment':
+      return {
+        title: isAr ? 'بانتظار تأكيد الدفع' : 'Awaiting Payment',
+        subtitle: isAr
+          ? 'بمجرد تأكيد الدفع ينتقل طلبك مباشرة إلى مرحلة التنفيذ في الاستوديو.'
+          : 'Once payment is confirmed, your piece enters studio production immediately.',
+      };
+    case 'payment_pending_verification':
+      return {
+        title: isAr ? 'جارٍ مراجعة إيصال التحويل' : 'Verifying Transfer Receipt',
+        subtitle: isAr
+          ? 'استلمنا بيانات التحويل ويقوم فريقنا بمراجعتها الآن لاعتماد الطلب.'
+          : 'We have received your transfer details and our team is verifying them now.',
+      };
+    case 'paid':
+      return {
+        title: isAr ? 'تم تأكيد طلبك' : 'Order Confirmed',
+        subtitle: isAr
+          ? 'تم اعتماد طلبك ودخل جدول التجهيز الخاص بالاستوديو.'
+          : 'Your order is confirmed and scheduled into our studio queue.',
+      };
+    case 'processing':
+      return {
+        title: isAr ? 'جاري التنفيذ والتجهيز في الاستوديو' : 'In Studio Production',
+        subtitle: isAr
+          ? 'يعمل فريقنا حالياً على تجهيز قطعتك والاهتمام بكل تفصيلة فيها بدقة.'
+          : 'Our artisans are actively crafting and inspecting every detail of your piece.',
+      };
+    case 'ready_for_shipping':
+      return {
+        title: isAr ? 'تم التجهيز والتغليف بنجاح' : 'Packed & Inspected',
+        subtitle: isAr
+          ? 'اجتاز طلبك الفحص النهائي وتم تغليفه بعناية استعداداً لتسليمه لشركة الشحن.'
+          : 'Your order passed final inspection and is securely packed for carrier handover.',
+      };
+    case 'shipped':
+    case 'out_for_delivery':
+    case 'delivered':
+      return {
+        title: isAr ? 'تم التسليم لشركة الشحن' : 'Handed Over to Carrier',
+        subtitle: isAr
+          ? 'اكتملت جميع مراحل الاستوديو وتم تسليم طلبك لشركة الشحن بنجاح.'
+          : 'All studio stages are complete and your order has been handed over to the carrier.',
+      };
+    default:
+      return {
+        title: getOrderStatusLabel(order.order_status, lang),
+        subtitle: '',
+      };
+  }
+}
+
+function getCustomerTimelineStatusLabel(status: OrderStatus, lang: 'ar' | 'en'): string {
+  if (status === 'out_for_delivery' || status === 'delivered') {
+    return getOrderStatusLabel('shipped', lang);
+  }
+  return getOrderStatusLabel(status, lang);
 }
 
 export function TrackOrderPage() {
@@ -138,16 +207,40 @@ export function TrackOrderPage() {
   };
 
   const whatsappClean = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
-  const stepIndex = order ? getTrackerStep(order.order_status) : -1;
-  const isCancelled = order && ['cancelled', 'refunded'].includes(order.order_status);
+  const stepIndex = order ? getStudioTrackerStep(order.order_status) : -1;
+  const isCancelled = Boolean(order && ['cancelled', 'refunded'].includes(order.order_status));
+  const isHandedOverToCarrier = Boolean(
+    order && ['shipped', 'out_for_delivery', 'delivered'].includes(order.order_status)
+  );
+  const cleanTrackingCode = String(order?.tracking_code || '').trim();
+  const cleanCarrier = String(order?.shipping_carrier || '').trim();
+  const cleanTrackingNote = String(order?.tracking_note || '').trim();
+  const headline = order ? getCustomerStudioHeadline(order, lang) : null;
 
   const steps = [
-    { idx: 0, label: t('trackStepConfirmed'), icon: ClipboardCheck },
-    { idx: 1, label: t('trackStepProcessing'), icon: Box },
-    { idx: 2, label: t('trackStepPrepared'), icon: PackageCheck },
-    { idx: 3, label: t('trackStepShipped'), icon: Truck },
-    { idx: 4, label: t('trackStepDelivered'), icon: CheckCircle2 },
+    { idx: 0, num: '01', label: t('trackStepReceived'), icon: ClipboardCheck },
+    { idx: 1, num: '02', label: t('trackStepConfirmed'), icon: CheckCircle2 },
+    { idx: 2, num: '03', label: t('trackStepProcessing'), icon: Box },
+    { idx: 3, num: '04', label: t('trackStepPrepared'), icon: PackageCheck },
+    { idx: 4, num: '05', label: t('trackStepShipped'), icon: Truck },
   ];
+
+  // Collapse duplicate/internal post-handover events so the customer sees a clean studio log
+  const visibleTimelineEvents = (() => {
+    if (!order?.tracking_events || order.tracking_events.length === 0) return [];
+    const seenHandover = { done: false };
+    return order.tracking_events.filter((ev) => {
+      if (ev.status === 'out_for_delivery' || ev.status === 'delivered') {
+        if (seenHandover.done) return false;
+        seenHandover.done = true;
+        return !order.tracking_events?.some((other) => other.status === 'shipped');
+      }
+      if (ev.status === 'shipped') {
+        seenHandover.done = true;
+      }
+      return true;
+    });
+  })();
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-6">
@@ -183,7 +276,7 @@ export function TrackOrderPage() {
           <button
             type="submit"
             disabled={loading}
-            className="sm:col-span-3 h-11 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs uppercase tracking-[0.14em] font-medium disabled:opacity-50 cursor-pointer transition-colors"
+            className="sm:col-span-3 h-11 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs tracking-[0.06em] font-medium disabled:opacity-50 cursor-pointer transition-colors whitespace-nowrap"
           >
             {loading ? t('checkingStatus') : t('checkStatusBtn')}
           </button>
@@ -192,59 +285,148 @@ export function TrackOrderPage() {
         {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
       </div>
 
-      {/* Live Tracking Result */}
-      {order && (
-        <div className="p-6 sm:p-8 rounded-none border border-neutral-200 bg-white space-y-7">
+      {/* Live Studio Tracking Dossier */}
+      {order && headline && (
+        <div className="p-6 sm:p-8 rounded-none border border-neutral-200 bg-white space-y-8">
+          {/* Header Row */}
           <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-neutral-200">
-            <div>
-              <p className="text-[11px] font-mono text-neutral-500">
-                {order.order_number}, {t('trackOrderDateLabel')}: {order.created_at.slice(0, 10)}
-              </p>
-              <h2 className="font-display text-2xl font-normal text-[#111111] mt-1">
-                {getOrderStatusLabel(order.order_status, lang)}
+            <div className="space-y-1.5 max-w-xl">
+              <div className="flex items-center flex-wrap gap-2 text-xs text-neutral-500">
+                <span className="font-mono font-medium text-[#111111]">{order.order_number}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {t('trackOrderDateLabel')}: {order.created_at.slice(0, 10)}
+                </span>
+                {!isCancelled && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums text-neutral-600">
+                      {lang === 'ar' ? `المرحلة ${stepIndex + 1} من 5` : `Stage ${stepIndex + 1} of 5`}
+                    </span>
+                  </>
+                )}
+              </div>
+              <h2 className="font-display text-2xl sm:text-[28px] font-normal text-[#111111] leading-snug">
+                {headline.title}
               </h2>
+              {headline.subtitle && <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">{headline.subtitle}</p>}
             </div>
 
-            <div className="text-end tabular-nums">
+            <div className="text-end tabular-nums shrink-0">
               <p className="text-xs text-neutral-500">{t('totalShortLabel')}</p>
-              <p className="font-editorial text-xl font-medium text-[#111111]">
+              <p className="font-editorial text-xl sm:text-2xl font-medium text-[#111111] mt-0.5">
                 {order.total_amount.toLocaleString()} {t('currency')}
               </p>
             </div>
           </div>
 
+          {/* 5-Step Studio Progress Track */}
           {isCancelled ? (
             <div className="p-4 bg-red-50 border border-red-200 flex items-center gap-3 text-red-800">
               <XCircle className="w-5 h-5 shrink-0" />
               <span className="text-sm font-semibold">{getOrderStatusLabel(order.order_status, lang)}</span>
             </div>
           ) : (
-            <div className="py-2">
-              <div className="grid grid-cols-5 gap-1 sm:gap-2 relative">
+            <div className="space-y-4">
+              <p className="text-xs font-medium text-neutral-500">{t('trackStudioBadge')}</p>
+
+              {/* Desktop Horizontal Connected Stepper */}
+              <div className="hidden sm:block pt-2 pb-1">
+                <div className="relative">
+                  {/* Connecting Track Line */}
+                  <div className="absolute top-[22px] inset-x-[10%] h-[1px] bg-neutral-200" aria-hidden="true" />
+                  <div
+                    className="absolute top-[22px] start-[10%] h-[1.5px] bg-[#111111] transition-all duration-500"
+                    style={{ width: `${Math.max(0, Math.min(4, stepIndex)) * 20}%` }}
+                    aria-hidden="true"
+                  />
+
+                  <div className="grid grid-cols-5 gap-2 relative z-10">
+                    {steps.map((step) => {
+                      const Icon = step.icon;
+                      const reached = stepIndex >= step.idx;
+                      const isCurrent = stepIndex === step.idx;
+                      const isFinalDone = step.idx === 4 && isHandedOverToCarrier;
+                      return (
+                        <div key={step.idx} className="flex flex-col items-center text-center gap-2.5">
+                          <div
+                            className={`w-11 h-11 rounded-none flex items-center justify-center border transition-all ${
+                              isFinalDone
+                                ? 'bg-[#111111] border-[#111111] text-white'
+                                : isCurrent
+                                ? 'bg-[var(--brand-accent)] border-[var(--brand-accent)] text-white'
+                                : reached
+                                ? 'bg-[#111111] border-[#111111] text-white'
+                                : 'bg-white border-neutral-300 text-neutral-400'
+                            }`}
+                          >
+                            {reached && !isCurrent && !isFinalDone ? (
+                              <Check className="w-4 h-4" strokeWidth={2} />
+                            ) : (
+                              <Icon className="w-4 h-4" strokeWidth={1.6} />
+                            )}
+                          </div>
+                          <div className="space-y-0.5 px-1">
+                            <span className="block text-[10px] font-mono tabular-nums text-neutral-400">{step.num}</span>
+                            <span
+                              className={`block text-xs leading-snug ${
+                                isCurrent || isFinalDone
+                                  ? 'font-semibold text-[#111111]'
+                                  : reached
+                                  ? 'font-medium text-neutral-700'
+                                  : 'font-normal text-neutral-400'
+                              }`}
+                            >
+                              {step.label}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Mobile Vertical Editorial Stepper (Zero Squishing) */}
+              <div className="sm:hidden space-y-0 border-s border-neutral-200 ms-4 ps-5">
                 {steps.map((step) => {
                   const Icon = step.icon;
                   const reached = stepIndex >= step.idx;
                   const isCurrent = stepIndex === step.idx;
+                  const isFinalDone = step.idx === 4 && isHandedOverToCarrier;
                   return (
-                    <div key={step.idx} className="flex flex-col items-center text-center gap-2">
-                      <div
-                        className={`w-9 h-9 sm:w-11 sm:h-11 rounded-none flex items-center justify-center border transition-all ${
-                          isCurrent
+                    <div key={step.idx} className="relative pb-5 last:pb-0 flex items-center justify-between gap-3">
+                      <span
+                        className={`w-8 h-8 -start-[37px] absolute flex items-center justify-center border ${
+                          isFinalDone
+                            ? 'bg-[#111111] border-[#111111] text-white'
+                            : isCurrent
                             ? 'bg-[var(--brand-accent)] border-[var(--brand-accent)] text-white'
                             : reached
                             ? 'bg-[#111111] border-[#111111] text-white'
-                            : 'bg-[#F7F8FA] border-neutral-300 text-neutral-400'
+                            : 'bg-white border-neutral-300 text-neutral-400'
                         }`}
                       >
-                        <Icon className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={1.5} />
-                      </div>
-                      <span
-                        className={`text-[10px] sm:text-xs font-medium leading-tight ${
-                          reached ? 'text-[#111111]' : 'text-neutral-400'
-                        }`}
-                      >
-                        {step.label}
+                        {reached && !isCurrent && !isFinalDone ? (
+                          <Check className="w-3.5 h-3.5" strokeWidth={2} />
+                        ) : (
+                          <Icon className="w-3.5 h-3.5" strokeWidth={1.6} />
+                        )}
                       </span>
+                      <div className="min-w-0">
+                        <span
+                          className={`text-xs block ${
+                            isCurrent || isFinalDone
+                              ? 'font-semibold text-[#111111]'
+                              : reached
+                              ? 'font-medium text-neutral-700'
+                              : 'text-neutral-400'
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono tabular-nums text-neutral-400 shrink-0">{step.num}</span>
                     </div>
                   );
                 })}
@@ -252,11 +434,12 @@ export function TrackOrderPage() {
             </div>
           )}
 
+          {/* Replacement Payment Proof Banner (Pre-Handover Only) */}
           {!isCancelled &&
-            order.order_status !== 'delivered' &&
+            !isHandedOverToCarrier &&
             (order.payment_status === 'rejected' ||
               (order.payment_status === 'pending' && order.payment_method === 'instapay')) && (
-              <div className="p-4 border border-amber-300 bg-amber-50/70 space-y-3">
+              <div className="p-4 sm:p-5 border border-amber-300 bg-amber-50/70 space-y-3">
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-amber-950">
                     {order.payment_status === 'rejected'
@@ -264,8 +447,8 @@ export function TrackOrderPage() {
                         ? 'تم رفض إيصال التحويل السابق — يرجى رفع إيصال بديل واضح'
                         : 'Previous payment proof was rejected — please upload a replacement receipt'
                       : lang === 'ar'
-                      ? 'بانتظار إثبات الدفع — ارفع صورة أو ملف PDF لإيصال التحويل'
-                      : 'Awaiting payment proof — upload your transfer receipt (Image or PDF)'}
+                      ? 'بانتظار إثبات الدفع — ارفع صورة أو ملف إيصال التحويل'
+                      : 'Awaiting payment proof — upload your transfer receipt'}
                   </p>
                   <p className="text-xs text-amber-900/80">
                     {lang === 'ar'
@@ -289,7 +472,7 @@ export function TrackOrderPage() {
                           ? 'جاري الرفع...'
                           : 'Uploading...'
                         : lang === 'ar'
-                        ? 'رفع إيصال بديل (JPG/PNG/PDF)'
+                        ? 'رفع إيصال بديل'
                         : 'Upload Replacement Proof'}
                     </span>
                     <input
@@ -304,68 +487,107 @@ export function TrackOrderPage() {
               </div>
             )}
 
-          {(order.shipping_carrier || order.tracking_code || order.tracking_note) && (
-            <div className="p-4 bg-[#F7F8FA] border border-neutral-200 space-y-3">
-              <div className="grid sm:grid-cols-2 gap-4">
-                {order.shipping_carrier && (
-                  <div>
-                    <p className="text-[11px] text-neutral-500">{t('trackCarrierLabel')}</p>
-                    <p className="text-sm font-medium text-[#111111] mt-0.5 flex items-center gap-1.5">
-                      <Truck className="w-4 h-4" />
-                      <span>{order.shipping_carrier}</span>
-                    </p>
-                  </div>
-                )}
-
-                {order.tracking_code && (
-                  <div>
-                    <p className="text-[11px] text-neutral-500">{t('trackWaybillLabel')}</p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-sm font-mono font-medium text-[#111111]">{order.tracking_code}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyTrackingCode(order.tracking_code)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-none border border-neutral-300 bg-white text-[11px] font-medium text-[#111111] hover:border-[#111111] cursor-pointer"
-                      >
-                        {copiedCode ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                        <span>{t('trackCopyCode')}</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
+          {/* Final Studio Milestone: Carrier Handover Focal Card */}
+          {!isCancelled && isHandedOverToCarrier && (
+            <div className="p-6 sm:p-7 bg-[#111111] text-white space-y-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1.5">
+                  <p className="text-xs text-neutral-400">{t('trackHandoverKicker')}</p>
+                  <h3 className="font-display text-xl sm:text-2xl font-normal text-white">
+                    {t('trackHandoverTitle')}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed max-w-xl">
+                    {cleanTrackingCode ? t('trackHandoverWithCodeSub') : t('trackHandoverNoCodeSub')}
+                  </p>
+                </div>
+                <div className="w-11 h-11 bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                  <Truck className="w-5 h-5 text-white" strokeWidth={1.6} />
+                </div>
               </div>
 
-              {order.tracking_note && (
-                <div className="pt-2 border-t border-neutral-200">
-                  <p className="text-[11px] text-neutral-500">{t('trackUpdateNoteLabel')}</p>
-                  <p className="text-sm text-[#111111] mt-0.5">{order.tracking_note}</p>
+              {/* Optional Shipment Number Highlight Box (Only shown if admin entered one) */}
+              {cleanTrackingCode && (
+                <div className="p-4 bg-white/[0.07] border border-white/15 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="text-[11px] text-neutral-400">{t('trackWaybillLabel')}</p>
+                    <p className="text-lg sm:text-xl font-mono font-semibold tracking-wider text-white tabular-nums select-all" dir="ltr">
+                      {cleanTrackingCode}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyTrackingCode(cleanTrackingCode)}
+                    className="inline-flex items-center gap-2 px-4 h-10 bg-white text-[#111111] hover:bg-neutral-200 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedCode ? t('copied') : t('trackCopyCode')}</span>
+                  </button>
                 </div>
+              )}
+
+              {/* Optional Carrier Name & Studio Note (Rendered cleanly only when provided) */}
+              {(cleanCarrier || cleanTrackingNote) && (
+                <div className="grid sm:grid-cols-2 gap-4 pt-4 border-t border-white/10 text-xs">
+                  {cleanCarrier && (
+                    <div className="space-y-0.5">
+                      <p className="text-neutral-400">{t('trackCarrierLabel')}</p>
+                      <p className="text-sm font-medium text-white">{cleanCarrier}</p>
+                    </div>
+                  )}
+                  {cleanTrackingNote && (
+                    <div className={`space-y-0.5 ${!cleanCarrier ? 'sm:col-span-2' : ''}`}>
+                      <p className="text-neutral-400">{t('trackUpdateNoteLabel')}</p>
+                      <p className="text-sm text-neutral-200 leading-relaxed">{cleanTrackingNote}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {cleanTrackingCode && (
+                <p className="text-xs text-neutral-400 pt-1">{t('trackHandoverFooterNote')}</p>
               )}
             </div>
           )}
 
+          {/* Pre-Handover Studio Note (Shown cleanly before carrier handover if admin added a note) */}
+          {!isCancelled && !isHandedOverToCarrier && cleanTrackingNote && (
+            <div className="p-4 sm:p-5 bg-[#F7F8FA] border border-neutral-200 space-y-1">
+              <p className="text-[11px] font-medium text-neutral-500">{t('trackUpdateNoteLabel')}</p>
+              <p className="text-sm text-[#111111] leading-relaxed">{cleanTrackingNote}</p>
+            </div>
+          )}
+
+          {/* Studio Timeline + Delivery Details */}
           <div className="grid sm:grid-cols-2 gap-6">
-            <div className="space-y-3">
-              <h3 className="text-xs uppercase tracking-[0.16em] font-semibold text-[#111111]">{t('trackTimelineTitle')}</h3>
-              <div className="space-y-3 border-s border-neutral-300 ps-4">
-                {order.tracking_events && order.tracking_events.length > 0 ? (
-                  order.tracking_events.map((ev, idx) => (
+            <div className="space-y-3.5">
+              <h3 className="text-xs font-semibold text-[#111111]">{t('trackTimelineTitle')}</h3>
+              <div className="space-y-3.5 border-s border-neutral-300 ps-4">
+                {visibleTimelineEvents.length > 0 ? (
+                  visibleTimelineEvents.map((ev, idx) => (
                     <div key={ev.id} className="relative">
                       <span
                         className={`w-2 h-2 absolute -start-[21px] top-1.5 ${
                           idx === 0 ? 'bg-[var(--brand-accent)]' : 'bg-neutral-400'
                         }`}
                       />
-                      <p className="text-xs font-semibold text-[#111111]">{getOrderStatusLabel(ev.status, lang)}</p>
-                      {ev.note && <p className="text-xs text-neutral-600 mt-0.5">{ev.note}</p>}
-                      <p className="text-[11px] font-mono text-neutral-400 mt-0.5">{ev.created_at.slice(0, 16)}</p>
+                      <p className="text-xs font-semibold text-[#111111]">
+                        {getCustomerTimelineStatusLabel(ev.status, lang)}
+                      </p>
+                      {ev.note && <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">{ev.note}</p>}
+                      <p className="text-[11px] font-mono tabular-nums text-neutral-400 mt-0.5">
+                        {ev.created_at.slice(0, 16)}
+                      </p>
                     </div>
                   ))
                 ) : (
                   <div className="relative">
                     <span className="w-2 h-2 absolute -start-[21px] top-1.5 bg-[var(--brand-accent)]" />
-                    <p className="text-xs font-semibold text-[#111111]">{getOrderStatusLabel(order.order_status, lang)}</p>
-                    <p className="text-[11px] font-mono text-neutral-400 mt-0.5">{order.updated_at.slice(0, 16)}</p>
+                    <p className="text-xs font-semibold text-[#111111]">
+                      {getCustomerTimelineStatusLabel(order.order_status, lang)}
+                    </p>
+                    <p className="text-[11px] font-mono tabular-nums text-neutral-400 mt-0.5">
+                      {order.updated_at.slice(0, 16)}
+                    </p>
                   </div>
                 )}
               </div>

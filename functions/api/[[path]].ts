@@ -35,12 +35,20 @@ import {
   sanitizePermissionOverrides,
   SENSITIVE_PERMISSION_KEYS,
 } from '../../src/lib/rbac';
+import {
+  buildNotificationsPayload,
+  canViewNotification,
+  getNotificationCategory,
+} from '../../src/lib/notificationUtils';
 import { ensureDatabaseInitialized } from '../lib/db';
 import {
   computeOrderFinancialsRow,
   computeShippingCost,
   createNotification,
   deleteMediaFromD1,
+  deleteNotificationsForOrderD1,
+  deleteNotificationsForProductsD1,
+  deleteNotificationsForReviewD1,
   getEdgeCachedResponse,
   getStoreSettings,
   hydrateHomepageSection,
@@ -52,6 +60,7 @@ import {
   logActivity,
   MAX_MONEY_AMOUNT,
   parseStoreSettingsJson,
+  pruneAndFetchNotificationsD1,
   purgeStorefrontEdgeCache,
   putEdgeCachedResponse,
   readMediaFromD1,
@@ -536,7 +545,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           WHERE p.status = 'published'
-          ORDER BY p.created_at DESC, p.id DESC
+          ORDER BY CASE WHEN p.slug = 'custom-your-figurine' THEN 0 ELSE 1 END ASC, p.created_at DESC, p.id DESC
         `),
         db.prepare('SELECT slug, title, subtitle FROM cms_pages ORDER BY slug ASC'),
       ]);
@@ -612,12 +621,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         where.push('p.sale_price IS NOT NULL AND p.sale_price < p.regular_price');
       }
 
-      let orderBy = 'p.created_at DESC, p.id DESC';
+      let orderBy = "CASE WHEN p.slug = 'custom-your-figurine' THEN 0 ELSE 1 END ASC, p.created_at DESC, p.id DESC";
       if (sort === 'oldest') orderBy = 'p.created_at ASC, p.id ASC';
       else if (sort === 'price_asc') orderBy = 'COALESCE(p.sale_price, p.regular_price) ASC';
       else if (sort === 'price_desc') orderBy = 'COALESCE(p.sale_price, p.regular_price) DESC';
-      else if (sort === 'best_selling') orderBy = 'p.sales_count DESC, p.id DESC';
-      else if (sort === 'popular') orderBy = 'p.views_count DESC, p.sales_count DESC';
+      else if (sort === 'best_selling')
+        orderBy = "CASE WHEN p.slug = 'custom-your-figurine' THEN 0 ELSE 1 END ASC, p.sales_count DESC, p.id DESC";
+      else if (sort === 'popular')
+        orderBy = "CASE WHEN p.slug = 'custom-your-figurine' THEN 0 ELSE 1 END ASC, p.views_count DESC, p.sales_count DESC";
 
       const sql = `
         SELECT p.*, c.name as category_name, c.slug as category_slug
@@ -762,7 +773,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             'new_review',
             `تقييم جديد بانتظار المراجعة — ${productRow.name}`,
             `${customerName} أضاف تقييم ${ratingNum}/5 نجوم لمنتج ${productRow.name}.`,
-            '/admin/reviews'
+            `/admin/reviews?review=${reviewId}`
           ),
           logActivity(db, null, customerName, 'review_submitted', 'review', String(reviewId), `${productRow.name} (${ratingNum}/5)`),
         ]);
@@ -1376,7 +1387,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
                 'low_stock',
                 'Low Stock Alert',
                 `${item.name} (${item.sku}) has ${newStock} unit(s) left.`,
-                '/admin/inventory'
+                `/admin/inventory?search=${encodeURIComponent(item.sku)}`
               )
           );
         }
@@ -1416,7 +1427,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         'new_order',
         `New Order ${orderNumber}`,
         `${customerName} placed an order for ${totalAmount.toLocaleString()} EGP (${planText}) via ${paymentMethod.toUpperCase()}.`,
-        '/admin/orders'
+        `/admin/orders?order=${encodeURIComponent(orderNumber)}`
       );
       await logActivity(
         db,
@@ -1636,7 +1647,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             'payment_proof_resubmitted',
             `Payment Proof Resubmitted (${String(row.order_number)})`,
             `${String(row.customer_name || 'Customer')} uploaded a replacement payment proof for review.`,
-            '/admin/orders'
+            `/admin/orders?order=${encodeURIComponent(String(row.order_number))}`
           ),
       ]);
 
@@ -1857,7 +1868,6 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         bestSellingRes,
         lowStockAlertsRes,
         activitiesRes,
-        notificationsRes,
       ] = await db.batch([
         db.prepare(`
           SELECT total_amount, amount_due_now, payment_plan, payment_status, order_status,
@@ -1883,7 +1893,6 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           FROM products WHERE stock_quantity <= low_stock_threshold ORDER BY stock_quantity ASC LIMIT 6
         `),
         db.prepare('SELECT * FROM activity_logs ORDER BY created_at DESC, id DESC LIMIT 10'),
-        db.prepare('SELECT * FROM notifications ORDER BY created_at DESC, id DESC LIMIT 15'),
       ]);
 
       const orderRows = (allOrdersRes.results || []) as Array<Record<string, unknown>>;
@@ -1929,6 +1938,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       );
       const chartSeries = Array.from(dayMap.values()).sort((a, b) => a.day.localeCompare(b.day));
 
+      const prunedNotifs = await pruneAndFetchNotificationsD1(db, 100);
+      const notifSummary = buildNotificationsPayload(prunedNotifs, auth.user.permissions, 30);
+
       return jsonResponse(
         redactOverviewForPermissions(
           {
@@ -1951,18 +1963,99 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             bestSellingProducts: bestSellingRes.results || [],
             lowStockAlerts: lowStockAlertsRes.results || [],
             recentActivities: activitiesRes.results || [],
-            notifications: notificationsRes.results || [],
+            notifications: notifSummary.notifications,
+            unreadNotificationsCount: notifSummary.unreadCount,
           },
           auth.user.permissions
         )
       );
     }
 
+    if (method === 'GET' && pathname === '/api/admin/notifications') {
+      const auth = await authenticateAdminRequest(request, env, db, 'overview.notifications');
+      if ('error' in auth) return auth.error;
+      const pruned = await pruneAndFetchNotificationsD1(db, 120);
+      return jsonResponse(buildNotificationsPayload(pruned, auth.user.permissions, 50));
+    }
+
     if (method === 'POST' && pathname === '/api/admin/notifications/read') {
       const auth = await authenticateAdminRequest(request, env, db, 'overview.notifications');
       if ('error' in auth) return auth.error;
-      await db.prepare('UPDATE notifications SET is_read = 1 WHERE is_read = 0').run();
-      return jsonResponse({ success: true });
+      const b = await readJsonBody(request);
+      const singleId = b.id !== undefined && b.id !== null ? Number(b.id) : null;
+      const desiredRead = b.isRead === false ? 0 : 1;
+      const categoryFilter = typeof b.category === 'string' && b.category !== 'all' ? b.category : null;
+
+      const pruned = await pruneAndFetchNotificationsD1(db, 150);
+      const targetIds: number[] = [];
+      if (singleId && Number.isFinite(singleId)) {
+        const match = pruned.find((n) => n.id === singleId);
+        if (match && canViewNotification(match, auth.user.permissions)) {
+          targetIds.push(match.id);
+        }
+      } else {
+        for (const n of pruned) {
+          if (!canViewNotification(n, auth.user.permissions)) continue;
+          if (categoryFilter && getNotificationCategory(n.type, n.link) !== categoryFilter) continue;
+          if (n.is_read !== desiredRead) targetIds.push(n.id);
+        }
+      }
+
+      if (targetIds.length > 0) {
+        const updateStmts: D1PreparedStatement[] = [];
+        for (let i = 0; i < targetIds.length; i += 80) {
+          const chunk = targetIds.slice(i, i + 80);
+          const ph = chunk.map(() => '?').join(', ');
+          updateStmts.push(
+            db.prepare(`UPDATE notifications SET is_read = ? WHERE id IN (${ph})`).bind(desiredRead, ...chunk)
+          );
+        }
+        await db.batch(updateStmts);
+      }
+
+      const targetSet = new Set(targetIds);
+      const updated = pruned.map((n) => (targetSet.has(n.id) ? { ...n, is_read: desiredRead } : n));
+      return jsonResponse({ success: true, ...buildNotificationsPayload(updated, auth.user.permissions, 50) });
+    }
+
+    const notifDeleteMatch = pathname.match(/^\/api\/admin\/notifications\/(\d+)$/);
+    if (method === 'DELETE' && notifDeleteMatch) {
+      const auth = await authenticateAdminRequest(request, env, db, 'overview.notifications');
+      if ('error' in auth) return auth.error;
+      const notifId = Number(notifDeleteMatch[1]);
+      const pruned = await pruneAndFetchNotificationsD1(db, 150);
+      const target = pruned.find((n) => n.id === notifId);
+      if (target && canViewNotification(target, auth.user.permissions)) {
+        await db.prepare('DELETE FROM notifications WHERE id = ?').bind(notifId).run();
+      }
+      const remaining = pruned.filter((n) => !(n.id === notifId && target && canViewNotification(target, auth.user.permissions)));
+      return jsonResponse({ success: true, ...buildNotificationsPayload(remaining, auth.user.permissions, 50) });
+    }
+
+    if (method === 'DELETE' && pathname === '/api/admin/notifications') {
+      const auth = await authenticateAdminRequest(request, env, db, 'overview.notifications');
+      if ('error' in auth) return auth.error;
+      const scope = (urlObj.searchParams.get('scope') || 'read').toLowerCase();
+      const pruned = await pruneAndFetchNotificationsD1(db, 150);
+      const toDelete = pruned
+        .filter((n) => {
+          if (!canViewNotification(n, auth.user.permissions)) return false;
+          if (scope === 'all') return true;
+          return Boolean(n.is_read);
+        })
+        .map((n) => n.id);
+      if (toDelete.length > 0) {
+        const delStmts: D1PreparedStatement[] = [];
+        for (let i = 0; i < toDelete.length; i += 80) {
+          const chunk = toDelete.slice(i, i + 80);
+          const ph = chunk.map(() => '?').join(', ');
+          delStmts.push(db.prepare(`DELETE FROM notifications WHERE id IN (${ph})`).bind(...chunk));
+        }
+        await db.batch(delStmts);
+      }
+      const delSet = new Set(toDelete);
+      const remaining = pruned.filter((n) => !delSet.has(n.id));
+      return jsonResponse({ success: true, ...buildNotificationsPayload(remaining, auth.user.permissions, 50) });
     }
 
     // ==========================================
@@ -2085,8 +2178,25 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         }
       }
 
+      let deletedProductsMeta: Array<{ sku?: string | null; name?: string | null }> = [];
+      if (action === 'delete') {
+        for (let i = 0; i < ids.length; i += 80) {
+          const chunk = ids.slice(i, i + 80);
+          const placeholders = chunk.map(() => '?').join(', ');
+          const metaRes = await db
+            .prepare(`SELECT sku, name FROM products WHERE id IN (${placeholders})`)
+            .bind(...chunk)
+            .all<{ sku: string; name: string }>();
+          deletedProductsMeta = deletedProductsMeta.concat(metaRes.results || []);
+        }
+      }
+
       if (stmts.length > 0) {
         await db.batch(stmts);
+      }
+
+      if (action === 'delete' && deletedProductsMeta.length > 0) {
+        await deleteNotificationsForProductsD1(db, deletedProductsMeta);
       }
 
       purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
@@ -2483,6 +2593,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         const existing = await db.prepare('SELECT id, name, sku, slug FROM products WHERE id = ?').bind(id).first<{ id: number; name: string; sku: string; slug: string }>();
         if (!existing) return jsonResponse({ error: 'Product not found.' }, 404);
         await db.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
+        await deleteNotificationsForProductsD1(db, [{ sku: existing.sku, name: existing.name }]);
         purgeStorefrontEdgeCache(urlObj.origin, [`/api/store/products/${encodeURIComponent(existing.slug)}`], waitUntil);
         await logActivity(db, auth.user.id, auth.user.name, 'product_deleted', 'product', String(id), `${existing.name} (${existing.sku})`);
         return jsonResponse({ success: true });
@@ -3015,15 +3126,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const currentTrackingCode = String(existing.tracking_code || '').trim();
 
       if (includedTrackingLink) {
-        if (currentOrderStatus !== 'shipped' && currentOrderStatus !== 'out_for_delivery') {
+        if (
+          currentOrderStatus !== 'shipped' &&
+          currentOrderStatus !== 'out_for_delivery' &&
+          currentOrderStatus !== 'delivered'
+        ) {
           return jsonResponse(
-            { error: 'Tracking links cannot be sent before the order status is saved as Shipped or Out for Delivery.' },
-            400
-          );
-        }
-        if (currentTrackingCode.length < 3) {
-          return jsonResponse(
-            { error: 'A valid courier tracking code must be saved on the order before sending a tracking link.' },
+            { error: 'Tracking links cannot be sent before the order status is saved as Handed Over to Carrier.' },
             400
           );
         }
@@ -3069,11 +3178,15 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
         const priorSameStage = existingLogs.filter((l) => l.stage === stage);
         if (priorSameStage.length > 0) {
-          const canSendTrackingFollowUp =
+          const canSendLinkFollowUp =
             (stage === 'shipped' || stage === 'out_for_delivery') &&
             includedTrackingLink &&
             !priorSameStage.some((l) => l.included_tracking_link);
-          if (!canSendTrackingFollowUp) {
+          const canSendShipmentCodeFollowUp =
+            (stage === 'shipped' || stage === 'out_for_delivery') &&
+            currentTrackingCode.length >= 2 &&
+            !priorSameStage.some((l) => String(l.tracking_code_at_send || '').trim().length >= 2);
+          if (!canSendLinkFollowUp && !canSendShipmentCodeFollowUp) {
             return jsonResponse(
               { error: `A WhatsApp notification for stage "${stage}" has already been sent for order ${String(existing.order_number)}.` },
               409
@@ -3822,6 +3935,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
         stmts.push(db.prepare('DELETE FROM orders WHERE id = ?').bind(id));
         await db.batch(stmts);
+        await deleteNotificationsForOrderD1(db, orderNumber, id);
 
         if (existing.customer_id) {
           await recalculateCustomerStatsD1(db, Number(existing.customer_id));
@@ -4777,7 +4891,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (method === 'DELETE') {
         const existing = await db
           .prepare(`
-            SELECT r.id, r.customer_name, r.rating, p.slug as product_slug
+            SELECT r.id, r.customer_name, r.rating, p.name as product_name, p.slug as product_slug
             FROM product_reviews r
             LEFT JOIN products p ON p.id = r.product_id
             WHERE r.id = ?
@@ -4787,6 +4901,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         if (!existing) return jsonResponse({ error: 'Review not found.' }, 404);
 
         await db.prepare('DELETE FROM product_reviews WHERE id = ?').bind(id).run();
+        await deleteNotificationsForReviewD1(
+          db,
+          id,
+          String(existing.customer_name || ''),
+          String(existing.product_name || '')
+        );
         await logActivity(
           db,
           auth.user.id,

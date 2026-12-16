@@ -1,6 +1,8 @@
 import type { StoreSettings } from './types';
 
 const FIGURINE_IMAGES = {
+  customBlankHero: '/src/assets/images/custom_figure_obsidian_gold_1797246602906.png',
+  customBlankAngle: '/src/assets/images/custom_figure_pearl_sculpture_1797246605416.png',
   ahwaBoss: '/src/assets/images/fig_ahwa_boss_base_1796463557698.jpg',
   tanteDrama: '/src/assets/images/fig_tante_drama_base_1796463559280.jpg',
   taxiPhilosopher: '/src/assets/images/fig_taxi_philosopher_base_1796463560721.jpg',
@@ -87,7 +89,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     metaTitle: '2b SAYS | مجسمات مصرية بالصوت وميداليات 3D',
     metaDescription:
       'مجسمات مصرية مرسومة يدويًا على قواعد خشبية صوتية وميداليات أبطال ثلاثية الأبعاد، تُصنع خصيصًا في استوديو 2b SAYS مع توصيل لجميع محافظات مصر.',
-    ogImage: FIGURINE_IMAGES.trendCreator,
+    ogImage: FIGURINE_IMAGES.customBlankHero,
   },
 };
 
@@ -657,6 +659,315 @@ async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
   }
 }
 
+async function ensureFlagshipCustomFigurineV4(db: D1Database): Promise<void> {
+  try {
+    const doneFlag = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'flagship_custom_figurine_v4'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (doneFlag) return;
+
+    const existing = await db
+      .prepare("SELECT id FROM products WHERE slug = 'custom-your-figurine'")
+      .first<{ id: number }>();
+
+    if (!existing) {
+      const info = await db
+        .prepare(`
+          INSERT OR IGNORE INTO products (
+            name, slug, sku, category_id, short_description, full_description,
+            regular_price, sale_price, stock_quantity, low_stock_threshold, status,
+            is_featured, is_new_arrival, is_best_seller, is_demo, main_image,
+            specifications_json, dimensions, materials, care_info, tags_json, sales_count, views_count
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .bind(
+          'مجسمك الخاص بشكلك',
+          'custom-your-figurine',
+          '2BS-CUST01',
+          null,
+          'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة خشب البلوط الصوتية بتسجيلك الخاص.',
+          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة أسطوانية من خشب البلوط الطبيعي بسماعة مدمجة وزر تشغيل نحاسي يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+          1950,
+          1650,
+          50,
+          5,
+          'published',
+          1,
+          1,
+          1,
+          0,
+          FIGURINE_IMAGES.customBlankHero,
+          JSON.stringify([
+            { label: 'الارتفاع', value: '21 سم شامل القاعدة الخشبية' },
+            { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
+            { label: 'القاعدة', value: 'خشب بلوط طبيعي بسماعة مدمجة وزر تشغيل نحاسي' },
+            { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
+          ]),
+          '21 × 10.5 سم',
+          'ريزن فني فاخر مرسوم يدويًا وقاعدة خشب بلوط طبيعي',
+          'يُمسح بلطف بقطعة قماش جافة وناعمة بعيدًا عن الماء والحرارة المباشرة.',
+          JSON.stringify(['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي']),
+          240,
+          1450
+        )
+        .run();
+
+      const insertedId = Number(info.meta.last_row_id || 0);
+      const targetId =
+        insertedId > 0
+          ? insertedId
+          : (
+              await db
+                .prepare("SELECT id FROM products WHERE slug = 'custom-your-figurine'")
+                .first<{ id: number }>()
+            )?.id || 0;
+
+      if (targetId > 0) {
+        const imgCount = await db
+          .prepare('SELECT COUNT(*) as cnt FROM product_images WHERE product_id = ?')
+          .bind(targetId)
+          .first<{ cnt: number }>();
+        const varCount = await db
+          .prepare('SELECT COUNT(*) as cnt FROM product_variants WHERE product_id = ?')
+          .bind(targetId)
+          .first<{ cnt: number }>();
+        const subStmts: D1PreparedStatement[] = [];
+        if ((imgCount?.cnt || 0) === 0) {
+          subStmts.push(
+            db
+              .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
+              .bind(targetId, FIGURINE_IMAGES.customBlankHero, 0, 1),
+            db
+              .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
+              .bind(targetId, FIGURINE_IMAGES.customBlankAngle, 1, 0)
+          );
+        }
+        if ((varCount?.cnt || 0) === 0) {
+          subStmts.push(
+            db
+              .prepare(
+                'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
+              )
+              .bind(targetId, 'التخصيص', 'مجسم بشكلك + صوتك الخاص', 0, 30, '-VOX'),
+            db
+              .prepare(
+                'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
+              )
+              .bind(targetId, 'التخصيص', 'بشكلك وصوتك + علبة إهداء فاخرة', 250, 20, '-LUX')
+          );
+        }
+        if (subStmts.length > 0) {
+          await db.batch(subStmts);
+        }
+      }
+    }
+
+    // Update hero imageUrl to the new flagship blank alabaster figurine only if still on a previous default
+    const heroRow = await db
+      .prepare("SELECT content_json FROM homepage_sections WHERE section_key = 'hero'")
+      .first<{ content_json: string }>();
+    if (heroRow?.content_json) {
+      try {
+        const content = JSON.parse(heroRow.content_json) as Record<string, unknown>;
+        const curImg = typeof content.imageUrl === 'string' ? content.imageUrl.trim() : '';
+        const isPreviousDefault =
+          !curImg ||
+          curImg.includes('Glamorous_Arab_Performer_Figurine') ||
+          curImg.includes('hero_bimmypo_sculpt_3d') ||
+          curImg.includes('hero_collectibles_showcase');
+        if (isPreviousDefault) {
+          content.imageUrl = FIGURINE_IMAGES.customBlankHero;
+          await db
+            .prepare("UPDATE homepage_sections SET content_json = ?, updated_at = datetime('now') WHERE section_key = 'hero'")
+            .bind(JSON.stringify(content))
+            .run();
+        }
+      } catch {
+        // Ignore malformed hero JSON
+      }
+    }
+
+    await db
+      .prepare(
+        "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('flagship_custom_figurine_v4', 'true', datetime('now'))"
+      )
+      .run();
+  } catch {
+    // Non-fatal flagship migration guard
+  }
+}
+
+async function ensureFlagshipCustomFigurineArtV5(db: D1Database): Promise<void> {
+  try {
+    const doneFlag = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'flagship_custom_figurine_art_v5'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (doneFlag) return;
+
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE products
+           SET main_image = ?, updated_at = datetime('now')
+           WHERE slug = 'custom-your-figurine'
+             AND (main_image = '' OR main_image LIKE '%custom_blank_figurine_hero%')`
+        )
+        .bind(FIGURINE_IMAGES.customBlankHero),
+      db
+        .prepare(
+          `UPDATE product_images
+           SET image_url = ?
+           WHERE image_url LIKE '%custom_blank_figurine_hero%'`
+        )
+        .bind(FIGURINE_IMAGES.customBlankHero),
+      db
+        .prepare(
+          `UPDATE product_images
+           SET image_url = ?
+           WHERE image_url LIKE '%custom_blank_figurine_angle%'`
+        )
+        .bind(FIGURINE_IMAGES.customBlankAngle),
+    ]);
+
+    const heroRow = await db
+      .prepare("SELECT content_json FROM homepage_sections WHERE section_key = 'hero'")
+      .first<{ content_json: string }>();
+    if (heroRow?.content_json) {
+      try {
+        const content = JSON.parse(heroRow.content_json) as Record<string, unknown>;
+        const curImg = typeof content.imageUrl === 'string' ? content.imageUrl.trim() : '';
+        if (!curImg || curImg.includes('custom_blank_figurine_hero') || curImg.includes('Glamorous_Arab_Performer_Figurine')) {
+          content.imageUrl = FIGURINE_IMAGES.customBlankHero;
+          await db
+            .prepare("UPDATE homepage_sections SET content_json = ?, updated_at = datetime('now') WHERE section_key = 'hero'")
+            .bind(JSON.stringify(content))
+            .run();
+        }
+      } catch {
+        // Ignore malformed hero JSON
+      }
+    }
+
+    const settingsRow = await db
+      .prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'")
+      .first<{ value_json: string }>();
+    if (settingsRow?.value_json) {
+      try {
+        const parsed = JSON.parse(settingsRow.value_json) as Partial<StoreSettings>;
+        if (parsed.seo && typeof parsed.seo.ogImage === 'string' && parsed.seo.ogImage.includes('custom_blank_figurine_hero')) {
+          parsed.seo.ogImage = FIGURINE_IMAGES.customBlankHero;
+          await db
+            .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, datetime('now'))")
+            .bind(JSON.stringify(parsed))
+            .run();
+        }
+      } catch {
+        // Ignore malformed settings JSON
+      }
+    }
+
+    await db
+      .prepare(
+        "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('flagship_custom_figurine_art_v5', 'true', datetime('now'))"
+      )
+      .run();
+  } catch {
+    // Non-fatal art upgrade guard
+  }
+}
+
+async function ensureFlagshipCustomFigurineTransparentV6(db: D1Database): Promise<void> {
+  try {
+    const doneFlag = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'flagship_custom_figurine_png_v6'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (doneFlag) return;
+
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE products
+           SET main_image = ?, updated_at = datetime('now')
+           WHERE slug = 'custom-your-figurine'
+             AND (main_image = '' OR main_image LIKE '%custom_figure_obsidian_gold%.jpg' OR main_image LIKE '%custom_blank_figurine_hero%')`
+        )
+        .bind(FIGURINE_IMAGES.customBlankHero),
+      db
+        .prepare(
+          `UPDATE product_images
+           SET image_url = ?
+           WHERE image_url LIKE '%custom_figure_obsidian_gold%.jpg' OR image_url LIKE '%custom_blank_figurine_hero%'`
+        )
+        .bind(FIGURINE_IMAGES.customBlankHero),
+      db
+        .prepare(
+          `UPDATE product_images
+           SET image_url = ?
+           WHERE image_url LIKE '%custom_figure_pearl_sculpture%.jpg' OR image_url LIKE '%custom_blank_figurine_angle%'`
+        )
+        .bind(FIGURINE_IMAGES.customBlankAngle),
+    ]);
+
+    const heroRow = await db
+      .prepare("SELECT content_json FROM homepage_sections WHERE section_key = 'hero'")
+      .first<{ content_json: string }>();
+    if (heroRow?.content_json) {
+      try {
+        const content = JSON.parse(heroRow.content_json) as Record<string, unknown>;
+        const curImg = typeof content.imageUrl === 'string' ? content.imageUrl.trim() : '';
+        if (
+          !curImg ||
+          curImg.includes('custom_figure_obsidian_gold_1797246602906.jpg') ||
+          curImg.includes('custom_blank_figurine_hero') ||
+          curImg.includes('Glamorous_Arab_Performer_Figurine')
+        ) {
+          content.imageUrl = FIGURINE_IMAGES.customBlankHero;
+          await db
+            .prepare("UPDATE homepage_sections SET content_json = ?, updated_at = datetime('now') WHERE section_key = 'hero'")
+            .bind(JSON.stringify(content))
+            .run();
+        }
+      } catch {
+        // Ignore malformed hero JSON
+      }
+    }
+
+    const settingsRow = await db
+      .prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'")
+      .first<{ value_json: string }>();
+    if (settingsRow?.value_json) {
+      try {
+        const parsed = JSON.parse(settingsRow.value_json) as Partial<StoreSettings>;
+        if (
+          parsed.seo &&
+          typeof parsed.seo.ogImage === 'string' &&
+          (parsed.seo.ogImage.includes('custom_figure_obsidian_gold_1797246602906.jpg') ||
+            parsed.seo.ogImage.includes('custom_blank_figurine_hero'))
+        ) {
+          parsed.seo.ogImage = FIGURINE_IMAGES.customBlankHero;
+          await db
+            .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, datetime('now'))")
+            .bind(JSON.stringify(parsed))
+            .run();
+        }
+      } catch {
+        // Ignore malformed settings JSON
+      }
+    }
+
+    await db
+      .prepare(
+        "INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('flagship_custom_figurine_png_v6', 'true', datetime('now'))"
+      )
+      .run();
+  } catch {
+    // Non-fatal transparent PNG upgrade guard
+  }
+}
+
 async function runSchemaAndSeed(db: D1Database): Promise<void> {
   // Fast check: if media_chunks and store_settings already exist and settings are seeded, skip DDL
   try {
@@ -665,7 +976,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -680,6 +991,15 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('brand_full_parity_v3')) {
           await ensureBrandFullParityV3(db);
+        }
+        if (!keys.has('flagship_custom_figurine_v4')) {
+          await ensureFlagshipCustomFigurineV4(db);
+        }
+        if (!keys.has('flagship_custom_figurine_art_v5')) {
+          await ensureFlagshipCustomFigurineArtV5(db);
+        }
+        if (!keys.has('flagship_custom_figurine_png_v6')) {
+          await ensureFlagshipCustomFigurineTransparentV6(db);
         }
         if (!keys.has('reviews_schema_v2')) {
           await ensureReviewsSchemaUpgrade(db);
@@ -1085,6 +1405,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensureStartupFinanceSchemaUpgrade(db);
   await seedIfEmpty(db);
   await ensureBrandFullParityV3(db);
+  await ensureFlagshipCustomFigurineV4(db);
+  await ensureFlagshipCustomFigurineArtV5(db);
+  await ensureFlagshipCustomFigurineTransparentV6(db);
 }
 
 async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
@@ -1570,7 +1893,72 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
     const catsRes = await db.prepare('SELECT id, slug FROM categories').all<{ id: number; slug: string }>();
     const catMap = new Map((catsRes.results || []).map((c) => [c.slug, c.id]));
 
-    const catalogProducts = [
+    const catalogProducts: Array<{
+      name: string;
+      slug: string;
+      sku: string;
+      categoryId: number | null;
+      shortDesc: string;
+      fullDesc: string;
+      regularPrice: number;
+      salePrice: number | null;
+      stock: number;
+      lowStockThreshold: number;
+      featured: number;
+      newArrival: number;
+      bestSeller: number;
+      mainImage: string;
+      extraImages?: string[];
+      specs: Array<{ label: string; value: string }>;
+      dimensions: string;
+      materials: string;
+      careInfo: string;
+      tags: string[];
+      salesCount: number;
+      viewsCount: number;
+      variants: Array<{
+        name: string;
+        option_value: string;
+        price_delta: number;
+        stock_quantity: number;
+        sku_suffix: string;
+      }>;
+    }> = [
+      {
+        name: 'مجسمك الخاص بشكلك',
+        slug: 'custom-your-figurine',
+        sku: '2BS-CUST01',
+        categoryId: null,
+        shortDesc:
+          'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة خشب البلوط الصوتية بتسجيلك الخاص.',
+        fullDesc:
+          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة أسطوانية من خشب البلوط الطبيعي بسماعة مدمجة وزر تشغيل نحاسي يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+        regularPrice: 1950,
+        salePrice: 1650,
+        stock: 50,
+        lowStockThreshold: 5,
+        featured: 1,
+        newArrival: 1,
+        bestSeller: 1,
+        mainImage: FIGURINE_IMAGES.customBlankHero,
+        extraImages: [FIGURINE_IMAGES.customBlankAngle],
+        specs: [
+          { label: 'الارتفاع', value: '21 سم شامل القاعدة الخشبية' },
+          { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
+          { label: 'القاعدة', value: 'خشب بلوط طبيعي بسماعة مدمجة وزر تشغيل نحاسي' },
+          { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
+        ],
+        dimensions: '21 × 10.5 سم',
+        materials: 'ريزن فني فاخر مرسوم يدويًا وقاعدة خشب بلوط طبيعي',
+        careInfo: 'يُمسح بلطف بقطعة قماش جافة وناعمة بعيدًا عن الماء والحرارة المباشرة.',
+        tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
+        salesCount: 240,
+        viewsCount: 1450,
+        variants: [
+          { name: 'التخصيص', option_value: 'مجسم بشكلك + صوتك الخاص', price_delta: 0, stock_quantity: 30, sku_suffix: '-VOX' },
+          { name: 'التخصيص', option_value: 'بشكلك وصوتك + علبة إهداء فاخرة', price_delta: 250, stock_quantity: 20, sku_suffix: '-LUX' },
+        ],
+      },
       {
         name: 'المعلم سلطان',
         slug: 'el-meallem-sultan',
@@ -1990,6 +2378,13 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
           .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
           .bind(productId, p.mainImage, 0, 1),
       ];
+      (p.extraImages || []).forEach((extraImg, idx) => {
+        subStmts.push(
+          db
+            .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
+            .bind(productId, extraImg, idx + 1, 0)
+        );
+      });
       p.variants.forEach((v) => {
         subStmts.push(
           db
@@ -2013,7 +2408,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
           'اصنع مجسمك الخاص بالصوت الذي تختاره',
           'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
           JSON.stringify({
-            imageUrl: FIGURINE_IMAGES.tarabDiva,
+            imageUrl: FIGURINE_IMAGES.customBlankHero,
             primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
             primaryCtaLink: 'whatsapp',
             secondaryCtaLabel: 'تصفح التشكيلة',

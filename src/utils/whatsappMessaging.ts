@@ -199,8 +199,6 @@ export const LINEAR_LIFECYCLE_STAGES: LifecycleStageKey[] = [
   'order_confirmed',
   'processing',
   'shipped',
-  'out_for_delivery',
-  'delivered',
 ];
 
 /**
@@ -232,25 +230,26 @@ export function getLifecycleStageForOrderStatus(status: OrderStatus): LifecycleS
 }
 
 /**
- * CRITICAL TRACKING LINK GUARD:
- * A tracking link is ONLY generated and permitted when:
- * 1. The order's actual committed status is "shipped" or "out_for_delivery".
- * 2. The order has valid identity fields (order_number + phone) tied to this order.
- * 3. A real courier tracking_code (>= 3 non-whitespace chars) is assigned to this order.
- * 4. The origin is a valid http(s) origin.
- *
- * Returns null in ALL other cases (never returns a blank, placeholder, or premature link).
+ * STUDIO TRACKING LINK GUARD:
+ * A studio tracking link is generated and permitted once the order has been
+ * handed over to the shipping carrier ("shipped", or legacy "out_for_delivery"/"delivered").
+ * A carrier waybill / shipment number is OPTIONAL — when present it is highlighted
+ * inside the message and on the studio tracking page; when omitted the tracking page
+ * still displays the clean studio handover confirmation.
  */
 export function getVerifiedTrackingLink(order: Order, origin?: string): string | null {
-  if (order.order_status !== 'shipped' && order.order_status !== 'out_for_delivery') {
+  if (
+    order.order_status !== 'shipped' &&
+    order.order_status !== 'out_for_delivery' &&
+    order.order_status !== 'delivered'
+  ) {
     return null;
   }
 
   const orderNumber = String(order.order_number || '').trim();
   const phone = String(order.phone || '').trim();
-  const trackingCode = String(order.tracking_code || '').trim();
 
-  if (!orderNumber || !phone || trackingCode.length < 3) {
+  if (!orderNumber || !phone) {
     return null;
   }
 
@@ -413,30 +412,29 @@ export function buildOrderStageWhatsAppMessage(
     }
 
     case 'shipped': {
-      titleEn = 'Order Shipped';
-      titleAr = 'تم الشحن';
+      titleEn = 'Handed Over to Carrier';
+      titleAr = 'تم التسليم لشركة الشحن';
       const { greeting, usedMode } = buildGreeting(order, 'first_name');
       usedNameMode = usedMode;
-      // STRICT GUARD: only generate a link if order_status is shipped/out_for_delivery AND tracking_code is valid
       trackingUrl = getVerifiedTrackingLink(order, options?.origin);
 
-      const carrierText = carrier ? ` مع شركة *${carrier}*` : '';
+      const carrierText = carrier ? ` (${carrier})` : '';
       const lines = [
         greeting,
         '',
-        `خبر حلو — طلبك رقم *${orderNumber}* من ${brand} تم شحنه${carrierText} وفي طريقه إليك الآن.`,
+        `خبر حلو — تم الانتهاء من تجهيز طلبك رقم *${orderNumber}* من ${brand} وتسليمه لشركة الشحن${carrierText} بنجاح.`,
       ];
 
       if (trackingCode) {
-        lines.push(`*رقم البوليصة / التتبع:* ${trackingCode}`);
+        lines.push(`*رقم شحنتك:* ${trackingCode}`);
+      } else {
+        lines.push(`سيتواصل معك مندوب شركة الشحن هاتفياً لتنسيق موعد الاستلام.`);
       }
       if (remainingCod > 0) {
         lines.push(`*المبلغ المطلوب عند الاستلام:* ${formatEgp(remainingCod)}`);
       }
       if (trackingUrl) {
-        lines.push('', `تقدر تتابع حالة شحنتك مباشرة من هنا:`, trackingUrl);
-      } else {
-        lines.push('', `أول ما شركة الشحن تفعّل رابط التتبع المباشر هنشاركه معاك فوراً.`);
+        lines.push('', `تقدر تراجع تفاصيل طلبك من صفحة التتبع:`, trackingUrl);
       }
 
       lines.push('', `شكراً لانتظارك وثقتك فينا،`, `فريق ${brand}`);
@@ -656,18 +654,27 @@ export function evaluateOrderWhatsAppState(
 
   let trackingLinkBlockerEn: string | null = null;
   let trackingLinkBlockerAr: string | null = null;
-  if (order.order_status !== 'shipped' && order.order_status !== 'out_for_delivery') {
-    trackingLinkBlockerEn = 'Tracking link is disabled until the order status is saved as Shipped.';
-    trackingLinkBlockerAr = 'رابط التتبع معطّل تلقائياً حتى يتم حفظ حالة الطلب كـ «تم الشحن».';
-  } else if (!String(order.tracking_code || '').trim() || String(order.tracking_code || '').trim().length < 3) {
-    trackingLinkBlockerEn = 'Add and save a valid waybill / tracking code to include the tracking link.';
-    trackingLinkBlockerAr = 'أضف رقم بوليصة/تتبع صحيح واحفظه لإدراج رابط التتبع داخل الرسالة.';
+  if (
+    order.order_status !== 'shipped' &&
+    order.order_status !== 'out_for_delivery' &&
+    order.order_status !== 'delivered'
+  ) {
+    trackingLinkBlockerEn = 'Tracking link activates once the order is saved as Handed Over to Carrier.';
+    trackingLinkBlockerAr = 'رابط التتبع يتفعّل تلقائياً فور حفظ الحالة كـ «تم التسليم لشركة الشحن».';
+  }
+
+  const baseStages: LifecycleStageKey[] = [...LINEAR_LIFECYCLE_STAGES];
+  if (currentStage === 'out_for_delivery' || logs.some((l) => l.stage === 'out_for_delivery')) {
+    baseStages.push('out_for_delivery');
+  }
+  if (currentStage === 'delivered' || logs.some((l) => l.stage === 'delivered')) {
+    baseStages.push('delivered');
   }
 
   const stageKeysToShow: LifecycleStageKey[] =
     currentStage === 'cancelled'
-      ? [...LINEAR_LIFECYCLE_STAGES.filter((st) => logs.some((l) => l.stage === st)), 'cancelled']
-      : LINEAR_LIFECYCLE_STAGES;
+      ? [...baseStages.filter((st) => logs.some((l) => l.stage === st)), 'cancelled']
+      : baseStages;
 
   const highestSentRank = logs.reduce((max, log) => {
     const r = LIFECYCLE_STAGE_RANK[log.stage as LifecycleStageKey];
@@ -738,20 +745,28 @@ export function evaluateOrderWhatsAppState(
       }
 
       if (lastSentLog) {
-        // Smart exception: shipped was previously sent WITHOUT tracking link, and now a valid tracking link exists
-        if (
-          (stage === 'shipped' || stage === 'out_for_delivery') &&
+        // Smart exception: handover message was previously sent without a shipment number (or without link),
+        // and now a shipment number has been added & saved — allow sending the shipment-number update once.
+        const savedCode = String(order.tracking_code || '').trim();
+        const needsLinkUpdate =
           !lastSentLog.included_tracking_link &&
           Boolean(verifiedTrackUrl) &&
-          !matchingLogs.some((l) => l.included_tracking_link)
+          !matchingLogs.some((l) => l.included_tracking_link);
+        const needsShipmentCodeUpdate =
+          savedCode.length >= 2 &&
+          !matchingLogs.some((l) => String(l.tracking_code_at_send || '').trim().length >= 2);
+
+        if (
+          (stage === 'shipped' || stage === 'out_for_delivery') &&
+          (needsLinkUpdate || needsShipmentCodeUpdate)
         ) {
           return {
             stage,
             message,
             state: 'ready_tracking_update',
             lastSentLog,
-            reasonEn: 'Tracking code is now available — send tracking link update once.',
-            reasonAr: 'أصبح رقم التتبع متاحاً — يمكنك إرسال تحديث رابط التتبع مرة واحدة.',
+            reasonEn: 'Shipment number is now saved — you can send one follow-up update to the customer.',
+            reasonAr: 'تمت إضافة رقم الشحنة — يمكنك إرسال تحديث برقم الشحنة للعميل مرة واحدة.',
           };
         }
 

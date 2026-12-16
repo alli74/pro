@@ -33,6 +33,14 @@ export function useAdminApi() {
       if (!res.ok) {
         throw new Error((data as { error?: string }).error || 'Request failed.');
       }
+      const reqMethod = String(options.method || 'GET').toUpperCase();
+      if (
+        ['POST', 'PUT', 'PATCH', 'DELETE'].includes(reqMethod) &&
+        !url.startsWith('/api/admin/notifications') &&
+        typeof window !== 'undefined'
+      ) {
+        window.dispatchEvent(new Event('bimmypo:db-updated'));
+      }
       return data as T;
     },
     [adminToken, logoutAdmin]

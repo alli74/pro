@@ -7,9 +7,11 @@ import type {
   StoreSettings,
 } from '../types';
 
-export const CATALOG_SEED_VERSION = 9;
+export const CATALOG_SEED_VERSION = 12;
 
 export const FIGURINE_IMAGES = {
+  customBlankHero: '/src/assets/images/custom_figure_obsidian_gold_1797246602906.png',
+  customBlankAngle: '/src/assets/images/custom_figure_pearl_sculpture_1797246605416.png',
   ahwaBoss: '/src/assets/images/fig_ahwa_boss_base_1796463557698.jpg',
   tanteDrama: '/src/assets/images/fig_tante_drama_base_1796463559280.jpg',
   taxiPhilosopher: '/src/assets/images/fig_taxi_philosopher_base_1796463560721.jpg',
@@ -97,7 +99,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     metaTitle: '2b SAYS | مجسمات مصرية بالصوت وميداليات 3D',
     metaDescription:
       'مجسمات مصرية مرسومة يدويًا على قواعد خشبية صوتية وميداليات أبطال ثلاثية الأبعاد، تُصنع خصيصًا في استوديو 2b SAYS مع توصيل لجميع محافظات مصر.',
-    ogImage: FIGURINE_IMAGES.trendCreator,
+    ogImage: FIGURINE_IMAGES.customBlankHero,
   },
 };
 
@@ -158,6 +160,77 @@ export function createInitialCategories(now: string): Category[] {
 
 export function createInitialProducts(now: string): Product[] {
   return [
+    {
+      id: 13,
+      name: 'مجسمك الخاص بشكلك',
+      slug: 'custom-your-figurine',
+      sku: '2BS-CUST01',
+      category_id: null,
+      short_description:
+        'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة خشب البلوط الصوتية بتسجيلك الخاص.',
+      full_description:
+        'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة أسطوانية من خشب البلوط الطبيعي بسماعة مدمجة وزر تشغيل نحاسي يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+      regular_price: 1950,
+      sale_price: 1650,
+      stock_quantity: 50,
+      low_stock_threshold: 5,
+      status: 'published',
+      is_featured: 1,
+      is_new_arrival: 1,
+      is_best_seller: 1,
+      is_demo: 0,
+      main_image: FIGURINE_IMAGES.customBlankHero,
+      images: [
+        {
+          id: 13,
+          product_id: 13,
+          image_url: FIGURINE_IMAGES.customBlankHero,
+          sort_order: 0,
+          is_primary: 1,
+        },
+        {
+          id: 14,
+          product_id: 13,
+          image_url: FIGURINE_IMAGES.customBlankAngle,
+          sort_order: 1,
+          is_primary: 0,
+        },
+      ],
+      variants: [
+        {
+          id: 25,
+          product_id: 13,
+          name: 'التخصيص',
+          option_value: 'مجسم بشكلك + صوتك الخاص',
+          price_delta: 0,
+          stock_quantity: 30,
+          sku_suffix: '-VOX',
+        },
+        {
+          id: 26,
+          product_id: 13,
+          name: 'التخصيص',
+          option_value: 'بشكلك وصوتك + علبة إهداء فاخرة',
+          price_delta: 250,
+          stock_quantity: 20,
+          sku_suffix: '-LUX',
+        },
+      ],
+      specifications: [
+        { label: 'الارتفاع', value: '21 سم شامل القاعدة الخشبية' },
+        { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
+        { label: 'القاعدة', value: 'خشب بلوط طبيعي بسماعة مدمجة وزر تشغيل نحاسي' },
+        { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
+      ],
+      dimensions: '21 × 10.5 سم',
+      materials: 'ريزن فني فاخر مرسوم يدويًا وقاعدة خشب بلوط طبيعي',
+      care_info: 'يُمسح بلطف بقطعة قماش جافة وناعمة بعيدًا عن الماء والحرارة المباشرة.',
+      tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
+      sales_count: 240,
+      views_count: 1450,
+      created_at: now,
+      updated_at: now,
+    },
     {
       id: 1,
       name: 'المعلم سلطان',
@@ -902,7 +975,7 @@ export function createInitialHomepageSections(now: string): HomepageSection[] {
       subtitle:
         'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
       content: {
-        imageUrl: FIGURINE_IMAGES.tarabDiva,
+        imageUrl: FIGURINE_IMAGES.customBlankHero,
         primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
         primaryCtaLink: 'whatsapp',
         secondaryCtaLabel: 'تصفح التشكيلة',

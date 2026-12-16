@@ -43,6 +43,18 @@ import {
   createInitialProducts,
   DEFAULT_STORE_SETTINGS,
 } from './localStoreSeed';
+import { resolveEffectivePermissions } from './rbac';
+import {
+  buildNotificationsPayload,
+  canViewNotification,
+  extractProductSkuFromNotification,
+  findOrphanedNotificationIds,
+  getNotificationCategory,
+  makeReviewSignature,
+  notificationMatchesOrder,
+  notificationMatchesProduct,
+  notificationMatchesReview,
+} from './notificationUtils';
 import { getLocalizedProductText } from '../i18n';
 import { isValidReviewAvatarId } from './reviewAvatars';
 
@@ -318,9 +330,9 @@ function createSeedDatabase(): LocalDatabase {
     nextIds: {
       user: 1,
       category: 6,
-      product: 13,
-      productImage: 13,
-      productVariant: 25,
+      product: 14,
+      productImage: 15,
+      productVariant: 27,
       customer: 1,
       order: 1,
       orderItem: 1,
@@ -928,6 +940,15 @@ function logActivity(
 }
 
 function createNotification(db: LocalDatabase, type: string, title: string, message: string, link = ''): void {
+  if (type === 'low_stock') {
+    const incomingSku = extractProductSkuFromNotification({ type, title, message, link });
+    if (incomingSku) {
+      db.notifications = db.notifications.filter((existing) => {
+        if (existing.type !== 'low_stock') return true;
+        return extractProductSkuFromNotification(existing) !== incomingSku;
+      });
+    }
+  }
   db.notifications.unshift({
     id: db.nextIds.notification++,
     type,
@@ -938,6 +959,44 @@ function createNotification(db: LocalDatabase, type: string, title: string, mess
     created_at: nowIso(),
   });
   if (db.notifications.length > 100) db.notifications.length = 100;
+}
+
+function pruneOrphanedNotificationsLocal(db: LocalDatabase): boolean {
+  if (!Array.isArray(db.notifications) || db.notifications.length === 0) return false;
+  const existingOrderNumbers = new Set(db.orders.map((o) => String(o.order_number || '').trim().toUpperCase()).filter(Boolean));
+  const existingOrderIds = new Set(db.orders.map((o) => o.id));
+  const productsStockBySku = new Map<string, { stock: number; threshold: number }>();
+  const productNameById = new Map<number, string>();
+  for (const p of db.products) {
+    productNameById.set(p.id, p.name);
+    const skuKey = String(p.sku || '').trim().toUpperCase();
+    if (skuKey) {
+      productsStockBySku.set(skuKey, {
+        stock: Number(p.stock_quantity || 0),
+        threshold: Number(p.low_stock_threshold || 5),
+      });
+    }
+  }
+  const existingReviewIds = new Set<number>();
+  const existingReviewSignatures = new Set<string>();
+  for (const r of db.reviews || []) {
+    existingReviewIds.add(r.id);
+    const prodName = r.product_name || productNameById.get(r.product_id) || '';
+    if (r.customer_name && prodName) {
+      existingReviewSignatures.add(makeReviewSignature(r.customer_name, prodName));
+    }
+  }
+  const orphanIds = findOrphanedNotificationIds(db.notifications, {
+    existingOrderNumbers,
+    existingOrderIds,
+    productsStockBySku,
+    existingReviewIds,
+    existingReviewSignatures,
+  });
+  if (orphanIds.length === 0) return false;
+  const orphanSet = new Set(orphanIds);
+  db.notifications = db.notifications.filter((n) => !orphanSet.has(n.id));
+  return true;
 }
 
 function jsonRes(data: unknown, status = 200): Response {
@@ -1098,7 +1157,12 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     };
     const products = db.products
       .filter((p) => p.status === 'published')
-      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+      .sort((a, b) => {
+        const pinA = a.slug === 'custom-your-figurine' ? 0 : 1;
+        const pinB = b.slug === 'custom-your-figurine' ? 0 : 1;
+        if (pinA !== pinB) return pinA - pinB;
+        return b.created_at.localeCompare(a.created_at) || b.id - a.id;
+      })
       .map((p) => stripPublicCost(hydrateProduct(db, p)));
     const cmsPages = db.cmsPages
       .map((p) => ({ slug: p.slug, title: p.title, subtitle: p.subtitle }))
@@ -1160,6 +1224,8 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     list.sort((a, b) => {
       const priceA = a.sale_price ?? a.regular_price;
       const priceB = b.sale_price ?? b.regular_price;
+      const pinA = a.slug === 'custom-your-figurine' ? 0 : 1;
+      const pinB = b.slug === 'custom-your-figurine' ? 0 : 1;
       switch (sort) {
         case 'oldest':
           return a.created_at.localeCompare(b.created_at) || a.id - b.id;
@@ -1168,11 +1234,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         case 'price_desc':
           return priceB - priceA;
         case 'best_selling':
-          return b.sales_count - a.sales_count || b.id - a.id;
+          return pinA - pinB || b.sales_count - a.sales_count || b.id - a.id;
         case 'popular':
-          return b.views_count - a.views_count || b.sales_count - a.sales_count;
+          return pinA - pinB || b.views_count - a.views_count || b.sales_count - a.sales_count;
         default:
-          return b.created_at.localeCompare(a.created_at) || b.id - a.id;
+          return pinA - pinB || b.created_at.localeCompare(a.created_at) || b.id - a.id;
       }
     });
 
@@ -1243,7 +1309,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         'new_review',
         `تقييم جديد بانتظار المراجعة — ${found.name}`,
         `${customerName} أضاف تقييم ${ratingNum}/5 نجوم لمنتج ${found.name}.`,
-        '/admin/reviews'
+        `/admin/reviews?review=${created.id}`
       );
       logActivity(db, null, customerName, 'review_submitted', 'review', String(created.id), `${found.name} (${ratingNum}/5)`);
       saveDb(db);
@@ -1549,7 +1615,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
               'low_stock',
               'Low Stock Alert',
               `${item.name} (${item.sku}) has ${newStock} unit(s) left.`,
-              '/admin/inventory'
+              `/admin/inventory?search=${encodeURIComponent(item.sku)}`
             );
           }
         }
@@ -1612,7 +1678,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         'new_order',
         `New Order ${orderNumber}`,
         `${customerName} placed an order for ${totalAmount.toLocaleString()} EGP (${planText}) via ${paymentMethod.toUpperCase()}.`,
-        '/admin/orders'
+        `/admin/orders?order=${encodeURIComponent(orderNumber)}`
       );
       logActivity(
         db,
@@ -1735,7 +1801,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       'payment_proof_resubmitted',
       `Payment Proof Resubmitted (${existing.order_number})`,
       `${existing.customer_name} uploaded a replacement payment proof for review.`,
-      '/admin/orders'
+      `/admin/orders?order=${encodeURIComponent(existing.order_number)}`
     );
     logActivity(
       db,
@@ -1926,6 +1992,12 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         main_image: p.main_image,
       }));
 
+    if (pruneOrphanedNotificationsLocal(db)) {
+      saveDb(db);
+    }
+    const overviewPerms = resolveEffectivePermissions(auth.session.role);
+    const notifSummary = buildNotificationsPayload(db.notifications, overviewPerms, 30);
+
     return jsonRes({
       kpis: {
         totalSales,
@@ -1946,18 +2018,75 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       bestSellingProducts,
       lowStockAlerts,
       recentActivities: db.activityLogs.slice(0, 10),
-      notifications: db.notifications.slice(0, 15),
+      notifications: notifSummary.notifications,
+      unreadNotificationsCount: notifSummary.unreadCount,
     });
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/notifications') {
+    const auth = requireAdminSession(db, headers);
+    if ('errorResponse' in auth) return auth.errorResponse;
+    if (pruneOrphanedNotificationsLocal(db)) {
+      saveDb(db);
+    }
+    const perms = resolveEffectivePermissions(auth.session.role);
+    return jsonRes(buildNotificationsPayload(db.notifications, perms, 50));
   }
 
   if (method === 'POST' && pathname === '/api/admin/notifications/read') {
     const auth = requireAdminSession(db, headers);
     if ('errorResponse' in auth) return auth.errorResponse;
-    db.notifications.forEach((n) => {
-      n.is_read = 1;
-    });
+    pruneOrphanedNotificationsLocal(db);
+    const perms = resolveEffectivePermissions(auth.session.role);
+    const b = await readJsonBody(init);
+    const singleId = b.id !== undefined && b.id !== null ? Number(b.id) : null;
+    const desiredRead = b.isRead === false ? 0 : 1;
+    const categoryFilter = typeof b.category === 'string' && b.category !== 'all' ? b.category : null;
+
+    if (singleId && Number.isFinite(singleId)) {
+      const target = db.notifications.find((n) => n.id === singleId);
+      if (target && canViewNotification(target, perms)) {
+        target.is_read = desiredRead;
+      }
+    } else {
+      db.notifications.forEach((n) => {
+        if (!canViewNotification(n, perms)) return;
+        if (categoryFilter && getNotificationCategory(n.type, n.link) !== categoryFilter) return;
+        n.is_read = desiredRead;
+      });
+    }
     saveDb(db);
-    return jsonRes({ success: true });
+    return jsonRes({ success: true, ...buildNotificationsPayload(db.notifications, perms, 50) });
+  }
+
+  const notifDeleteMatch = pathname.match(/^\/api\/admin\/notifications\/(\d+)$/);
+  if (method === 'DELETE' && notifDeleteMatch) {
+    const auth = requireAdminSession(db, headers);
+    if ('errorResponse' in auth) return auth.errorResponse;
+    const perms = resolveEffectivePermissions(auth.session.role);
+    const notifId = Number(notifDeleteMatch[1]);
+    const target = db.notifications.find((n) => n.id === notifId);
+    if (target && canViewNotification(target, perms)) {
+      db.notifications = db.notifications.filter((n) => n.id !== notifId);
+    }
+    pruneOrphanedNotificationsLocal(db);
+    saveDb(db);
+    return jsonRes({ success: true, ...buildNotificationsPayload(db.notifications, perms, 50) });
+  }
+
+  if (method === 'DELETE' && pathname === '/api/admin/notifications') {
+    const auth = requireAdminSession(db, headers);
+    if ('errorResponse' in auth) return auth.errorResponse;
+    const perms = resolveEffectivePermissions(auth.session.role);
+    const scope = (urlObj.searchParams.get('scope') || 'read').toLowerCase();
+    db.notifications = db.notifications.filter((n) => {
+      if (!canViewNotification(n, perms)) return true;
+      if (scope === 'all') return false;
+      return !n.is_read;
+    });
+    pruneOrphanedNotificationsLocal(db);
+    saveDb(db);
+    return jsonRes({ success: true, ...buildNotificationsPayload(db.notifications, perms, 50) });
   }
 
   // ==========================================
@@ -2042,7 +2171,13 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         }
       });
     } else if (action === 'delete') {
+      const deletedProducts = db.products.filter((p) => ids.includes(p.id));
       db.products = db.products.filter((p) => !ids.includes(p.id));
+      if (deletedProducts.length > 0) {
+        db.notifications = db.notifications.filter(
+          (n) => !deletedProducts.some((dp) => notificationMatchesProduct(n, dp.sku, dp.name))
+        );
+      }
     } else {
       return jsonRes({ error: 'Invalid bulk action.' }, 400);
     }
@@ -2301,6 +2436,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       const existing = db.products.find((p) => p.id === id);
       if (!existing) return jsonRes({ error: 'Product not found.' }, 404);
       db.products = db.products.filter((p) => p.id !== id);
+      db.notifications = db.notifications.filter((n) => !notificationMatchesProduct(n, existing.sku, existing.name));
       logActivity(
         db,
         auth.session.userId,
@@ -2663,15 +2799,13 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const currentTrackingCode = String(existing.tracking_code || '').trim();
 
     if (includedTrackingLink) {
-      if (existing.order_status !== 'shipped' && existing.order_status !== 'out_for_delivery') {
+      if (
+        existing.order_status !== 'shipped' &&
+        existing.order_status !== 'out_for_delivery' &&
+        existing.order_status !== 'delivered'
+      ) {
         return jsonRes(
-          { error: 'Tracking links cannot be sent before the order status is saved as Shipped or Out for Delivery.' },
-          400
-        );
-      }
-      if (currentTrackingCode.length < 3) {
-        return jsonRes(
-          { error: 'A valid courier tracking code must be saved on the order before sending a tracking link.' },
+          { error: 'Tracking links cannot be sent before the order status is saved as Handed Over to Carrier.' },
           400
         );
       }
@@ -2712,12 +2846,16 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
 
       const priorSameStage = existingLogs.filter((l) => l.stage === stage);
       if (priorSameStage.length > 0) {
-        const canSendTrackingFollowUp =
+        const canSendLinkFollowUp =
           (stage === 'shipped' || stage === 'out_for_delivery') &&
           includedTrackingLink &&
           !priorSameStage.some((l) => l.included_tracking_link);
+        const canSendShipmentCodeFollowUp =
+          (stage === 'shipped' || stage === 'out_for_delivery') &&
+          currentTrackingCode.length >= 2 &&
+          !priorSameStage.some((l) => String(l.tracking_code_at_send || '').trim().length >= 2);
 
-        if (!canSendTrackingFollowUp) {
+        if (!canSendLinkFollowUp && !canSendShipmentCodeFollowUp) {
           return jsonRes(
             { error: `A WhatsApp notification for stage "${stage}" has already been sent for order ${existing.order_number}.` },
             409
@@ -3239,6 +3377,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       const orderNumber = existing.order_number;
       const customerId = existing.customer_id;
       db.orders = db.orders.filter((o) => o.id !== id);
+      db.notifications = db.notifications.filter((n) => !notificationMatchesOrder(n, orderNumber, id));
       recalculateCustomerStats(db, customerId);
       logActivity(
         db,
@@ -3814,7 +3953,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
 
     if (method === 'DELETE') {
       if (!existing) return jsonRes({ error: 'Review not found.' }, 404);
+      const reviewProd = db.products.find((p) => p.id === existing.product_id);
       db.reviews = db.reviews.filter((r) => r.id !== id);
+      db.notifications = db.notifications.filter(
+        (n) => !notificationMatchesReview(n, id, existing.customer_name, reviewProd?.name || existing.product_name)
+      );
       logActivity(db, auth.session.userId, auth.session.name, 'review_deleted', 'review', String(id), `${existing.customer_name} (${existing.rating}/5)`);
       saveDb(db);
       const counts = {

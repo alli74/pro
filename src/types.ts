@@ -579,6 +579,8 @@ export interface AdminUser {
   last_login_at: string | null;
 }
 
+export type NotificationCategory = 'orders' | 'inventory' | 'reviews' | 'other';
+
 export interface NotificationItem {
   id: number;
   type: string;
@@ -587,6 +589,20 @@ export interface NotificationItem {
   link: string;
   is_read: number;
   created_at: string;
+}
+
+export interface AdminNotificationsResponse {
+  notifications: NotificationItem[];
+  unreadCount: number;
+  totalCount: number;
+  counts: {
+    all: number;
+    unread: number;
+    orders: number;
+    inventory: number;
+    reviews: number;
+    other: number;
+  };
 }
 
 export interface ActivityLog {

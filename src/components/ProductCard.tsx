@@ -7,10 +7,15 @@ import { ResilientImage } from './ResilientImage';
 
 export function ProductCard({ product }: { product: Product }) {
   const { navigate, addToCart, toggleWishlist, isWishlisted, settings, lang, t } = useStore();
+  const isFlagshipCustom = product.slug === 'custom-your-figurine';
   const localizedProduct = getLocalizedProductText(product, lang);
   const localizedCatName = product.category_name
     ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang).name
-    : t('collectibleFallback');
+    : isFlagshipCustom
+      ? lang === 'ar'
+        ? 'تصميم خاص بك'
+        : 'Bespoke Studio'
+      : t('collectibleFallback');
 
   const wishlisted = isWishlisted(product.id);
   const hasDiscount = product.sale_price !== null && product.sale_price < product.regular_price;
@@ -21,6 +26,7 @@ export function ProductCard({ product }: { product: Product }) {
 
   let statusLabel = '';
   if (product.stock_quantity <= 0) statusLabel = t('statusOutOfStock');
+  else if (isFlagshipCustom) statusLabel = lang === 'ar' ? 'المنتج الرئيسي' : 'FLAGSHIP CUSTOM';
   else if (product.stock_quantity <= product.low_stock_threshold) statusLabel = t('statusLimited');
   else if (product.is_best_seller) statusLabel = t('statusBestSeller');
   else if (product.is_new_arrival) statusLabel = t('statusNewArrival');
@@ -57,9 +63,11 @@ export function ProductCard({ product }: { product: Product }) {
             className={`pointer-events-none absolute top-3 start-3 text-[10px] font-mono uppercase tracking-[0.16em] ${
               product.stock_quantity <= 0
                 ? 'text-red-600'
-                : product.stock_quantity <= product.low_stock_threshold
-                  ? 'text-[var(--brand-accent)]'
-                  : 'text-neutral-500'
+                : isFlagshipCustom
+                  ? 'text-[var(--brand-accent)] font-semibold'
+                  : product.stock_quantity <= product.low_stock_threshold
+                    ? 'text-[var(--brand-accent)]'
+                    : 'text-neutral-500'
             }`}
           >
             {statusLabel}

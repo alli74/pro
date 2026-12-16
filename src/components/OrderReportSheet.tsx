@@ -430,12 +430,14 @@ export function OrderReportSheet({
                   <strong style={{ fontFamily: 'JetBrains Mono, monospace', fontWeight: 800 }}>{order.transaction_ref}</strong>
                 </div>
               )}
-              <div>
-                <span style={{ fontWeight: 600 }}>{t('trackCarrierLabel')}: </span>
-                <strong style={{ fontWeight: 800 }}>
-                  {order.shipping_carrier || 'Bosta'}
-                </strong>
-              </div>
+              {order.shipping_carrier && (
+                <div>
+                  <span style={{ fontWeight: 600 }}>{t('trackCarrierLabel')}: </span>
+                  <strong style={{ fontWeight: 800 }}>
+                    {order.shipping_carrier}
+                  </strong>
+                </div>
+              )}
               {order.tracking_code && (
                 <div>
                   <span style={{ fontWeight: 600 }}>{t('trackWaybillLabel')}: </span>

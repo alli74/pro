@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -129,7 +129,7 @@ function csvEscape(value: string | number | null | undefined): string {
 export function AdminOrders() {
   const { adminFetch } = useAdminApi();
   const { can } = useAdminPermissions();
-  const { showToast, refreshStore, lang, t, products: storeProducts, settings } = useStore();
+  const { showToast, refreshStore, lang, t, products: storeProducts, settings, route } = useStore();
   const isAr = lang === 'ar';
   const cur = t('currency');
   const canCreate = can('orders.create');
@@ -177,6 +177,8 @@ export function AdminOrders() {
   const [deleteTargetOrder, setDeleteTargetOrder] = useState<Order | null>(null);
   const [confirmTestDelete, setConfirmTestDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const pendingDeepLinkOrderRef = useRef<string | null>(null);
+  const lastConsumedRouteRef = useRef<string>('');
 
   // Explicit Save Draft States (NEVER overwritten by background polling)
   const [editingOrderBody, setEditingOrderBody] = useState(false);
@@ -282,6 +284,25 @@ export function AdminOrders() {
     },
     [adminFetch, canCustomersView, dateFrom, dateTo, page, paymentFilter, paymentStatusFilter, search, showToast, sortBy, statusFilter]
   );
+
+  useEffect(() => {
+    if (route === lastConsumedRouteRef.current) return;
+    const qIdx = route.indexOf('?');
+    if (qIdx === -1) return;
+    const params = new URLSearchParams(route.slice(qIdx + 1));
+    const targetOrder = (params.get('order') || '').trim();
+    if (!targetOrder) return;
+    lastConsumedRouteRef.current = route;
+    pendingDeepLinkOrderRef.current = targetOrder.toUpperCase();
+    setStatusFilter('all');
+    setPaymentStatusFilter('all');
+    setPaymentFilter('all');
+    setVoiceFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setPage(1);
+    setSearch(targetOrder);
+  }, [route]);
 
   useEffect(() => {
     setPage(1);
@@ -413,7 +434,7 @@ export function AdminOrders() {
   const syncDraftsFromOrder = (ord: Order) => {
     setEditingOrderBody(false);
     setInternalNotes(ord.internal_notes || '');
-    setShippingCarrier(ord.shipping_carrier || 'Bosta');
+    setShippingCarrier(ord.shipping_carrier || '');
     setTrackingCode(ord.tracking_code || '');
     setTrackingNote(ord.tracking_note || '');
     setDraftOrderStatus(ord.order_status);
@@ -457,10 +478,20 @@ export function AdminOrders() {
     setRefundReasonInput(ord.refund_reason || '');
   };
 
-  const openOrder = (ord: Order) => {
+  const openOrder = useCallback((ord: Order) => {
     setSelectedOrder(ord);
     syncDraftsFromOrder(ord);
-  };
+  }, []);
+
+  useEffect(() => {
+    const targetCode = pendingDeepLinkOrderRef.current;
+    if (!targetCode || orders.length === 0) return;
+    const match = orders.find((o) => String(o.order_number || '').trim().toUpperCase() === targetCode);
+    if (match) {
+      pendingDeepLinkOrderRef.current = null;
+      openOrder(match);
+    }
+  }, [orders, openOrder]);
 
   const editedSubtotal = useMemo(
     () => draftItems.reduce((s, it) => s + it.unit_price * it.quantity, 0),
@@ -1943,15 +1974,22 @@ export function AdminOrders() {
                 </div>
               )}
 
-              {/* Tracking & Carrier Panel */}
+              {/* Studio-Owned Tracking & Carrier Handover Panel */}
               {canEdit && (
-                <div className="p-4 rounded-xl border border-zinc-200 space-y-3 no-print">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-zinc-950 flex items-center gap-1.5">
-                      <Truck className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'مراحل تجهيز وتتبع الطلب' : 'Order Tracking & Fulfillment Stage'}</span>
-                    </p>
-                    <span className="text-[11px] font-semibold text-zinc-600">
+                <div className="p-4 rounded-xl border border-zinc-200 space-y-3.5 no-print">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-zinc-950 flex items-center gap-1.5">
+                        <Truck className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'مراحل تتبع الاستوديو والتسليم لشركة الشحن' : 'Studio Tracking & Carrier Handover'}</span>
+                      </p>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">
+                        {isAr
+                          ? 'آخر مرحلة تظهر للعميل هي «تم التسليم لشركة الشحن»، مع إمكانية إضافة رقم الشحنة أو تركه فارغاً.'
+                          : 'Customer tracking ends at Handed Over to Carrier, with an optional shipment number.'}
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-semibold text-zinc-700">
                       {getOrderStatusLabel(draftOrderStatus, lang)}
                     </span>
                   </div>
@@ -1959,14 +1997,16 @@ export function AdminOrders() {
                   <div className="flex flex-wrap gap-2">
                     {(
                       [
-                        { status: 'processing', label: isAr ? 'تحت التجهيز' : 'Under Preparation' },
-                        { status: 'ready_for_shipping', label: isAr ? 'تم التجهيز' : 'Prepared & Ready' },
-                        { status: 'shipped', label: isAr ? 'تم الشحن' : 'Shipped' },
-                        { status: 'out_for_delivery', label: isAr ? 'خرج للتوصيل' : 'Out for Delivery' },
-                        { status: 'delivered', label: isAr ? 'تم التوصيل' : 'Delivered' },
+                        { status: 'paid', label: isAr ? '02 · تم تأكيد الطلب' : '02 · Confirmed' },
+                        { status: 'processing', label: isAr ? '03 · جاري التنفيذ' : '03 · In Production' },
+                        { status: 'ready_for_shipping', label: isAr ? '04 · تم التغليف' : '04 · Packed' },
+                        { status: 'shipped', label: isAr ? '05 · تم التسليم لشركة الشحن' : '05 · Handed to Carrier' },
                       ] as const
                     ).map((btn) => {
-                      const active = draftOrderStatus === btn.status;
+                      const active =
+                        draftOrderStatus === btn.status ||
+                        (btn.status === 'shipped' &&
+                          (draftOrderStatus === 'out_for_delivery' || draftOrderStatus === 'delivered'));
                       return (
                         <button
                           key={btn.status}
@@ -1986,27 +2026,69 @@ export function AdminOrders() {
                   </div>
 
                   <div className="grid sm:grid-cols-3 gap-2.5 pt-1">
-                    <input
-                      type="text"
-                      value={shippingCarrier}
-                      onChange={(e) => setShippingCarrier(e.target.value)}
-                      placeholder={isAr ? 'شركة الشحن: بوسطة (Bosta)' : 'Shipping carrier: Bosta'}
-                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                    />
-                    <input
-                      type="text"
-                      value={trackingCode}
-                      onChange={(e) => setTrackingCode(e.target.value)}
-                      placeholder={isAr ? 'رقم التتبع / البوليصة' : 'Tracking / Waybill code'}
-                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs font-mono text-zinc-950"
-                    />
-                    <input
-                      type="text"
-                      value={trackingNote}
-                      onChange={(e) => setTrackingNote(e.target.value)}
-                      placeholder={isAr ? 'ملاحظة للعميل في التتبع' : 'Customer tracking note'}
-                      className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
-                    />
+                    <div>
+                      <label className="block text-[10px] font-semibold text-zinc-500 mb-1">
+                        {isAr ? 'رقم الشحنة للعميل (اختياري)' : 'Shipment Number (Optional)'}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={trackingCode}
+                          onChange={(e) => setTrackingCode(e.target.value)}
+                          placeholder={isAr ? 'اتركه فارغاً أو أضف الرقم' : 'Leave blank or enter number'}
+                          dir="ltr"
+                          className="w-full h-9 px-3 pe-7 rounded-lg border border-zinc-300 bg-white text-xs font-mono text-zinc-950"
+                        />
+                        {trackingCode && (
+                          <button
+                            type="button"
+                            onClick={() => setTrackingCode('')}
+                            aria-label={isAr ? 'مسح رقم الشحنة' : 'Clear shipment number'}
+                            className="absolute end-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-800 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-semibold text-zinc-500 mb-1">
+                        {isAr ? 'شركة الشحن (اختياري)' : 'Shipping Carrier (Optional)'}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={shippingCarrier}
+                          onChange={(e) => setShippingCarrier(e.target.value)}
+                          placeholder={isAr ? 'اختياري (مثال: بوسطة)' : 'Optional (e.g. Bosta)'}
+                          className="w-full h-9 px-3 pe-7 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                        />
+                        {shippingCarrier && (
+                          <button
+                            type="button"
+                            onClick={() => setShippingCarrier('')}
+                            aria-label={isAr ? 'مسح شركة الشحن' : 'Clear carrier'}
+                            className="absolute end-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-800 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-semibold text-zinc-500 mb-1">
+                        {isAr ? 'ملاحظة للعميل (اختياري)' : 'Customer Note (Optional)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={trackingNote}
+                        onChange={(e) => setTrackingNote(e.target.value)}
+                        placeholder={isAr ? 'تظهر في صفحة التتبع' : 'Shown on tracking page'}
+                        className="w-full h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -2018,7 +2100,7 @@ export function AdminOrders() {
                     {canEdit && (
                       <div>
                         <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                          {isAr ? 'حالة الطلب الكاملة' : 'Order Status'}
+                          {isAr ? 'حالة الطلب' : 'Order Status'}
                         </label>
                         <select
                           value={draftOrderStatus}
@@ -2026,11 +2108,25 @@ export function AdminOrders() {
                           disabled={updating}
                           className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
                         >
-                          {ORDER_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {getOrderStatusLabel(st, lang)}
+                          <optgroup label={isAr ? 'مراحل تتبع الاستوديو (تظهر للعميل)' : 'Studio Tracking Stages (Customer-Facing)'}>
+                            {(['new', 'pending_payment', 'payment_pending_verification', 'paid', 'processing', 'ready_for_shipping', 'shipped'] as OrderStatus[]).map((st) => (
+                              <option key={st} value={st}>
+                                {getOrderStatusLabel(st, lang)}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label={isAr ? 'إغلاق داخلي وحالات خاصة' : 'Internal Closure & Exceptions'}>
+                            {draftOrderStatus === 'out_for_delivery' && (
+                              <option value="out_for_delivery">
+                                {getOrderStatusLabel('out_for_delivery', lang)}
+                              </option>
+                            )}
+                            <option value="delivered">
+                              {isAr ? 'مكتمل (إغلاق داخلي / تحصيل)' : 'Completed (Internal / Settled)'}
                             </option>
-                          ))}
+                            <option value="cancelled">{getOrderStatusLabel('cancelled', lang)}</option>
+                            <option value="refunded">{getOrderStatusLabel('refunded', lang)}</option>
+                          </optgroup>
                         </select>
                       </div>
                     )}
