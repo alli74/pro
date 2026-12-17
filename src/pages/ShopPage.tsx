@@ -3,7 +3,7 @@ import { ArrowUpRight, Filter, Search, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
-import { ResilientImage } from '../components/ResilientImage';
+import { MatchedProductThumb } from '../components/MatchedProductThumb';
 import { HighlightText, saveRecentSearch } from '../components/SearchOverlay';
 import { getLocalizedCategoryText, getLocalizedProductText } from '../i18n';
 import { getKeywordSuggestions, getProductSuggestions, scoreProductMatch } from '../utils/searchEngine';
@@ -569,9 +569,11 @@ export function ShopPage() {
                             }}
                             className="w-full flex items-center gap-3 py-2.5 px-1 hover:bg-[#F7F8FA] text-start transition-colors cursor-pointer"
                           >
-                            <div className="w-12 h-12 p-1 bg-[#F4F5F7] border border-black/[0.05] overflow-hidden shrink-0">
-                              <ResilientImage src={p.main_image} alt={localized.name} seamless className="w-full h-full object-contain" />
-                            </div>
+                            <MatchedProductThumb
+                              src={p.main_image}
+                              alt={localized.name}
+                              className="w-12 h-12 p-1 border border-black/[0.06] overflow-hidden shrink-0"
+                            />
                             <div className="flex-1 min-w-0">
                               <p className="text-xs font-medium text-[#111111] truncate">
                                 <HighlightText text={localized.name} query={search} />

@@ -4,9 +4,11 @@ import type { Product } from '../types';
 import { useStore } from '../context/StoreContext';
 import { getLocalizedCategoryText, getLocalizedProductText } from '../i18n';
 import { ResilientImage } from './ResilientImage';
+import { useProductImageBackground } from '../utils/imageBgSampler';
 
 export function ProductCard({ product }: { product: Product }) {
   const { navigate, addToCart, toggleWishlist, isWishlisted, settings, lang, t } = useStore();
+  const { match: bgMatch, handleSampled, stageStyle } = useProductImageBackground(product.main_image);
   const isFlagshipCustom = product.slug === 'custom-your-figurine';
   const localizedProduct = getLocalizedProductText(product, lang);
   const localizedCatName = product.category_name
@@ -39,20 +41,23 @@ export function ProductCard({ product }: { product: Product }) {
     navigate(productHref);
   };
 
+  const isDarkStage = Boolean(bgMatch?.isDark);
+
   return (
-    <article className="group flex flex-col bg-[#F4F5F7] border border-black/[0.05] transition-colors hover:border-black/[0.12]">
-      {/* Seamless Studio Gallery Stage — Zero background seam across all product images */}
-      <div className="relative aspect-square bg-[#F4F5F7] overflow-hidden">
+    <article className="group flex flex-col bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14]">
+      {/* Exact Per-Product Matched Background Stage — blends seamlessly with each product image's own original background */}
+      <div className="relative aspect-square overflow-hidden" style={stageStyle}>
         <a
           href={productHref}
           onClick={handleProductNav}
-          className="w-full h-full flex items-center justify-center p-4 sm:p-5 bg-[#F4F5F7] focus-visible:outline-[#111111]"
+          className="w-full h-full flex items-center justify-center p-4 sm:p-5 focus-visible:outline-[#111111]"
           aria-label={localizedProduct.name}
         >
           <ResilientImage
             src={product.main_image}
             alt={`${localizedProduct.name}, ${localizedCatName}`}
             seamless
+            onBackgroundSampled={handleSampled}
             className="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
           />
         </a>
@@ -62,12 +67,16 @@ export function ProductCard({ product }: { product: Product }) {
           <span
             className={`pointer-events-none absolute top-3 start-3 text-[10px] font-mono uppercase tracking-[0.16em] ${
               product.stock_quantity <= 0
-                ? 'text-red-600'
+                ? isDarkStage
+                  ? 'text-red-300'
+                  : 'text-red-600'
                 : isFlagshipCustom
                   ? 'text-[var(--brand-accent)] font-semibold'
                   : product.stock_quantity <= product.low_stock_threshold
                     ? 'text-[var(--brand-accent)]'
-                    : 'text-neutral-500'
+                    : isDarkStage
+                      ? 'text-white/80'
+                      : 'text-neutral-500'
             }`}
           >
             {statusLabel}
@@ -83,7 +92,11 @@ export function ProductCard({ product }: { product: Product }) {
           }}
           aria-label={t('navWishlist')}
           className={`absolute top-2.5 end-2.5 w-8 h-8 flex items-center justify-center transition-colors cursor-pointer ${
-            wishlisted ? 'text-[var(--brand-accent)]' : 'text-neutral-500 hover:text-[#111111]'
+            wishlisted
+              ? 'text-[var(--brand-accent)]'
+              : isDarkStage
+                ? 'text-white/80 hover:text-white'
+                : 'text-neutral-500 hover:text-[#111111]'
           }`}
         >
           <Heart className={`w-[17px] h-[17px] ${wishlisted ? 'fill-current' : ''}`} strokeWidth={1.45} />
@@ -119,8 +132,8 @@ export function ProductCard({ product }: { product: Product }) {
         </button>
       </div>
 
-      {/* Seamless Unified Card Meta */}
-      <div className="px-3.5 sm:px-4 pt-3 pb-4 flex flex-col gap-1 bg-[#F4F5F7]">
+      {/* Crisp Editorial Card Meta */}
+      <div className="px-3.5 sm:px-4 pt-3 pb-4 flex flex-col gap-1 bg-white border-t border-black/[0.04]">
         <div className="flex items-baseline justify-between gap-2 min-w-0">
           <a href={productHref} onClick={handleProductNav} className="text-start flex-1 min-w-0">
             <h3

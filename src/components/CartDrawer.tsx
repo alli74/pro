@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { ResilientImage } from './ResilientImage';
+import { MatchedProductThumb } from './MatchedProductThumb';
 
 export function CartDrawer() {
   const {
@@ -117,16 +117,16 @@ export function CartDrawer() {
           ) : (
             cart.map((item) => (
               <div key={`${item.productId}-${item.variantLabel || 'default'}`} className="py-5 flex gap-4">
-                <button
-                  type="button"
+                <MatchedProductThumb
+                  asButton
+                  src={item.image}
+                  alt={item.name}
                   onClick={() => {
                     setCartDrawerOpen(false);
                     navigate(`/product/${item.slug}`);
                   }}
-                  className="w-20 h-20 p-1.5 rounded-none bg-[#F4F5F7] border border-black/[0.05] overflow-hidden shrink-0 cursor-pointer"
-                >
-                  <ResilientImage src={item.image} alt={item.name} seamless className="w-full h-full object-contain" />
-                </button>
+                  className="w-20 h-20 p-1.5 rounded-none border border-black/[0.06] overflow-hidden shrink-0 cursor-pointer"
+                />
 
                 <div className="flex-1 min-w-0 flex flex-col justify-between">
                   <div>

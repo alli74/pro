@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, ShoppingBag, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { ResilientImage } from './ResilientImage';
+import { MatchedProductThumb } from './MatchedProductThumb';
 
 const AUTO_DISMISS_MS = 4600;
 
@@ -90,21 +90,16 @@ export function CartSidebarNotification() {
 
       {/* Product Preview Row */}
       <div className="p-4 flex items-center gap-3.5">
-        <button
-          type="button"
+        <MatchedProductThumb
+          asButton
+          src={cartNotification.image}
+          alt={cartNotification.name}
           onClick={() => {
             dismissCartNotification();
             navigate(`/product/${cartNotification.slug}`);
           }}
-          className="w-16 h-16 p-1 rounded-none bg-[#F4F5F7] border border-black/[0.05] overflow-hidden shrink-0 cursor-pointer"
-        >
-          <ResilientImage
-            src={cartNotification.image}
-            alt={cartNotification.name}
-            seamless
-            className="w-full h-full object-contain"
-          />
-        </button>
+          className="w-16 h-16 p-1 rounded-none border border-black/[0.06] overflow-hidden shrink-0 cursor-pointer"
+        />
 
         <div className="flex-1 min-w-0 space-y-1">
           <button

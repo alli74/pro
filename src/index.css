@@ -216,10 +216,10 @@ html[dir='rtl'] .cart-sidebar-progress-bar {
   will-change: transform;
 }
 
-/* Seamless studio product cutout blending on light #F4F5F7 gallery stages */
+/* Keep product photographs 100% faithful to their original colors, lighting, and quality */
 .studio-seamless-photo {
-  mix-blend-mode: multiply;
-  filter: brightness(1.06) contrast(1.07);
+  mix-blend-mode: normal;
+  filter: none;
 }
 
 .studio-seamless-png {

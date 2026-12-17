@@ -614,8 +614,8 @@ function createSeedDatabase(): StoreDatabase {
     nextIds: {
       user: 1,
       category: 6,
-      product: 14,
-      productImage: 15,
+      product: 15,
+      productImage: 21,
       productVariant: 27,
       customer: 1,
       order: 1,
@@ -847,6 +847,38 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
                 dirty = true;
               }
             }
+          }
+        }
+        if (Array.isArray(parsed.products) && !parsed.products.some((p) => p.slug === 'safi')) {
+          const safiTemplate = createInitialProducts(nowIso()).find((p) => p.slug === 'safi');
+          if (safiTemplate) {
+            const maxProdId = parsed.products.reduce((m, p) => Math.max(m, Number(p.id || 0)), 0);
+            const maxImgId = parsed.products.reduce(
+              (m, p) => Math.max(m, ...(p.images || []).map((im) => Number(im.id || 0))),
+              0
+            );
+            const newProdId = Math.max(14, Number(parsed.nextIds?.product || 14), maxProdId + 1);
+            let nextImgId = Math.max(15, Number(parsed.nextIds?.productImage || 15), maxImgId + 1);
+            const insertedSafi: Product = {
+              ...safiTemplate,
+              id: newProdId,
+              images: (safiTemplate.images || []).map((im) => ({
+                ...im,
+                id: nextImgId++,
+                product_id: newProdId,
+              })),
+            };
+            const flagshipIdx = parsed.products.findIndex((p) => p.slug === 'custom-your-figurine');
+            if (flagshipIdx >= 0) {
+              parsed.products.splice(flagshipIdx + 1, 0, insertedSafi);
+            } else {
+              parsed.products.unshift(insertedSafi);
+            }
+            if (parsed.nextIds) {
+              parsed.nextIds.product = Math.max(Number(parsed.nextIds.product || 1), newProdId + 1);
+              parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+            }
+            dirty = true;
           }
         }
         if (Array.isArray(parsed.products)) {

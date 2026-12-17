@@ -16,7 +16,7 @@ import {
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
-import { ResilientImage } from '../components/ResilientImage';
+import { MatchedProductThumb } from '../components/MatchedProductThumb';
 import { getGovernorateLabel, getLocalizedCmsPage, getOrderStatusLabel, getPaymentStatusLabel } from '../i18n';
 import { getPolicyFaqItems } from '../utils/seo';
 import { buildCustomerFollowUpWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
@@ -672,9 +672,11 @@ export function TrackOrderPage() {
                 {order.items.map((item) => (
                   <div key={item.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 p-1 bg-[#F4F5F7] border border-black/[0.05] overflow-hidden shrink-0">
-                        <ResilientImage src={item.product_image} alt={item.product_name} seamless className="w-full h-full object-contain" />
-                      </div>
+                      <MatchedProductThumb
+                        src={item.product_image}
+                        alt={item.product_name}
+                        className="w-11 h-11 p-1 border border-black/[0.06] overflow-hidden shrink-0"
+                      />
                       <div className="min-w-0">
                         <p className="font-medium text-[#111111] truncate">{item.product_name}</p>
                         <p className="text-[11px] text-neutral-500 tabular-nums">
@@ -940,16 +942,11 @@ export function CmsPageView({ slug }: { slug: string }) {
       </header>
 
       {page.hero_image_url && (
-        <div className="aspect-[16/9] max-h-[380px] w-full rounded-none overflow-hidden bg-[#F4F5F7] border border-black/[0.05] p-4 flex items-center justify-center">
-          <ResilientImage
-            src={page.hero_image_url}
-            alt={`${localizedPage.title}, 2b SAYS`}
-            loading="eager"
-            fetchPriority="high"
-            seamless
-            className="w-full h-full object-contain"
-          />
-        </div>
+        <MatchedProductThumb
+          src={page.hero_image_url}
+          alt={`${localizedPage.title}, 2b SAYS`}
+          className="aspect-[16/9] max-h-[380px] w-full rounded-none overflow-hidden border border-black/[0.06] p-4 flex items-center justify-center"
+        />
       )}
 
       <section className="space-y-5">{renderMarkdownBlocks(localizedPage.body_markdown)}</section>

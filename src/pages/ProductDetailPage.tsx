@@ -5,6 +5,8 @@ import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
 import { ProductReviewsSection, StarDisplay } from '../components/ProductReviewsSection';
 import { ResilientImage } from '../components/ResilientImage';
+import { MatchedProductThumb } from '../components/MatchedProductThumb';
+import { useProductImageBackground } from '../utils/imageBgSampler';
 import { getLocalizedCategoryText, getLocalizedProductText } from '../i18n';
 import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
 import type { Product } from '../types';
@@ -103,6 +105,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [zoomOpen]);
+
+  const { handleSampled: handleActiveImageSampled, stageStyle: activeImageStageStyle } =
+    useProductImageBackground(activeImage);
 
   if (loading) {
     return (
@@ -246,12 +251,15 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       <div className="grid lg:grid-cols-12 gap-8 lg:gap-14 items-start">
         {/* Left Gallery */}
         <div className="lg:col-span-7 space-y-3 lg:sticky lg:top-24">
-          <div className="relative aspect-square rounded-none bg-[#F4F5F7] border border-black/[0.05] overflow-hidden group">
+          <div
+            className="relative aspect-square rounded-none border border-black/[0.06] overflow-hidden group"
+            style={activeImageStageStyle}
+          >
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
               aria-label="Zoom image"
-              className="w-full h-full flex items-center justify-center cursor-zoom-in p-4 sm:p-6 bg-[#F4F5F7]"
+              className="w-full h-full flex items-center justify-center cursor-zoom-in p-4 sm:p-6"
             >
               <ResilientImage
                 src={activeImage}
@@ -260,6 +268,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 fetchPriority="high"
                 decoding="sync"
                 seamless
+                onBackgroundSampled={handleActiveImageSampled}
                 className="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
               />
             </button>
@@ -276,18 +285,18 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           {gallery.length > 1 && (
             <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
               {gallery.map((imgUrl, idx) => (
-                <button
+                <MatchedProductThumb
                   key={idx}
-                  type="button"
+                  asButton
+                  src={imgUrl}
+                  alt={`${localizedProduct.name} ${idx + 1}`}
                   onClick={() => setActiveImage(imgUrl)}
-                  className={`w-20 sm:w-24 aspect-square p-1.5 shrink-0 rounded-none overflow-hidden border transition-colors cursor-pointer bg-[#F4F5F7] ${
+                  className={`w-20 sm:w-24 aspect-square p-1.5 shrink-0 rounded-none overflow-hidden border transition-colors cursor-pointer ${
                     activeImage === imgUrl
                       ? 'border-[#111111]'
-                      : 'border-black/[0.05] hover:border-neutral-300'
+                      : 'border-black/[0.06] hover:border-neutral-300'
                   }`}
-                >
-                  <ResilientImage src={imgUrl} alt={`${localizedProduct.name} ${idx + 1}`} seamless className="w-full h-full object-contain" />
-                </button>
+                />
               ))}
             </div>
           )}
@@ -633,7 +642,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             <X className="w-5 h-5" strokeWidth={1.4} />
           </button>
           <div
-            className="max-w-4xl max-h-[88vh] p-6 sm:p-8 rounded-none bg-[#F4F5F7] border border-black/[0.06] flex items-center justify-center"
+            className="max-w-4xl max-h-[88vh] p-6 sm:p-8 rounded-none border border-black/[0.06] flex items-center justify-center"
+            style={activeImageStageStyle}
             onClick={(e) => e.stopPropagation()}
           >
             <ResilientImage
@@ -641,6 +651,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               alt={localizedProduct.name}
               loading="eager"
               seamless
+              onBackgroundSampled={handleActiveImageSampled}
               className="max-w-full max-h-[78vh] object-contain"
             />
           </div>

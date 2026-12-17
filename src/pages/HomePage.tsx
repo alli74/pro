@@ -7,8 +7,45 @@ import { ResilientImage } from '../components/ResilientImage';
 import HeroFigurine3D from '../components/HeroFigurine3D';
 import { getLocalizedCategoryText, getLocalizedProductText, getLocalizedSectionText } from '../i18n';
 import { DEFAULT_STORE_SETTINGS, FIGURINE_IMAGES } from '../lib/localStoreSeed';
+import { useProductImageBackground } from '../utils/imageBgSampler';
 import { safeExternalHref } from '../utils/urlSafety';
 import type { HomepageSection } from '../types';
+
+function CategoryImageStage({
+  src,
+  alt,
+  indexLabel,
+  containerClassName,
+  imageClassName,
+}: {
+  src?: string | null;
+  alt: string;
+  indexLabel?: string;
+  containerClassName: string;
+  imageClassName: string;
+}) {
+  const { match, handleSampled, stageStyle } = useProductImageBackground(src);
+  return (
+    <div className={containerClassName} style={stageStyle}>
+      {indexLabel && (
+        <span
+          className={`absolute top-3 start-3 z-10 text-[10px] font-mono tabular-nums ${
+            match?.isDark ? 'text-white/80' : 'text-neutral-500'
+          }`}
+        >
+          {indexLabel}
+        </span>
+      )}
+      <ResilientImage
+        src={src}
+        alt={alt}
+        seamless
+        onBackgroundSampled={handleSampled}
+        className={imageClassName}
+      />
+    </div>
+  );
+}
 
 export function HomePage() {
   const { homepageSections, categories, products, settings, navigate, showToast, openWhatsappNotice, lang, t } =
@@ -590,20 +627,16 @@ export function HomePage() {
                       key={cat.id}
                       href={catHref}
                       onClick={spaLink(catHref)}
-                      className="group flex flex-col bg-[#F4F5F7] border border-black/[0.05] transition-colors hover:border-black/[0.12]"
+                      className="group flex flex-col bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14]"
                     >
-                      <div className="relative aspect-square bg-[#F4F5F7] overflow-hidden flex items-center justify-center p-4 sm:p-5">
-                        <span className="absolute top-3 start-3 z-10 text-[10px] font-mono text-neutral-500 tabular-nums">
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                        <ResilientImage
-                          src={cat.image_url}
-                          alt={`${localizedCat.name}, 2b SAYS`}
-                          seamless
-                          className="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
-                        />
-                      </div>
-                      <div className="px-4 pt-3 pb-4 flex items-baseline justify-between gap-2 bg-[#F4F5F7]">
+                      <CategoryImageStage
+                        src={cat.image_url}
+                        alt={`${localizedCat.name}, 2b SAYS`}
+                        indexLabel={String(idx + 1).padStart(2, '0')}
+                        containerClassName="relative aspect-square overflow-hidden flex items-center justify-center p-4 sm:p-5"
+                        imageClassName="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
+                      />
+                      <div className="px-4 pt-3 pb-4 flex items-baseline justify-between gap-2 bg-white border-t border-black/[0.04]">
                         <div className="min-w-0">
                           <h3
                             className={`text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors truncate ${
@@ -645,7 +678,7 @@ export function HomePage() {
                     <a
                       href={kcHref}
                       onClick={spaLink(kcHref)}
-                      className="lg:col-span-4 group flex flex-col justify-between bg-[#F4F5F7] border border-black/[0.05] transition-colors hover:border-black/[0.12] p-6 sm:p-8"
+                      className="lg:col-span-4 group flex flex-col justify-between bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14] p-6 sm:p-8"
                     >
                       <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
                         <span>{lang === 'ar' ? 'إكسسوارات 3D' : '3D ACCESSORIES'}</span>
@@ -654,16 +687,14 @@ export function HomePage() {
                         )}
                       </div>
 
-                      <div className="my-5 sm:my-7 flex-1 flex items-center justify-center min-h-[240px] p-2 bg-[#F4F5F7] overflow-hidden">
-                        <ResilientImage
-                          src={keychainCat.image_url}
-                          alt={`${localizedKeychain.name}, 2b SAYS`}
-                          seamless
-                          className="max-h-[280px] w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1.5"
-                        />
-                      </div>
+                      <CategoryImageStage
+                        src={keychainCat.image_url}
+                        alt={`${localizedKeychain.name}, 2b SAYS`}
+                        containerClassName="my-5 sm:my-7 flex-1 flex items-center justify-center min-h-[240px] p-3 overflow-hidden"
+                        imageClassName="max-h-[280px] w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1.5"
+                      />
 
-                      <div className="space-y-4 pt-4 border-t border-neutral-300/70">
+                      <div className="space-y-4 pt-4 border-t border-neutral-200">
                         <div>
                           <h3
                             className={`font-display text-[#111111] ${

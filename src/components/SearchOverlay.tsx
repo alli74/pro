@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Clock, CornerDownLeft, FolderOpen, Search, ShoppingBag, Trash2, TrendingUp, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { ResilientImage } from './ResilientImage';
+import { MatchedProductThumb } from './MatchedProductThumb';
 import { getLocalizedCategoryText, getLocalizedProductText } from '../i18n';
 import {
   getHighlightSegments,
@@ -412,14 +412,11 @@ export function SearchOverlay({
                         isFocused ? 'bg-[#F7F8FA]' : 'hover:bg-[#F7F8FA]'
                       }`}
                     >
-                      <div className="w-16 h-16 p-1.5 rounded-none bg-[#F4F5F7] border border-black/[0.05] overflow-hidden shrink-0">
-                        <ResilientImage
-                          src={product.main_image}
-                          alt={localized.name}
-                          seamless
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
+                      <MatchedProductThumb
+                        src={product.main_image}
+                        alt={localized.name}
+                        className="w-16 h-16 p-1.5 rounded-none border border-black/[0.06] overflow-hidden shrink-0"
+                      />
 
                       <div className="flex-1 min-w-0 space-y-1">
                         <p className="text-[11px] text-neutral-500 truncate">

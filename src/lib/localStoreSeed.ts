@@ -30,6 +30,15 @@ export const KEYCHAIN_IMAGES = {
   hulk: '/src/assets/images/keychain_hulk_3d_1796422840730.jpg',
 } as const;
 
+export const SAFI_IMAGES = [
+  '/src/assets/images/product_safi_01.jpg',
+  '/src/assets/images/product_safi_02.jpg',
+  '/src/assets/images/product_safi_03.jpg',
+  '/src/assets/images/product_safi_04.jpg',
+  '/src/assets/images/product_safi_05.jpg',
+  '/src/assets/images/product_safi_06.jpg',
+] as const;
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
     storeName: '2b SAYS',
@@ -228,6 +237,46 @@ export function createInitialProducts(now: string): Product[] {
       tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
       sales_count: 240,
       views_count: 1450,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 14,
+      name: 'Safi',
+      slug: 'safi',
+      sku: '2BS-6641',
+      category_id: null,
+      short_description:
+        'A bespoke hand-finished 3D caricature figurine mounted magnetically on a sleek matte dark brown USB-C rechargeable talking base by 2b SAYS.',
+      full_description:
+        'Turn unforgettable moments into a one-of-a-kind luxury keepsake with this custom collectible talking figurine by 2b SAYS — TOYS & GAMES. Expertly sculpted to capture true-to-life facial identity, expressive hair details, and chic everyday styling, each figurine is finished in rich hand-painted tones and pairs effortlessly with our signature matte dark brown circular audio base.\n\nDesigned for both display and emotion, the figurine attaches seamlessly via a hidden dual neodymium magnetic mount—keeping it firmly upright while allowing effortless placement and removal. Press the tactile side button to play your personal voice message through the built-in high-clarity speaker, powered by an internal USB Type-C rechargeable battery for clean, cord-free enjoyment.',
+      regular_price: 1600,
+      sale_price: null,
+      stock_quantity: 1,
+      low_stock_threshold: 5,
+      status: 'published',
+      is_featured: 0,
+      is_new_arrival: 1,
+      is_best_seller: 0,
+      is_demo: 0,
+      main_image: SAFI_IMAGES[0],
+      images: SAFI_IMAGES.map((imageUrl, idx) => ({
+        id: 15 + idx,
+        product_id: 14,
+        image_url: imageUrl,
+        sort_order: idx,
+        is_primary: idx === 0 ? 1 : 0,
+      })),
+      variants: [],
+      specifications: [],
+      dimensions:
+        'Overall Assembled Size: 15.2 cm (H) × 12.6 cm (Ø) (152 × 126 mm) Figurine Size: 12.1 cm (H) × 5.5 cm (W) × 4.8 cm (D) (121 × 54.8 × 47.5 mm) Circular Audio Base: 12.6 cm (Diameter) × 3.1 cm (Height) (126 × 31 mm) Mounting: Dual flush neodymium magnetic mount (detachable & secure) Power & Audio: Built-in speaker, tactile side button, rechargeable via USB Type-C',
+      materials: 'PLA',
+      care_info:
+        "Gentle Cleaning: Dust lightly using a soft, dry microfiber cloth or a clean soft-bristle brush. Avoid water, alcohol, perfumes, or abrasive cleaners on both the figurine and the matte base. Keep Away from Heat & Sunlight: Display indoors away from direct sunlight, radiators, or high temperatures (above 45°C) to preserve the finish, colors, and structure. Safe USB-C Charging: Charge using a standard 5V / 1A USB Type-C cable and adapter. Do not press the play button or operate the device while the charger is connected, and unplug once charging is complete. Magnetic Handling: Lift and place the figurine gently straight up and down onto the magnetic base—avoid dropping or snapping it forcefully to protect the shoes and base surface. Moisture Protection: Keep the audio base, speaker perforations, and USB-C port completely dry at all times. Collectible Notice: This is a handcrafted decorative collectible, not a children's toy. Keep out of reach of small children due to delicate details and internal neodymium magnets.",
+      tags: [],
+      sales_count: 0,
+      views_count: 1,
       created_at: now,
       updated_at: now,
     },

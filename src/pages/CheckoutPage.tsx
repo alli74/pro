@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, CreditCard, ExternalLink, Image as ImageIcon, Loader2, MessageCircle, Mic, ShieldCheck, Tag, Upload, X, ZoomIn } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
-import { ResilientImage } from '../components/ResilientImage';
+import { MatchedProductThumb } from '../components/MatchedProductThumb';
 import { getGovernorateLabel } from '../i18n';
 import { buildCheckoutCustomerWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
 import { compressTransferProofImage, formatFileSize } from '../utils/imageCompress';
@@ -815,9 +815,11 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
           <div className="divide-y divide-neutral-200 max-h-80 overflow-y-auto pe-1">
             {cart.map((item) => (
               <div key={`${item.productId}-${item.variantLabel || 'def'}`} className="py-3.5 flex items-center gap-3.5">
-                <div className="w-14 h-14 p-1 rounded-none bg-[#F4F5F7] border border-black/[0.05] overflow-hidden shrink-0">
-                  <ResilientImage src={item.image} alt={item.name} seamless className="w-full h-full object-contain" />
-                </div>
+                <MatchedProductThumb
+                  src={item.image}
+                  alt={item.name}
+                  className="w-14 h-14 p-1 rounded-none border border-black/[0.06] overflow-hidden shrink-0"
+                />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-[#111111] truncate">{item.name}</p>
                   <p className="text-xs text-neutral-500 tabular-nums">
