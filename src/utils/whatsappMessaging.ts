@@ -907,6 +907,12 @@ export function buildCheckoutCustomerWhatsAppMessage(order: Order, storeName?: s
     ? `أهلاً بفريق ${brand}،\n\nأنا ${parsed.fullName}، ولسه عامل طلب جديد برقم *${order.order_number}*.`
     : `أهلاً بفريق ${brand}،\n\nلسه عامل طلب جديد برقم *${order.order_number}*.`;
 
+  const hasCustomFigurine = (order.items || []).some(
+    (item) =>
+      String(item.product_sku || '').toUpperCase().startsWith('2BS-CUST') ||
+      /مجسمك الخاص|custom/i.test(String(item.product_name || ''))
+  );
+
   const lines = [
     intro,
     itemsText ? `\n*المنتجات:*\n${itemsText}` : '',
@@ -915,9 +921,12 @@ export function buildCheckoutCustomerWhatsAppMessage(order: Order, storeName?: s
       ? `*العربون / المطلوب الآن:* ${formatEgp(paidNow)} | *المتبقي عند الاستلام:* ${formatEgp(remainingCod)}`
       : `*طريقة السداد:* المبلغ بالكامل (${formatEgp(total)})`,
     order.transaction_ref ? `*مرجع التحويل:* ${order.transaction_ref}` : '',
+    order.phone ? `*رقم الهاتف:* ${order.phone}` : '',
     addressLine ? `*عنوان التوصيل:* ${addressLine}` : '',
     order.notes ? `*ملاحظات:* ${order.notes}` : '',
-    `\nفي انتظار تأكيدكم على الطلب، وشكراً جزيلاً.`,
+    hasCustomFigurine
+      ? `\nومعايا الصورة والتسجيل الصوتي جاهزين للإرسال لتنفيذ المجسم الخاص، وفي انتظار تأكيدكم على الطلب وشكراً جزيلاً.`
+      : `\nفي انتظار تأكيدكم على الطلب، وشكراً جزيلاً.`,
   ];
 
   return lines.filter(Boolean).join('\n');

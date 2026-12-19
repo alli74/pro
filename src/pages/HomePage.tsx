@@ -48,7 +48,7 @@ function CategoryImageStage({
 }
 
 export function HomePage() {
-  const { homepageSections, categories, products, settings, navigate, showToast, openWhatsappNotice, lang, t } =
+  const { homepageSections, categories, products, settings, addToCart, navigate, showToast, lang, t } =
     useStore();
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [subscribing, setSubscribing] = useState(false);
@@ -233,7 +233,6 @@ export function HomePage() {
           content.kicker || (lang === 'ar' ? 'استوديو 2b SAYS للتصميم الخاص' : '2b SAYS CUSTOM STUDIO')
         );
 
-        const whatsappNumber = (settings?.payment.whatsappNumber || settings?.general.whatsapp || '201554941515').replace(/\D/g, '');
         const customOrderPrice = flagshipCustomProduct
           ? Number(
               flagshipCustomProduct.sale_price !== null &&
@@ -242,18 +241,23 @@ export function HomePage() {
                 : flagshipCustomProduct.regular_price
             )
           : 1650;
-        const customFigurineMsg =
-          'أهلاً بفريق 2b SAYS، حابب أطلب مجسم مخصص بالصوت، ومعايا الصورة والتسجيل الصوتي جاهزين للإرسال في أي وقت.';
-        const customWhatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(customFigurineMsg)}`;
 
         const handleHeroPrimary = () => {
           if (primaryLink === 'whatsapp' || primaryLink.startsWith('https://wa.me')) {
-            openWhatsappNotice({
-              url: primaryLink.startsWith('https://wa.me') ? primaryLink : customWhatsappUrl,
-              productName:
-                lang === 'ar' ? 'مجسم خاص بصورتك وصوتك عبر واتساب' : 'Custom Photo & Voice Figurine',
-              totalAmount: customOrderPrice,
-            });
+            if (flagshipCustomProduct && flagshipCustomProduct.stock_quantity > 0) {
+              const localizedFlagship = getLocalizedProductText(flagshipCustomProduct, lang);
+              const defaultVariant = flagshipCustomProduct.variants?.[0];
+              addToCart(
+                localizedFlagship,
+                1,
+                defaultVariant?.option_value,
+                defaultVariant?.price_delta || 0,
+                { silentNotification: true }
+              );
+              navigate('/checkout?method=whatsapp');
+            } else {
+              navigate('/product/custom-your-figurine');
+            }
           } else if (/^https?:\/\//i.test(primaryLink)) {
             window.location.assign(primaryLink);
           } else {

@@ -178,24 +178,28 @@ export function OrderConfirmationPage({
           </>
         )}
 
-        <div className="flex flex-wrap gap-3 pt-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
           {whatsappUrl ? (
             <a
               href={fallbackWaUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs uppercase tracking-[0.14em] font-medium text-white transition-colors"
+              className={`w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] font-semibold text-white transition-colors ${
+                lang === 'ar' ? 'text-sm' : 'text-xs uppercase tracking-[0.14em]'
+              }`}
             >
-              <MessageCircle className="w-4 h-4" />
+              <MessageCircle className="w-4 h-4 shrink-0" />
               <span>{t('whatsappReadyToSendBtn')}</span>
             </a>
           ) : (
             <button
               type="button"
               onClick={() => openWhatsappNotice({ url: fallbackWaUrl, totalAmount: order?.total_amount })}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs uppercase tracking-[0.14em] font-medium text-white transition-colors cursor-pointer"
+              className={`w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] font-semibold text-white transition-colors cursor-pointer ${
+                lang === 'ar' ? 'text-sm' : 'text-xs uppercase tracking-[0.14em]'
+              }`}
             >
-              <MessageCircle className="w-4 h-4" />
+              <MessageCircle className="w-4 h-4 shrink-0" />
               <span>{t('followUpWhatsapp')}</span>
             </button>
           )}
@@ -208,15 +212,17 @@ export function OrderConfirmationPage({
                 : '';
               navigate(`/track-order${qs}`);
             }}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-none border border-[#111111] bg-white text-xs uppercase tracking-[0.14em] font-medium text-[#111111] hover:bg-[#111111] hover:text-white cursor-pointer transition-colors"
+            className={`w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-none border border-[#111111] bg-white font-medium text-[#111111] hover:bg-[#111111] hover:text-white cursor-pointer transition-colors ${
+              lang === 'ar' ? 'text-sm' : 'text-xs uppercase tracking-[0.14em]'
+            }`}
           >
-            <Package className="w-4 h-4" />
+            <Package className="w-4 h-4 shrink-0" />
             <span>{t('trackThisOrderBtn')}</span>
           </button>
           <button
             type="button"
             onClick={() => navigate('/shop')}
-            className="px-5 py-3 text-xs uppercase tracking-[0.14em] font-medium text-neutral-600 hover:text-[#111111] underline underline-offset-4 cursor-pointer transition-colors"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-3 text-xs uppercase tracking-[0.14em] font-medium text-neutral-600 hover:text-[#111111] underline underline-offset-4 cursor-pointer transition-colors text-center"
           >
             {t('continueShopping')}
           </button>

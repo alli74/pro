@@ -10,7 +10,7 @@ import { safeExternalHref, safeImageSrc } from '../utils/urlSafety';
 import type { Order, PaymentMethod, PaymentPlan } from '../types';
 
 export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order, whatsappUrl?: string) => void }) {
-  const { cart, cartSubtotal, settings, clearCart, refreshStore, showToast, navigate, lang, t, openWhatsappNotice } = useStore();
+  const { cart, cartSubtotal, settings, route, clearCart, refreshStore, showToast, navigate, lang, t, openWhatsappNotice } = useStore();
 
   const governorates = useMemo(() => {
     const rates = settings?.shipping.governorateRates || { Cairo: 97, Giza: 97, Alexandria: 102 };
@@ -29,9 +29,17 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
-    settings?.payment.instapayEnabled !== false ? 'instapay' : 'whatsapp'
-  );
+  const requestedMethod = useMemo(() => {
+    const qs = route.split('?')[1] || '';
+    return new URLSearchParams(qs).get('method');
+  }, [route]);
+
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() => {
+    if (requestedMethod === 'whatsapp' && settings?.payment.whatsappEnabled !== false) {
+      return 'whatsapp';
+    }
+    return settings?.payment.instapayEnabled !== false ? 'instapay' : 'whatsapp';
+  });
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>('deposit_50');
   const [transactionRef, setTransactionRef] = useState('');
   const [proofUrl, setProofUrl] = useState('');

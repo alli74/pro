@@ -518,14 +518,21 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                if (isFlagshipCustom && product.stock_quantity > 0) {
+                  addToCart(localizedProduct, quantity, selectedVariant?.option_value, variantDelta, {
+                    silentNotification: true,
+                  });
+                  navigate('/checkout?method=whatsapp');
+                  return;
+                }
                 openWhatsappNotice({
                   url: whatsappInquiry,
                   totalAmount: finalPrice * quantity,
                   productName: localizedProduct.name,
-                })
-              }
-              className="w-full min-h-[44px] px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                });
+              }}
+              className="w-full min-h-[48px] px-5 py-3 rounded-none border border-[#111111] bg-white text-sm font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
               <span>

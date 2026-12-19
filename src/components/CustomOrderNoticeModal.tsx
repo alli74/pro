@@ -52,7 +52,7 @@ export function CustomOrderNoticeModal({
       aria-labelledby="custom-order-notice-title"
     >
       <div
-        className="w-full max-w-lg rounded-none bg-white border border-neutral-200 shadow-ui-elevated overflow-hidden"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-none bg-white border border-neutral-200 shadow-ui-elevated"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Clean Alabaster Header */}
@@ -147,11 +147,11 @@ export function CustomOrderNoticeModal({
           )}
 
           {/* Actions */}
-          <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch gap-3 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="sm:w-32 h-11 px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-neutral-50 cursor-pointer transition-colors"
+              className="w-full sm:w-36 shrink-0 min-h-[48px] py-3 px-5 rounded-none border border-[#111111] bg-white text-sm font-medium text-[#111111] hover:bg-neutral-50 inline-flex items-center justify-center cursor-pointer transition-colors"
             >
               {t('customNoticeBack')}
             </button>
@@ -164,9 +164,9 @@ export function CustomOrderNoticeModal({
                   onClose();
                   fn?.();
                 }}
-                className="flex-1 h-11 px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full sm:flex-1 shrink-0 min-h-[48px] py-3.5 px-6 rounded-none bg-[#111111] hover:bg-[#EC4858] text-sm font-semibold text-white inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
+                <MessageCircle className="w-4 h-4 shrink-0" />
                 <span>{notice.confirmLabel || t('customNoticeConfirmOrder')}</span>
               </button>
             ) : (
@@ -175,9 +175,9 @@ export function CustomOrderNoticeModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={onClose}
-                className="flex-1 h-11 px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full sm:flex-1 shrink-0 min-h-[48px] py-3.5 px-6 rounded-none bg-[#111111] hover:bg-[#EC4858] text-sm font-semibold text-white inline-flex items-center justify-center gap-2.5 transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
+                <MessageCircle className="w-4 h-4 shrink-0" />
                 <span>{t('customNoticeContinueWa')}</span>
               </a>
             )}
