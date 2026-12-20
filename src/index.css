@@ -283,3 +283,37 @@ html[dir='rtl'] .font-editorial {
     scroll-behavior: auto;
   }
 }
+
+/* ============================================================================
+ * Admin Dashboard Scoped Responsive System (.admin-shell)
+ * Covers 320px -> 2560px across RTL/LTR without altering storefront styles
+ * ========================================================================== */
+.admin-shell {
+  --admin-container-max: 1520px;
+  --admin-px: clamp(0.75rem, 2vw, 2rem);
+  --admin-title-size: clamp(1.2rem, 1rem + 0.85vw, 1.6rem);
+}
+
+.admin-page-title {
+  font-size: var(--admin-title-size);
+  line-height: 1.22;
+}
+
+.admin-shell table {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* Prevent iOS Safari auto-zoom on mobile admin forms while preserving crisp desktop sizing */
+@media (max-width: 639px) {
+  .admin-shell input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+  .admin-shell select,
+  .admin-shell textarea {
+    font-size: 16px;
+  }
+}
+

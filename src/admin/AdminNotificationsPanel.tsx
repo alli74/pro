@@ -74,11 +74,21 @@ export function AdminNotificationsPanel({
       setConfirmClearAll(false);
       return;
     }
+    const isMobileViewport = window.matchMedia('(max-width: 639px)').matches;
+    const prevOverflow = document.body.style.overflow;
+    if (isMobileViewport) {
+      document.body.style.overflow = 'hidden';
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      if (isMobileViewport) {
+        document.body.style.overflow = prevOverflow;
+      }
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   const tabs = useMemo(() => {
@@ -177,15 +187,15 @@ export function AdminNotificationsPanel({
       <section
         role="dialog"
         aria-label={isAr ? 'مركز الإشعارات' : 'Notifications center'}
-        className="fixed sm:absolute top-16 sm:top-full sm:mt-2 inset-x-3 sm:inset-x-auto sm:end-0 sm:w-[420px] bg-white border border-neutral-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden"
+        className="fixed sm:absolute top-14 sm:top-full sm:mt-2 inset-x-2.5 min-[375px]:inset-x-3 sm:inset-x-auto sm:end-0 sm:w-[420px] max-h-[calc(100dvh-4.5rem)] bg-white border border-neutral-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-neutral-200 flex items-center justify-between gap-2 bg-white">
+        <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-neutral-200 flex items-center justify-between gap-2 bg-white shrink-0">
           <div className="min-w-0 flex items-center gap-2">
             <h2 className="font-display text-sm font-bold text-[#111111] truncate">
               {isAr ? 'الإشعارات' : 'Notifications'}
             </h2>
-            <span className="text-[11px] font-semibold text-neutral-500 tabular-nums">
+            <span className="text-[11px] font-semibold text-neutral-500 tabular-nums truncate">
               {counts.unread > 0
                 ? isAr
                   ? `· ${counts.unread} غير مقروء`
@@ -203,7 +213,7 @@ export function AdminNotificationsPanel({
               disabled={loading || busyAction}
               title={isAr ? 'تحديث الإشعارات' : 'Refresh notifications'}
               aria-label={isAr ? 'تحديث الإشعارات' : 'Refresh notifications'}
-              className="w-8 h-8 rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -221,7 +231,7 @@ export function AdminNotificationsPanel({
                 disabled={busyAction}
                 title={isAr ? 'تحديد الكل كمقروء' : 'Mark all as read'}
                 aria-label={isAr ? 'تحديد الكل كمقروء' : 'Mark all as read'}
-                className="h-8 px-2.5 rounded-lg border border-neutral-200 bg-white text-[11px] font-semibold text-neutral-700 hover:text-[#111111] hover:bg-neutral-50 inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                className="h-9 sm:h-8 px-2.5 rounded-lg border border-neutral-200 bg-white text-[11px] font-semibold text-neutral-700 hover:text-[#111111] hover:bg-neutral-50 inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{isAr ? 'تحديد كمقروء' : 'Mark read'}</span>
@@ -232,7 +242,7 @@ export function AdminNotificationsPanel({
               type="button"
               onClick={onClose}
               aria-label={isAr ? 'إغلاق' : 'Close'}
-              className="w-8 h-8 rounded-lg text-neutral-500 hover:text-[#111111] hover:bg-neutral-100 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg text-neutral-500 hover:text-[#111111] hover:bg-neutral-100 flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -277,7 +287,7 @@ export function AdminNotificationsPanel({
         </div>
 
         {/* Notification Feed */}
-        <div className="max-h-[min(64vh,440px)] overflow-y-auto bg-white">
+        <div className="max-h-[min(62dvh,440px)] overflow-y-auto overscroll-contain bg-white flex-1">
           {loading && notifications.length === 0 ? (
             <div className="p-4 space-y-3">
               {[0, 1, 2].map((idx) => (
@@ -396,7 +406,7 @@ export function AdminNotificationsPanel({
                             </button>
 
                             {/* Quick Row Controls */}
-                            <div className="flex flex-col items-center gap-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                            <div className="flex flex-col items-center gap-1.5 sm:gap-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -422,7 +432,7 @@ export function AdminNotificationsPanel({
                                     ? 'تحديد كغير مقروء'
                                     : 'Mark as unread'
                                 }
-                                className="w-7 h-7 rounded-md border border-neutral-200 bg-white text-neutral-500 hover:text-[#111111] hover:border-neutral-300 flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
+                                className="w-8 h-8 sm:w-7 sm:h-7 rounded-md border border-neutral-200 bg-white text-neutral-500 hover:text-[#111111] hover:border-neutral-300 flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
                               >
                                 {isUnread ? (
                                   <Check className="w-3.5 h-3.5" />
@@ -439,7 +449,7 @@ export function AdminNotificationsPanel({
                                 disabled={busyAction}
                                 title={isAr ? 'حذف الإشعار' : 'Delete notification'}
                                 aria-label={isAr ? 'حذف الإشعار' : 'Delete notification'}
-                                className="w-7 h-7 rounded-md border border-neutral-200 bg-white text-neutral-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50/50 flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
+                                className="w-8 h-8 sm:w-7 sm:h-7 rounded-md border border-neutral-200 bg-white text-neutral-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50/50 flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -457,7 +467,7 @@ export function AdminNotificationsPanel({
 
         {/* Footer Actions */}
         {counts.all > 0 && (
-          <div className="px-4 py-2.5 border-t border-neutral-200 bg-neutral-50/80 flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 pb-safe border-t border-neutral-200 bg-neutral-50/80 flex items-center justify-between gap-2 shrink-0">
             {confirmClearAll ? (
               <div className="w-full flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-red-700">

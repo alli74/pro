@@ -282,7 +282,7 @@ export function AdminCustomers() {
                 <button
                   type="button"
                   onClick={() => void openProfile(c.id)}
-                  className="flex-1 h-9 rounded-lg bg-zinc-950 text-white font-bold cursor-pointer"
+                  className="flex-1 min-h-[42px] rounded-lg bg-zinc-950 text-white font-bold cursor-pointer"
                 >
                   {canEdit ? (isAr ? 'إدارة الملف والتصنيف' : 'Manage Profile') : isAr ? 'عرض الملف' : 'View Profile'}
                 </button>
@@ -291,7 +291,7 @@ export function AdminCustomers() {
                     href={toWhatsappUrl(c.whatsapp || c.phone)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-9 px-3 rounded-lg bg-emerald-600 text-white font-semibold inline-flex items-center gap-1"
+                    className="min-h-[42px] px-3 rounded-lg bg-emerald-600 text-white font-semibold inline-flex items-center gap-1"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>{isAr ? 'واتساب' : 'WhatsApp'}</span>
@@ -387,18 +387,23 @@ export function AdminCustomers() {
       {selected && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="w-full max-w-2xl max-h-[92dvh] bg-white border border-zinc-200 rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden">
-            <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 flex items-center justify-between">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <User className="w-5 h-5 text-zinc-700" />
-                <h2 className="font-display text-lg font-bold text-zinc-950">{selected.full_name}</h2>
+            <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                <User className="w-5 h-5 text-zinc-700 shrink-0" />
+                <h2 className="font-display text-lg font-bold text-zinc-950 truncate">{selected.full_name}</h2>
                 {renderBadges(selected)}
               </div>
-              <button type="button" onClick={() => setSelected(null)} className="p-1 text-zinc-500 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                aria-label="Close"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 cursor-pointer shrink-0"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 text-xs">
+            <div className="p-4 sm:p-6 pb-safe-lg sm:pb-6 overflow-y-auto overscroll-contain space-y-5 text-xs">
               <div className="grid sm:grid-cols-3 gap-4 p-4 rounded-xl bg-zinc-50 border border-zinc-200">
                 <div>
                   <p className="text-zinc-500">{isAr ? 'التواصل' : 'Contact'}</p>
@@ -495,7 +500,7 @@ export function AdminCustomers() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] text-zinc-500">
                     {hasUnsavedCustomerChanges
                       ? isAr
@@ -509,7 +514,7 @@ export function AdminCustomers() {
                     type="button"
                     disabled={savingProfile || !hasUnsavedCustomerChanges}
                     onClick={() => void handleSaveCustomerProfile()}
-                    className="inline-flex items-center gap-1.5 px-4 h-9 rounded-lg bg-[#111111] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[42px] sm:h-9 rounded-lg bg-[#111111] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>{savingProfile ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ التصنيف والملاحظة' : 'Save Tag & Note'}</span>

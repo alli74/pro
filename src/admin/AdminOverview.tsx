@@ -92,12 +92,12 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
   if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
           {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className="h-24 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+            <div key={i} className="h-24 rounded-xl bg-zinc-200" />
           ))}
         </div>
-        <div className="h-72 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-72 rounded-xl bg-zinc-200" />
       </div>
     );
   }
@@ -178,8 +178,8 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
     <div className="space-y-6 sm:space-y-8">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950">
+        <div className="min-w-0">
+          <h1 className="font-display admin-page-title font-bold text-zinc-950">
             {isAr ? 'نظرة عامة على المتجر' : 'Dashboard Overview'}
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
@@ -193,9 +193,9 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
             <button
               type="button"
               onClick={() => onNavigateModule('finance')}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-3.5 min-h-[40px] sm:min-h-[38px] rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
             >
-              <Wallet className="w-3.5 h-3.5" />
+              <Wallet className="w-3.5 h-3.5 shrink-0" />
               <span>{isAr ? 'الإدارة المالية' : 'Finance'}</span>
             </button>
           )}
@@ -203,18 +203,18 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
             <button
               type="button"
               onClick={() => onNavigateModule('tracking')}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-zinc-950 text-white text-xs font-bold hover:opacity-90 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-3.5 min-h-[40px] sm:min-h-[38px] rounded-lg bg-zinc-950 text-white text-xs font-bold hover:opacity-90 cursor-pointer whitespace-nowrap"
             >
-              <Truck className="w-3.5 h-3.5" />
+              <Truck className="w-3.5 h-3.5 shrink-0" />
               <span>{isAr ? 'تتبع الطلبات' : 'Order Tracking'}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => void load(false)}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-3.5 min-h-[40px] sm:min-h-[38px] rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer whitespace-nowrap"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             <span>{isAr ? 'تحديث' : 'Refresh'}</span>
           </button>
         </div>
@@ -267,7 +267,7 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
       )}
 
       {/* 10 Real KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 min-[375px]:gap-3 sm:gap-4">
         {kpiCards.map((card) => {
           const allowed = canAccess(card.target);
           return (
@@ -278,12 +278,12 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
               onClick={() => {
                 if (allowed) onNavigateModule(card.target);
               }}
-              className={`text-start p-3.5 sm:p-4 rounded-xl bg-white border border-zinc-200 transition-colors ${
+              className={`text-start p-3 min-[375px]:p-3.5 sm:p-4 rounded-xl bg-white border border-zinc-200 transition-colors min-w-0 ${
                 allowed ? 'hover:border-zinc-400 cursor-pointer' : 'cursor-default opacity-95'
               }`}
             >
-              <p className="text-[11px] sm:text-xs text-zinc-500 truncate">{card.label}</p>
-              <p className="font-display text-lg sm:text-xl font-bold text-zinc-950 tabular-nums mt-1.5 truncate">
+              <p className="text-[11px] sm:text-xs text-zinc-500 line-clamp-1">{card.label}</p>
+              <p className="font-display text-base min-[375px]:text-lg sm:text-xl font-bold text-zinc-950 tabular-nums mt-1.5 truncate">
                 {card.value}
               </p>
             </button>
@@ -293,22 +293,22 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
 
       {/* Sales & Orders Charts */}
       {(canSeeRevenue || canSeeOrdersChart) && (
-        <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
+        <div className="grid xl:grid-cols-12 gap-4 sm:gap-6">
           {canSeeRevenue && (
-            <div className={`${canSeeOrdersChart ? 'lg:col-span-7' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+            <div className={`${canSeeOrdersChart ? 'xl:col-span-7' : 'xl:col-span-12'} p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 min-w-0`}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5 sm:mb-6">
                 <div>
-                  <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                  <h2 className="font-display text-base font-bold text-zinc-950">
                     {isAr ? 'إيرادات المبيعات (آخر 14 يومًا)' : 'Sales Revenue (Last 14 Days)'}
                   </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="text-xs text-zinc-500">
                     {isAr ? 'اضغط أو مرر على العمود لعرض التفاصيل' : 'Tap or hover any bar for details'}
                   </p>
                 </div>
                 {hoveredIdx !== null && chartSeries[hoveredIdx] && (
                   <div className="sm:text-end tabular-nums">
-                    <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{chartSeries[hoveredIdx].day}</p>
-                    <p className="text-sm font-bold text-zinc-950 dark:text-white">
+                    <p className="text-xs font-mono text-zinc-500">{chartSeries[hoveredIdx].day}</p>
+                    <p className="text-sm font-bold text-zinc-950">
                       {Number(chartSeries[hoveredIdx].revenue || 0).toLocaleString()} {t('currency')}
                       {typeof chartSeries[hoveredIdx].orders === 'number'
                         ? ` (${chartSeries[hoveredIdx].orders} ${isAr ? 'طلب' : 'orders'})`
@@ -319,41 +319,43 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
               </div>
 
               {chartSeries.length === 0 ? (
-                <div className="h-44 sm:h-48 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg text-center px-4">
+                <div className="h-44 sm:h-48 flex items-center justify-center text-xs text-zinc-500 border border-dashed border-zinc-200 rounded-lg text-center px-4">
                   {isAr ? 'ستظهر أعمدة المبيعات هنا تلقائيًا عند تسجيل الطلبات.' : 'Orders placed will plot revenue bars here automatically.'}
                 </div>
               ) : (
-                <div className="h-44 sm:h-48 flex items-end gap-1 sm:gap-2 pt-4">
-                  {chartSeries.map((pt, idx) => {
-                    const heightPct = Math.max(8, Math.round((Number(pt.revenue || 0) / maxRevenue) * 100));
-                    return (
-                      <div
-                        key={pt.day}
-                        onMouseEnter={() => setHoveredIdx(idx)}
-                        onMouseLeave={() => setHoveredIdx(null)}
-                        onClick={() => setHoveredIdx(idx)}
-                        className="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer"
-                      >
+                <div className="overflow-x-auto pb-1">
+                  <div className="h-44 sm:h-48 min-w-[420px] sm:min-w-0 flex items-end gap-1.5 sm:gap-2 pt-4">
+                    {chartSeries.map((pt, idx) => {
+                      const heightPct = Math.max(8, Math.round((Number(pt.revenue || 0) / maxRevenue) * 100));
+                      return (
                         <div
-                          className="w-full max-w-[36px] rounded-t-md transition-all"
-                          style={{
-                            height: `${heightPct}%`,
-                            backgroundColor: hoveredIdx === idx ? 'var(--brand-accent)' : '#18181B',
-                          }}
-                        />
-                        <span className="text-[9px] sm:text-[10px] font-mono text-zinc-400 mt-1.5 sm:mt-2 truncate max-w-full">
-                          {pt.day.slice(5)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          key={pt.day}
+                          onMouseEnter={() => setHoveredIdx(idx)}
+                          onMouseLeave={() => setHoveredIdx(null)}
+                          onClick={() => setHoveredIdx(idx)}
+                          className="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer"
+                        >
+                          <div
+                            className="w-full max-w-[36px] rounded-t-md transition-all"
+                            style={{
+                              height: `${heightPct}%`,
+                              backgroundColor: hoveredIdx === idx ? 'var(--brand-accent)' : '#18181B',
+                            }}
+                          />
+                          <span className="text-[10px] font-mono text-zinc-400 mt-1.5 sm:mt-2 truncate max-w-full">
+                            {pt.day.slice(5)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
           )}
 
           {canSeeOrdersChart && (
-            <div className={`${canSeeRevenue ? 'lg:col-span-5' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+            <div className={`${canSeeRevenue ? 'xl:col-span-5' : 'xl:col-span-12'} p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 min-w-0`}>
               <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
                 {isAr ? 'معدل الطلبات اليومي' : 'Orders Volume Chart'}
               </h2>
@@ -394,9 +396,9 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
       )}
 
       {/* Recent Orders + Low Stock Alerts */}
-      <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
+      <div className="grid xl:grid-cols-12 gap-4 sm:gap-6">
         {canAccess('orders') && (
-          <div className="lg:col-span-7 p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+          <div className="xl:col-span-7 p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
                 {isAr ? 'أحدث الطلبات' : 'Recent Orders'}
@@ -495,7 +497,7 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
         )}
 
         {canSeeProductsSection && (
-          <div className={`${canAccess('orders') ? 'lg:col-span-5' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
+          <div className={`${canAccess('orders') ? 'xl:col-span-5' : 'xl:col-span-12'} p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 min-w-0`}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
@@ -546,28 +548,28 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
 
       {/* Best Selling + Recent Activities */}
       {(canSeeProductsSection || canSeeActivity) && (
-        <div className="grid lg:grid-cols-12 gap-4 sm:gap-6">
+        <div className="grid xl:grid-cols-12 gap-4 sm:gap-6">
           {canSeeProductsSection && (
-            <div className={`${canSeeActivity ? 'lg:col-span-6' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
-              <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-4">
+            <div className={`${canSeeActivity ? 'xl:col-span-6' : 'xl:col-span-12'} p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 min-w-0`}>
+              <h2 className="font-display text-base font-bold text-zinc-950 mb-4">
                 {isAr ? 'المنتجات الأكثر مبيعًا' : 'Best Selling Products'}
               </h2>
               <div className="space-y-3">
                 {bestSellingProducts.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
+                  <div key={p.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-100 last:border-0">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden shrink-0">
+                      <div className="w-10 h-10 rounded-lg bg-zinc-100 overflow-hidden shrink-0">
                         <ResilientImage src={p.main_image} alt={p.name} className="w-full h-full object-cover" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">{p.name}</p>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                        <p className="text-xs font-semibold text-zinc-950 truncate">{p.name}</p>
+                        <p className="text-[11px] text-zinc-500 tabular-nums">
                           {(p.sale_price ?? p.regular_price).toLocaleString()} {t('currency')} / {p.stock_quantity}{' '}
                           {isAr ? 'في المخزون' : 'in stock'}
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-zinc-950 dark:text-white tabular-nums shrink-0">
+                    <span className="text-xs font-bold text-zinc-950 tabular-nums shrink-0">
                       {p.sales_count} {isAr ? 'مبيعات' : 'sold'}
                     </span>
                   </div>
@@ -577,25 +579,25 @@ export function AdminOverview({ onNavigateModule }: { onNavigateModule: (mod: Ad
           )}
 
           {canSeeActivity && (
-            <div className={`${canSeeProductsSection ? 'lg:col-span-6' : 'lg:col-span-12'} p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800`}>
-              <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white mb-4">
+            <div className={`${canSeeProductsSection ? 'xl:col-span-6' : 'xl:col-span-12'} p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 min-w-0`}>
+              <h2 className="font-display text-base font-bold text-zinc-950 mb-4">
                 {isAr ? 'سجل النشاط' : 'Recent Activity Log'}
               </h2>
               {recentActivities.length === 0 ? (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
+                <p className="text-sm text-zinc-500 py-8 text-center">
                   {isAr ? 'لا توجد حركات مسجلة بعد.' : 'No administrative actions recorded yet.'}
                 </p>
               ) : (
                 <div className="space-y-3 max-h-64 overflow-y-auto pe-1">
                   {recentActivities.map((act) => (
-                    <div key={act.id} className="text-xs border-b border-zinc-100 dark:border-zinc-800 pb-2.5 last:border-0">
-                      <div className="flex justify-between text-zinc-900 dark:text-zinc-100 font-medium">
-                        <span>
+                    <div key={act.id} className="text-xs border-b border-zinc-100 pb-2.5 last:border-0">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-zinc-900 font-medium">
+                        <span className="break-words min-w-0">
                           {act.user_name} / <span className="font-mono">{act.action}</span>
                         </span>
-                        <span className="text-zinc-400 font-mono">{act.created_at.slice(0, 16)}</span>
+                        <span className="text-zinc-400 font-mono text-[11px] shrink-0">{act.created_at.slice(0, 16)}</span>
                       </div>
-                      {act.details && <p className="text-zinc-500 dark:text-zinc-400 mt-0.5">{act.details}</p>}
+                      {act.details && <p className="text-zinc-500 mt-0.5 break-words">{act.details}</p>}
                     </div>
                   ))}
                 </div>

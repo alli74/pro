@@ -713,9 +713,9 @@ export function AdminOrders() {
     <div className="space-y-5 sm:space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950">
+            <h1 className="font-display admin-page-title font-bold text-zinc-950">
               {isAr ? 'إدارة الطلبات' : 'Orders Management'}
             </h1>
             <span className="px-2.5 py-0.5 rounded-md bg-zinc-950 text-white text-xs font-bold tabular-nums">
@@ -733,9 +733,9 @@ export function AdminOrders() {
             <button
               type="button"
               onClick={() => setManualModalOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[40px] sm:min-h-[38px] rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>{isAr ? 'إنشاء طلب يدوي' : 'New Manual Order'}</span>
             </button>
           )}
@@ -743,26 +743,26 @@ export function AdminOrders() {
             <button
               type="button"
               onClick={handleExportShippingCsv}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[40px] sm:min-h-[38px] rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer whitespace-nowrap"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 shrink-0" />
               <span>{isAr ? 'شيت الشحن Excel' : 'Shipping CSV'}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => void load(false)}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[40px] sm:min-h-[38px] rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer whitespace-nowrap"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             <span>{isAr ? 'تحديث' : 'Refresh'}</span>
           </button>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2.5 sm:gap-3 p-3.5 sm:p-4 rounded-xl bg-white border border-zinc-200">
-        <div className="relative col-span-2 sm:flex-1 sm:min-w-[220px]">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2.5 sm:gap-3 p-3 sm:p-4 rounded-xl bg-white border border-zinc-200">
+        <div className="relative col-span-full lg:flex-1 lg:min-w-[220px]">
           <Search className="w-4 h-4 text-zinc-400 absolute start-3 top-1/2 -translate-y-1/2" />
           <input
             type="search"
@@ -993,7 +993,7 @@ export function AdminOrders() {
                   <button
                     type="button"
                     onClick={() => openOrder(ord)}
-                    className="flex-1 h-9 rounded-lg bg-zinc-950 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 min-h-[42px] rounded-lg bg-zinc-950 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>{canEdit ? (isAr ? 'إدارة الطلب' : 'Manage') : isAr ? 'عرض الطلب' : 'View'}</span>
@@ -1002,7 +1002,7 @@ export function AdminOrders() {
                     <button
                       type="button"
                       onClick={() => setReportOrder(ord)}
-                      className="h-9 px-3 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] px-3.5 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span>PDF</span>
@@ -1013,7 +1013,7 @@ export function AdminOrders() {
                       type="button"
                       onClick={() => promptDeleteOrder(ord)}
                       aria-label={t('deleteOrderBtn')}
-                      className="h-9 px-3 rounded-lg border border-red-200 text-red-600 flex items-center justify-center cursor-pointer"
+                      className="min-h-[42px] min-w-[42px] px-3 rounded-lg border border-red-200 text-red-600 flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1232,7 +1232,8 @@ export function AdminOrders() {
                 <button
                   type="button"
                   onClick={() => setSelectedOrder(null)}
-                  className="sm:hidden p-1.5 text-zinc-500 hover:text-zinc-950 cursor-pointer"
+                  aria-label={isAr ? 'إغلاق' : 'Close'}
+                  className="sm:hidden w-10 h-10 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 hover:text-zinc-950 cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1882,7 +1883,7 @@ export function AdminOrders() {
                       </div>
                     </div>
                     {canRefund && selectedOrder.order_status !== 'refunded' && confirmedPaidVal > 0 && (
-                      <div className="grid sm:grid-cols-4 gap-2.5 items-end">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
                         <div>
                           <label className="block text-[11px] font-bold text-rose-900 mb-1">
                             {isAr ? `مبلغ الاسترداد (${cur})` : `Refund Amount (${cur})`}
@@ -2203,7 +2204,7 @@ export function AdminOrders() {
                     </label>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-200">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 pb-safe border-t border-zinc-200">
                     <span className="text-xs text-zinc-500">
                       {hasUnsavedOrderChanges
                         ? isAr
@@ -2217,7 +2218,7 @@ export function AdminOrders() {
                       type="button"
                       disabled={updating || !hasUnsavedOrderChanges}
                       onClick={() => void updateOrder({})}
-                      className="px-5 h-10 rounded-lg bg-zinc-950 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                      className="w-full sm:w-auto px-5 min-h-[44px] sm:min-h-[40px] rounded-lg bg-zinc-950 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
                     >
                       {updating ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ التعديلات' : 'Save Changes'}
                     </button>
@@ -2348,11 +2349,11 @@ export function AdminOrders() {
           aria-modal="true"
         >
           <div
-            className="w-full max-w-3xl max-h-[92vh] bg-white rounded-2xl overflow-hidden flex flex-col shadow-2xl"
+            className="w-full max-w-3xl max-h-[92dvh] bg-white rounded-2xl overflow-hidden flex flex-col shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold text-zinc-950">
+            <div className="px-3.5 sm:px-4 py-3 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-zinc-950 truncate">
                 {isAr ? 'مراجعة إيصال التحويل' : 'Inspect Transfer Receipt'}{' '}
                 {selectedOrder ? `— ${selectedOrder.order_number}` : ''}
               </p>
@@ -2360,18 +2361,18 @@ export function AdminOrders() {
                 <button
                   type="button"
                   onClick={() => setProofZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
-                  className="p-1.5 rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                  className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
                   title={isAr ? 'تصغير' : 'Zoom Out'}
                 >
                   <ZoomOut className="w-4 h-4" />
                 </button>
-                <span className="text-[11px] font-mono font-bold text-zinc-700 w-12 text-center">
+                <span className="text-[11px] font-mono font-bold text-zinc-700 w-11 text-center tabular-nums">
                   {Math.round(proofZoom * 100)}%
                 </span>
                 <button
                   type="button"
                   onClick={() => setProofZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-                  className="p-1.5 rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                  className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
                   title={isAr ? 'تكبير' : 'Zoom In'}
                 >
                   <ZoomIn className="w-4 h-4" />
@@ -2379,27 +2380,27 @@ export function AdminOrders() {
                 <a
                   href={safeImageSrc(proofLightboxUrl) || '#'}
                   download={`proof-${selectedOrder?.order_number || 'receipt'}`}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                  className="inline-flex items-center gap-1 px-2.5 h-9 sm:h-8 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'تحميل' : 'Download'}</span>
+                  <span className="hidden min-[375px]:inline">{isAr ? 'تحميل' : 'Download'}</span>
                 </a>
                 <button
                   type="button"
                   onClick={() => setProofLightboxUrl(null)}
-                  className="p-1.5 rounded-lg border border-zinc-200 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 cursor-pointer"
+                  className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 cursor-pointer"
                   aria-label="Close"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-auto bg-zinc-100 p-4 flex items-center justify-center">
+            <div className="flex-1 overflow-auto bg-zinc-100 p-3 sm:p-4 pb-safe flex items-center justify-center">
               <img
                 src={safeImageSrc(proofLightboxUrl)}
                 alt="Transfer Receipt Full Size"
                 style={{ transform: `scale(${proofZoom})`, transformOrigin: 'center center' }}
-                className="max-h-[75vh] w-auto object-contain transition-transform duration-150 rounded shadow-sm bg-white"
+                className="max-h-[72dvh] w-auto object-contain transition-transform duration-150 rounded shadow-sm bg-white"
               />
             </div>
           </div>

@@ -89,36 +89,36 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
   };
 
   const inputClass =
-    'w-full h-11 px-3.5 rounded-lg bg-white border border-neutral-300 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors';
+    'w-full min-h-[46px] px-3.5 rounded-lg bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors';
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#111111] flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8 space-y-6 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+    <div className="admin-shell min-h-[100dvh] bg-[#F7F8FA] text-[#111111] flex flex-col items-center justify-center p-3 min-[375px]:p-4 sm:p-6 pt-safe pb-safe-lg">
+      <div className="w-full max-w-md bg-white border border-neutral-200 rounded-2xl p-4 min-[375px]:p-6 sm:p-8 space-y-6 shadow-sm">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-[375px]:gap-3 min-w-0">
             <img
               src={settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png'}
               alt="2b SAYS"
-              className="w-10 h-12 rounded-lg bg-[#F3F0EE] object-contain ring-1 ring-neutral-200 shrink-0"
+              className="w-9 h-11 min-[375px]:w-10 min-[375px]:h-12 rounded-lg bg-[#F3F0EE] object-contain ring-1 ring-neutral-200 shrink-0"
             />
             <div className="min-w-0">
-              <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#111111] truncate">
+              <h1 className="font-display text-base min-[375px]:text-lg sm:text-xl font-bold tracking-tight text-[#111111] truncate">
                 {t('adminTitle')}
               </h1>
               <p className="text-xs text-neutral-500 truncate">{t('adminSub')}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleLang}
               aria-label={t('langSwitchAria')}
-              className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[40px] sm:min-h-[36px] rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer whitespace-nowrap"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>{t('langSwitchBtn')}</span>
             </button>
-            <div className="w-9 h-9 rounded-lg bg-[#F7F8FA] border border-neutral-200 flex items-center justify-center text-neutral-500">
+            <div className="hidden min-[375px]:flex w-9 h-9 rounded-lg bg-[#F7F8FA] border border-neutral-200 items-center justify-center text-neutral-500">
               <Lock className="w-4 h-4" />
             </div>
           </div>
@@ -132,7 +132,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => void checkStatus()}
-              className="inline-flex items-center gap-2 px-5 h-10 rounded-lg bg-[#111111] text-white text-xs font-semibold hover:bg-[var(--brand-accent)] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-lg bg-[#111111] text-white text-xs font-semibold hover:bg-[var(--brand-accent)] transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{t('retry')}</span>
@@ -150,6 +150,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
               <input
                 type="text"
                 required
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className={inputClass}
@@ -161,6 +162,8 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
               <input
                 type="email"
                 required
+                autoComplete="email"
+                inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@2bsays.com"
@@ -175,6 +178,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
                 type="password"
                 required
                 minLength={6}
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -191,7 +195,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 rounded-lg font-display font-semibold text-sm text-white cursor-pointer disabled:opacity-50 transition-colors hover:opacity-95"
+              className="w-full min-h-[48px] rounded-lg font-display font-semibold text-sm text-white cursor-pointer disabled:opacity-50 transition-colors hover:opacity-95"
               style={{ backgroundColor: 'var(--brand-accent)' }}
             >
               {submitting ? t('adminClaimingBtn') : t('adminClaimBtn')}
@@ -209,6 +213,8 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
               <input
                 type="email"
                 required={!envPasscodeConfigured}
+                autoComplete="username"
+                inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="staff@2bsays.com"
@@ -222,6 +228,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -238,7 +245,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 rounded-lg font-display font-semibold text-sm text-white cursor-pointer disabled:opacity-50 transition-colors hover:opacity-95"
+              className="w-full min-h-[48px] rounded-lg font-display font-semibold text-sm text-white cursor-pointer disabled:opacity-50 transition-colors hover:opacity-95"
               style={{ backgroundColor: 'var(--brand-accent)' }}
             >
               {submitting ? t('adminSigningInBtn') : t('adminSignInBtn')}
@@ -250,7 +257,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="text-xs font-medium text-neutral-500 hover:text-[#111111] cursor-pointer"
+            className="inline-flex items-center justify-center min-h-[40px] px-3 text-xs font-medium text-neutral-500 hover:text-[#111111] cursor-pointer"
           >
             {t('adminBackStore')}
           </button>

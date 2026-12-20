@@ -186,7 +186,7 @@ export function OrderReportModal({
   return createPortal(
     <div
       id="printable-order-report-portal"
-      className="fixed inset-0 z-[130] bg-zinc-950/75 backdrop-blur-sm flex items-start justify-center p-2 sm:p-6 overflow-y-auto"
+      className="admin-shell fixed inset-0 z-[130] bg-zinc-950/75 backdrop-blur-sm flex items-start justify-center p-2 sm:p-6 pb-safe-lg overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -194,7 +194,7 @@ export function OrderReportModal({
     >
       <div
         id="printable-order-report-dialog"
-        className="w-full max-w-[860px] rounded-2xl bg-zinc-100 border border-zinc-300 shadow-2xl overflow-hidden my-4"
+        className="w-full max-w-[860px] rounded-2xl bg-zinc-100 border border-zinc-300 shadow-2xl overflow-hidden my-2 sm:my-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Streamlined Admin Action Bar */}
@@ -246,7 +246,7 @@ export function OrderReportModal({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="w-9 h-9 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-50 cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-50 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -357,7 +357,7 @@ export function OrderReportModal({
         </div>
 
         {/* Print-Ready A4 Sheet Preview */}
-        <div id="printable-order-report-body" className="p-3 sm:p-6 overflow-x-auto flex justify-center">
+        <div id="printable-order-report-body" className="p-3 sm:p-6 overflow-x-auto flex justify-start md:justify-center">
           <OrderReportSheet
             order={effectiveOrder}
             settings={settings}

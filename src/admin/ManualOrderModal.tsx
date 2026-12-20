@@ -300,9 +300,9 @@ export function ManualOrderModal({
         className="w-full max-w-3xl max-h-[94dvh] bg-white border border-neutral-200 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display font-bold text-base sm:text-lg text-[#111111]">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h2 className="font-display font-bold text-base sm:text-lg text-[#111111] truncate">
               {isAr ? 'إنشاء طلب يدوي جديد (واتساب / سوشيال)' : 'Create Manual Order (WhatsApp / Social)'}
             </h2>
             <p className="text-[11px] text-neutral-500 mt-0.5">
@@ -315,14 +315,15 @@ export function ManualOrderModal({
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="w-9 h-9 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
+            aria-label={isAr ? 'إغلاق' : 'Close'}
+            className="w-10 h-10 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-5 text-xs">
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-5 text-xs">
           {/* Source & Customer Info */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -691,19 +692,19 @@ export function ManualOrderModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3.5 pb-safe-lg border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="px-4 h-10 rounded-xl border border-neutral-300 bg-white text-xs font-bold text-neutral-700 cursor-pointer"
+            className="flex-1 sm:flex-none px-4 min-h-[44px] sm:min-h-[40px] rounded-xl border border-neutral-300 bg-white text-xs font-bold text-neutral-700 cursor-pointer"
           >
             {isAr ? 'إلغاء' : 'Cancel'}
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="px-5 h-10 rounded-xl bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
+            className="flex-1 sm:flex-none px-5 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
           >
             {submitting
               ? isAr

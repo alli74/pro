@@ -624,7 +624,7 @@ export function AdminSettings() {
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
                   {Object.entries(settings.shipping.governorateRates).map(([gov, rate]) => (
                     <div
                       key={gov}

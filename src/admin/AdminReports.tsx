@@ -215,22 +215,22 @@ export function AdminReports() {
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950">
+        <div className="min-w-0">
+          <h1 className="admin-page-title font-display font-bold text-zinc-950">
             {isAr ? 'التقارير والذكاء الإداري' : 'Reports & Business Intelligence'}
           </h1>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 mt-0.5">
             {isAr
               ? 'تحليل شامل للمبيعات والأرباح والعملاء والمخزون وكفاءة التشغيل.'
               : 'Executive sales, profitability, customer retention, inventory, and operational SLA analytics.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void load(true)}
             disabled={refreshing}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -240,7 +240,7 @@ export function AdminReports() {
               type="button"
               disabled={tab === 'bi' ? !bi : activeRows.length === 0}
               onClick={downloadCsv}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-40 shrink-0"
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-40 shrink-0"
               style={{ backgroundColor: 'var(--brand-accent)' }}
             >
               <Download className="w-4 h-4" />
@@ -259,7 +259,7 @@ export function AdminReports() {
       )}
 
       {/* Filters & Report Tabs */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl bg-white border border-zinc-200">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl bg-white border border-zinc-200">
         <div className="overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1 w-max">
             {tabs.map(([key, label]) => (
@@ -267,7 +267,7 @@ export function AdminReports() {
                 key={key}
                 type="button"
                 onClick={() => setTab(key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
                   tab === key ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:bg-zinc-100'
                 }`}
               >
@@ -277,20 +277,20 @@ export function AdminReports() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2 text-xs">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:flex items-center gap-2 text-xs">
           <input
             type="date"
             aria-label={isAr ? 'من تاريخ' : 'From date'}
             value={from}
             onChange={(e) => setFrom(e.target.value)}
-            className="w-full sm:w-auto h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-900"
+            className="w-full sm:w-auto min-h-[40px] sm:h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-900"
           />
           <input
             type="date"
             aria-label={isAr ? 'إلى تاريخ' : 'To date'}
             value={to}
             onChange={(e) => setTo(e.target.value)}
-            className="w-full sm:w-auto h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-900"
+            className="w-full sm:w-auto min-h-[40px] sm:h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-900"
           />
           {(from || to) && (
             <button
@@ -299,7 +299,7 @@ export function AdminReports() {
                 setFrom('');
                 setTo('');
               }}
-              className="col-span-2 sm:col-span-1 h-9 px-3 rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-950 font-semibold cursor-pointer"
+              className="min-[400px]:col-span-2 sm:col-span-1 min-h-[40px] sm:h-9 px-3 rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-950 font-semibold cursor-pointer"
             >
               {isAr ? 'مسح التاريخ' : 'Clear'}
             </button>
@@ -332,7 +332,7 @@ export function AdminReports() {
             )}
 
             {/* Top Executive KPI Grid */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 xl:grid-cols-4 gap-3.5">
               <div className="p-4 rounded-xl bg-white border border-zinc-200">
                 <span className="text-[11px] font-semibold text-zinc-500">
                   {isAr ? 'صافي الإيرادات / متوسط الطلب' : 'Net Revenue / AOV'}
@@ -388,8 +388,8 @@ export function AdminReports() {
             </div>
 
             {/* Monthly Sales Growth & Operational SLAs */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 rounded-xl bg-white border border-zinc-200 overflow-hidden">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <div className="xl:col-span-7 rounded-xl bg-white border border-zinc-200 overflow-hidden">
                 <div className="p-4 border-b border-zinc-200 flex items-center justify-between">
                   <h2 className="font-display text-sm font-bold text-zinc-950 flex items-center gap-2">
                     <TrendingUp className="w-4 h-4" />
@@ -433,12 +433,12 @@ export function AdminReports() {
                 </div>
               </div>
 
-              <div className="lg:col-span-5 rounded-xl bg-white border border-zinc-200 p-4 space-y-4">
+              <div className="xl:col-span-5 rounded-xl bg-white border border-zinc-200 p-4 space-y-4">
                 <h2 className="font-display text-sm font-bold text-zinc-950 flex items-center gap-2">
                   <BarChart3 className="w-4 h-4" />
                   <span>{isAr ? 'مؤشرات الأداء التشغيلي والعملاء' : 'Operational SLAs & Customer Segments'}</span>
                 </h2>
-                <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2.5 text-center text-xs">
                   <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
                     <span className="text-[10px] text-zinc-500 block">{isAr ? 'متوسط تأكيد الدفع' : 'Avg Verify'}</span>
                     <strong className="text-sm font-extrabold text-zinc-950 tabular-nums">

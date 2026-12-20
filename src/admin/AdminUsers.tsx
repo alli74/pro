@@ -983,8 +983,8 @@ export function AdminUsers() {
     <div className="space-y-5 sm:space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-[#111111]">
+        <div className="min-w-0">
+          <h1 className="admin-page-title font-display font-bold text-[#111111]">
             {isAr ? 'الفريق والأدوار والتحكم بالصلاحيات' : 'Team, Roles & Access Control'}
           </h1>
           <p className="text-xs text-neutral-500 mt-0.5">
@@ -1021,7 +1021,7 @@ export function AdminUsers() {
 
       {/* Summary KPI Strip */}
       {canViewUsers && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
           <div className="p-4 rounded-xl bg-white border border-neutral-200">
             <div className="flex items-center justify-between text-neutral-500">
               <span className="text-[11px] font-semibold">{isAr ? 'إجمالي أعضاء الفريق' : 'Team Accounts'}</span>

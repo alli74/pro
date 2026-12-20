@@ -307,7 +307,7 @@ export function AdminHomepageBuilder() {
                 )}
 
                 {sec.section_key === 'promo_banner' && (
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs pt-2">
+                  <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 text-xs pt-2">
                     <div>
                       <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Banner Image URL</label>
                       <div className="flex flex-col sm:flex-row gap-2">

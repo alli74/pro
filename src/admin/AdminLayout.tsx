@@ -98,6 +98,7 @@ export function AdminLayout() {
 
   const [activeMod, setActiveMod] = useState<AdminModuleKey>(() => resolveModuleFromRoute(route));
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const mobileQuickStripRef = React.useRef<HTMLDivElement | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notifCounts, setNotifCounts] = useState<AdminNotificationsResponse['counts']>({
     all: 0,
@@ -136,6 +137,31 @@ export function AdminLayout() {
   useEffect(() => {
     void refreshAdminSession();
   }, [refreshAdminSession]);
+
+  // Lock body scroll and support Escape key when mobile sidebar drawer is open
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sidebarOpen]);
+
+  // Keep active tab scrolled into view inside the mobile quick-access strip
+  useEffect(() => {
+    const strip = mobileQuickStripRef.current;
+    if (!strip) return;
+    const activeBtn = strip.querySelector<HTMLButtonElement>(`[data-admin-tab="${activeMod}"]`);
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [activeMod]);
 
   useEffect(() => {
     const nextMod = resolveModuleFromRoute(route);
@@ -426,8 +452,8 @@ export function AdminLayout() {
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-e border-neutral-200">
-      <div className="h-16 px-5 border-b border-neutral-200 flex items-center justify-between">
+    <div className="flex flex-col h-full bg-white border-e border-neutral-200 pt-safe">
+      <div className="h-14 sm:h-16 px-4 xl:px-5 border-b border-neutral-200 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png'}
@@ -444,14 +470,22 @@ export function AdminLayout() {
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
-          aria-label="Close menu"
-          className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+          aria-label={isAr ? 'إغلاق القائمة' : 'Close menu'}
+          className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-neutral-600 hover:bg-neutral-100 cursor-pointer shrink-0"
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+      {/* Mobile Staff Identity Card (since top-bar staff info is compact on phones) */}
+      {adminUser && (
+        <div className="lg:hidden px-4 py-3 border-b border-neutral-100 bg-neutral-50/70 shrink-0">
+          <p className="text-xs font-bold text-[#111111] truncate">{adminUser.name}</p>
+          <p className="text-[11px] text-neutral-500 truncate mt-0.5">{roleLabel}</p>
+        </div>
+      )}
+
+      <nav className="flex-1 overflow-y-auto p-3 space-y-1 overscroll-contain">
         {permittedNav.map((item) => {
           const Icon = item.icon;
           const isActive = activeMod === item.key;
@@ -482,7 +516,7 @@ export function AdminLayout() {
               </span>
               {showBadge && (
                 <span
-                  className={`min-w-[20px] h-5 px-1.5 rounded-md text-[10px] font-bold tabular-nums flex items-center justify-center ${
+                  className={`min-w-[20px] h-5 px-1.5 rounded-md text-[10px] font-bold tabular-nums flex items-center justify-center shrink-0 ${
                     isActive ? 'bg-[#EC4858] text-white' : 'bg-[#FFF1F2] text-[#EC4858]'
                   }`}
                 >
@@ -494,34 +528,34 @@ export function AdminLayout() {
         })}
       </nav>
 
-      <div className="p-3 border-t border-neutral-200 space-y-1">
+      <div className="p-3 pb-safe-lg border-t border-neutral-200 space-y-1 shrink-0">
         <button
           type="button"
           onClick={() => {
             void refreshStore();
             navigate('/');
           }}
-          className="w-full min-h-[42px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-neutral-600 hover:bg-neutral-100 hover:text-[#111111] cursor-pointer"
+          className="w-full min-h-[44px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-neutral-600 hover:bg-neutral-100 hover:text-[#111111] cursor-pointer"
         >
-          <ExternalLink className="w-4 h-4" />
-          <span>{t('adminViewStore')}</span>
+          <ExternalLink className="w-4 h-4 shrink-0" />
+          <span className="truncate">{t('adminViewStore')}</span>
         </button>
         <button
           type="button"
           onClick={logoutAdmin}
-          className="w-full min-h-[42px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+          className="w-full min-h-[44px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
         >
-          <LogOut className="w-4 h-4" />
-          <span>{t('adminSignOut')}</span>
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span className="truncate">{t('adminSignOut')}</span>
         </button>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#111111] flex overflow-x-hidden">
+    <div className="admin-shell min-h-[100dvh] bg-[#F7F8FA] text-[#111111] flex overflow-x-clip">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen no-print">
+      <aside className="hidden lg:block w-60 xl:w-64 shrink-0 sticky top-0 h-[100dvh] no-print">
         {sidebarContent}
       </aside>
 
@@ -529,20 +563,20 @@ export function AdminLayout() {
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px]" onClick={() => setSidebarOpen(false)} />
-          <div className="relative w-[82vw] max-w-[300px] h-full z-10 shadow-2xl">{sidebarContent}</div>
+          <div className="relative w-[84vw] max-w-[310px] h-[100dvh] z-10 shadow-2xl">{sidebarContent}</div>
         </div>
       )}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/95 backdrop-blur border-b border-neutral-200 px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 no-print">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/95 backdrop-blur border-b border-neutral-200 px-2.5 min-[375px]:px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 pt-safe no-print">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open menu"
-              className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-neutral-700 hover:bg-neutral-100 cursor-pointer shrink-0"
+              aria-label={isAr ? 'فتح القائمة' : 'Open menu'}
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-neutral-700 hover:bg-neutral-100 cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -561,9 +595,9 @@ export function AdminLayout() {
               type="button"
               onClick={toggleLang}
               aria-label={t('langSwitchAria')}
-              className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[40px] sm:min-h-[36px] rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer whitespace-nowrap"
             >
-              <Globe className="w-3.5 h-3.5" />
+              <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>{t('langSwitchBtn')}</span>
             </button>
 
@@ -575,7 +609,7 @@ export function AdminLayout() {
                   onClick={handleToggleNotifPanel}
                   aria-label={t('adminNotifications')}
                   aria-expanded={notifOpen}
-                  className={`relative w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                  className={`relative w-10 h-10 sm:w-9 sm:h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                     notifOpen
                       ? 'border-[#111111] bg-[#111111] text-white'
                       : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100'
@@ -611,17 +645,20 @@ export function AdminLayout() {
             )}
 
             {/* Staff Badge */}
-            <div className="hidden sm:flex items-center gap-2 ps-2 border-s border-neutral-200">
-              <div className="text-end">
-                <p className="text-xs font-semibold text-[#111111] leading-none">{adminUser?.name}</p>
-                <p className="text-[11px] text-neutral-500 mt-0.5">{roleLabel}</p>
+            <div className="hidden sm:flex items-center gap-2 ps-2 border-s border-neutral-200 max-w-[180px]">
+              <div className="text-end min-w-0">
+                <p className="text-xs font-semibold text-[#111111] leading-none truncate">{adminUser?.name}</p>
+                <p className="text-[11px] text-neutral-500 mt-0.5 truncate">{roleLabel}</p>
               </div>
             </div>
           </div>
         </header>
 
         {/* Mobile 1-Tap Module Quick Strip */}
-        <div className="lg:hidden bg-white border-b border-neutral-200 px-3 py-2 overflow-x-auto no-scrollbar no-print">
+        <div
+          ref={mobileQuickStripRef}
+          className="lg:hidden hide-on-short-landscape bg-white border-b border-neutral-200 px-2.5 min-[375px]:px-3 py-2 overflow-x-auto no-scrollbar no-print"
+        >
           <div className="flex items-center gap-1.5 w-max">
             {permittedNav.map((item) => {
               const Icon = item.icon;
@@ -637,11 +674,12 @@ export function AdminLayout() {
                 <button
                   key={item.key}
                   type="button"
+                  data-admin-tab={item.key}
                   onClick={() => selectModule(item.key)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 min-h-[36px] py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-[#111111] text-white shadow-xs'
-                      : 'bg-neutral-100 text-neutral-600'
+                      : 'bg-neutral-100 text-neutral-600 hover:text-[#111111]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -658,7 +696,7 @@ export function AdminLayout() {
         </div>
 
         {/* Active Module Viewport */}
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto min-w-0">
+        <main className="flex-1 p-3 min-[375px]:p-4 sm:p-6 xl:p-8 pb-safe-lg max-w-[1520px] w-full mx-auto min-w-0">
           <Suspense
             fallback={
               <div className="flex items-center justify-center py-20 text-xs font-semibold text-neutral-500">

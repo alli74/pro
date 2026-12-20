@@ -236,8 +236,8 @@ export function AdminReviews() {
     <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-[#111111]">
+        <div className="min-w-0">
+          <h1 className="font-display admin-page-title font-bold text-[#111111]">
             {isAr ? 'إدارة تقييمات المنتجات' : 'Product Reviews'}
           </h1>
           <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
@@ -251,7 +251,7 @@ export function AdminReviews() {
           type="button"
           onClick={() => void loadReviews(false)}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center justify-center gap-2 px-4 min-h-[42px] sm:min-h-[40px] rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer self-start sm:self-auto shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -259,7 +259,7 @@ export function AdminReviews() {
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => setActiveTab('pending')}
@@ -463,7 +463,7 @@ export function AdminReviews() {
                     <button
                       type="button"
                       onClick={() => setInspectReview(rev)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 text-xs font-semibold cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>{isAr ? 'معاينة' : 'Inspect'}</span>
@@ -474,7 +474,7 @@ export function AdminReviews() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleStatusChange(rev, 'approved')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                         <span>{isAr ? 'اعتماد' : 'Approve'}</span>
@@ -486,7 +486,7 @@ export function AdminReviews() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleStatusChange(rev, 'rejected')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         <span>{isAr ? 'رفض' : 'Reject'}</span>
@@ -499,7 +499,7 @@ export function AdminReviews() {
                         disabled={isBusy}
                         onClick={() => setDeleteTarget(rev)}
                         aria-label={isAr ? 'حذف التقييم' : 'Delete review'}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{isAr ? 'حذف' : 'Delete'}</span>
@@ -516,15 +516,15 @@ export function AdminReviews() {
       {/* Inspect Complete Review Modal */}
       {inspectReview && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setInspectReview(null)}
         >
           <div
-            className="w-full max-w-lg bg-white rounded-2xl border border-neutral-200 shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[92dvh] bg-white rounded-t-2xl sm:rounded-2xl border border-neutral-200 shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between gap-3">
-              <div>
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <h2 className="font-display text-base font-bold text-[#111111]">
                   {isAr ? 'معاينة تفاصيل التقييم' : 'Review Details'}
                 </h2>
@@ -536,13 +536,13 @@ export function AdminReviews() {
                 type="button"
                 onClick={() => setInspectReview(null)}
                 aria-label="Close"
-                className="w-8 h-8 rounded-lg hover:bg-neutral-100 flex items-center justify-center text-neutral-500 cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg hover:bg-neutral-100 flex items-center justify-center text-neutral-500 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto overscroll-contain flex-1">
               {/* Product Card */}
               <div className="flex items-center gap-3 p-3 rounded-xl bg-neutral-50 border border-neutral-200">
                 <div className="w-14 h-14 rounded-lg bg-white border border-neutral-200 p-1 shrink-0 flex items-center justify-center">
@@ -591,7 +591,7 @@ export function AdminReviews() {
             </div>
 
             {(canDelete || canModerate) && (
-              <div className="px-5 py-4 bg-neutral-50 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 sm:px-5 py-3.5 pb-safe-lg bg-neutral-50 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 {canDelete ? (
                   <button
                     type="button"

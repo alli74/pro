@@ -462,12 +462,12 @@ export function AdminProducts() {
               </div>
 
               {(canEdit || canCreate || canDelete) && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="grid grid-cols-2 gap-2">
                   {canEdit && (
                     <button
                       type="button"
                       onClick={() => openEdit(p)}
-                      className="flex-1 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[42px] rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                       <span>{isAr ? 'تعديل' : 'Edit'}</span>
@@ -477,7 +477,7 @@ export function AdminProducts() {
                     <button
                       type="button"
                       onClick={() => handleToggleVisibility(p)}
-                      className="flex-1 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[42px] rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       {p.status === 'published' ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       <span>{p.status === 'published' ? (isAr ? 'إخفاء' : 'Hide') : isAr ? 'نشر' : 'Show'}</span>
@@ -487,7 +487,7 @@ export function AdminProducts() {
                     <button
                       type="button"
                       onClick={() => handleDuplicate(p)}
-                      className="flex-1 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[42px] rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>{isAr ? 'نسخ' : 'Copy'}</span>
@@ -497,10 +497,10 @@ export function AdminProducts() {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(p)}
-                      className="flex-1 h-9 rounded-lg border border-red-200 dark:border-red-900/50 text-xs font-semibold text-red-600 dark:text-red-400 flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[42px] rounded-lg border border-red-200 text-xs font-semibold text-red-600 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'حذف' : 'Del'}</span>
+                      <span>{isAr ? 'حذف' : 'Delete'}</span>
                     </button>
                   )}
                 </div>
@@ -686,8 +686,8 @@ export function AdminProducts() {
             onSubmit={handleSave}
             className="w-full max-w-2xl max-h-[94dvh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
           >
-            <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
-              <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
+              <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 truncate">
                 {editing.id
                   ? `${isAr ? 'تعديل:' : 'Edit:'} ${editing.name}`
                   : isAr
@@ -697,16 +697,17 @@ export function AdminProducts() {
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="p-1.5 text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+                className="w-10 h-10 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 hover:text-zinc-950 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-sm">
+            <div className="p-4 sm:p-6 pb-safe-lg overflow-y-auto overscroll-contain space-y-4 text-sm">
               {/* Essential Core Info */}
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
                   {isAr ? 'اسم المنتج *' : 'Product Name *'}
                 </label>
                 <input
@@ -714,11 +715,11 @@ export function AdminProducts() {
                   required
                   value={editing.name || ''}
                   onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
+                  className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-zinc-950"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[375px]:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                     {isAr ? 'السعر الأساسي (ج.م) *' : 'Regular Price (EGP) *'}

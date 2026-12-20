@@ -150,7 +150,7 @@ export function AdminCategories() {
           )}
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
           {categories.map((cat) => (
             <div
               key={cat.id}
@@ -204,16 +204,16 @@ export function AdminCategories() {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSave}
-            className="w-full max-w-md max-h-[92dvh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-4 overflow-y-auto"
+            className="w-full max-w-md max-h-[92dvh] bg-white border border-zinc-200 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 pb-safe-lg space-y-4 overflow-y-auto overscroll-contain"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-zinc-950">
                 {editing.id ? 'Edit Category' : 'New Category'}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="p-1.5 -mr-1.5 text-zinc-500 cursor-pointer"
+                className="w-10 h-10 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 cursor-pointer shrink-0"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -296,14 +296,14 @@ export function AdminCategories() {
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                className="flex-1 sm:flex-none px-4 min-h-[44px] sm:min-h-[40px] rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
+                className="flex-1 sm:flex-none px-5 min-h-[44px] sm:min-h-[40px] rounded-lg font-display font-bold text-xs text-white cursor-pointer"
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
                 {saving ? 'Saving...' : 'Save Category'}

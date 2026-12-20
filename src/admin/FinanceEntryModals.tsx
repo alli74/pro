@@ -159,10 +159,10 @@ export function ExpenseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px]">
-      <div className="bg-white rounded-2xl border border-neutral-200 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-[1px]">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-neutral-200 w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-4 border-b border-neutral-200 shrink-0">
+          <div className="min-w-0">
             <h2 className="font-display text-base font-bold text-[#111111]">
               {initial
                 ? isAr ? 'تعديل مصروف' : 'Edit Expense'
@@ -178,13 +178,13 @@ export function ExpenseModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+            className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 pb-safe-lg sm:pb-5 space-y-4 overflow-y-auto overscroll-contain">
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
               {isAr ? 'الوصف / اسم المصروف *' : 'Description *'}
@@ -381,18 +381,18 @@ export function ExpenseModal({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              className="flex-1 sm:flex-none min-h-[44px] sm:h-10 px-4 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
             >
               {isAr ? 'إلغاء' : 'Cancel'}
             </button>
             <button
               type="submit"
               disabled={saving || uploading}
-              className="h-10 px-5 rounded-lg bg-[#111111] text-white text-xs font-semibold hover:opacity-90 cursor-pointer disabled:opacity-60 inline-flex items-center gap-2"
+              className="flex-1 sm:flex-none min-h-[44px] sm:h-10 px-5 rounded-lg bg-[#111111] text-white text-xs font-semibold hover:opacity-90 cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
               {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{initial ? (isAr ? 'حفظ التعديلات' : 'Save Changes') : isAr ? 'حفظ المصروف' : 'Save Expense'}</span>
@@ -489,10 +489,10 @@ export function IncomeModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px]">
-      <div className="bg-white rounded-2xl border border-neutral-200 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-[1px]">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-neutral-200 w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-4 border-b border-neutral-200 shrink-0">
+          <div className="min-w-0">
             <h2 className="font-display text-base font-bold text-[#111111]">
               {initial
                 ? isAr ? 'تعديل إيراد آخر' : 'Edit Other Income'
@@ -508,13 +508,13 @@ export function IncomeModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+            className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 pb-safe-lg sm:pb-5 space-y-4 overflow-y-auto overscroll-contain">
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
               {isAr ? 'الوصف *' : 'Description *'}
@@ -703,18 +703,18 @@ export function IncomeModal({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              className="flex-1 sm:flex-none min-h-[44px] sm:h-10 px-4 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
             >
               {isAr ? 'إلغاء' : 'Cancel'}
             </button>
             <button
               type="submit"
               disabled={saving || uploading}
-              className="h-10 px-5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer disabled:opacity-60 inline-flex items-center gap-2"
+              className="flex-1 sm:flex-none min-h-[44px] sm:h-10 px-5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
               {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{initial ? (isAr ? 'حفظ التعديلات' : 'Save Changes') : isAr ? 'حفظ الإيراد' : 'Save Income'}</span>
@@ -737,14 +737,14 @@ export function ReceiptPreviewModal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-neutral-200 max-w-2xl w-full overflow-hidden shadow-2xl"
+        className="bg-white rounded-2xl border border-neutral-200 max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200">
+        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-neutral-200 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <ImageIcon className="w-4 h-4 text-neutral-500 shrink-0" />
             <span className="text-xs font-bold text-[#111111] truncate">{title}</span>
@@ -753,13 +753,13 @@ export function ReceiptPreviewModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+            className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-4 bg-neutral-50 flex items-center justify-center max-h-[75vh] overflow-auto">
-          <img src={url} alt={title} className="max-w-full max-h-[68vh] rounded-lg object-contain border border-neutral-200 bg-white" />
+        <div className="p-3 sm:p-4 bg-neutral-50 flex items-center justify-center max-h-[75dvh] overflow-auto overscroll-contain">
+          <img src={url} alt={title} className="max-w-full max-h-[68dvh] rounded-lg object-contain border border-neutral-200 bg-white" />
         </div>
       </div>
     </div>
