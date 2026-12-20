@@ -37,9 +37,9 @@ export function OrderConfirmationPage({
   const remainingAmount = order ? Math.max(0, order.total_amount - dueNow) : 0;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
-      <div className="p-6 sm:p-10 rounded-none border border-neutral-200 bg-white space-y-7">
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-100">
+    <div className="max-w-3xl mx-auto px-3.5 sm:px-6 py-8 sm:py-14">
+      <div className="p-4 sm:p-8 lg:p-10 rounded-none border border-neutral-200 bg-white space-y-6 sm:space-y-7">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-neutral-100">
           <div className="flex items-center gap-2.5" dir="ltr">
             <img
               src={settings?.general.logoUrl || '/assets/aistudio/image_e5ac2ea5.png'}
@@ -52,20 +52,20 @@ export function OrderConfirmationPage({
               {settings?.general.storeName || '2b SAYS'}
             </span>
           </div>
-          <span className="text-[11px] font-mono text-neutral-500">{order?.order_number || orderNumber}</span>
+          <span className="text-[11px] font-mono text-neutral-500 break-all">{order?.order_number || orderNumber}</span>
         </div>
-        <div className="flex items-start gap-4 pb-6 border-b border-neutral-200">
-          <div className="w-11 h-11 rounded-none bg-[#111111] text-white flex items-center justify-center shrink-0">
+        <div className="flex items-start gap-3.5 sm:gap-4 pb-5 sm:pb-6 border-b border-neutral-200">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-none bg-[#111111] text-white flex items-center justify-center shrink-0">
             {order?.payment_method === 'instapay' ? <Clock className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}
           </div>
-          <div>
-            <p className="text-[11px] font-mono tracking-[0.16em] uppercase text-neutral-500">
+          <div className="min-w-0">
+            <p className="text-[11px] font-mono tracking-[0.14em] uppercase text-neutral-500 break-all">
               {t('orderRefPrefix')} {order?.order_number || orderNumber}
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-normal text-[#111111] mt-1">
+            <h1 className="font-display text-xl sm:text-3xl font-normal text-[#111111] mt-1 leading-snug">
               {order?.payment_method === 'instapay' ? t('orderPendingTitle') : t('orderRecordedTitle')}
             </h1>
-            <p className="text-sm text-neutral-600 mt-1.5 leading-relaxed">
+            <p className="text-xs sm:text-sm text-neutral-600 mt-1.5 leading-relaxed">
               {order?.payment_method === 'instapay' ? t('orderPendingDesc') : t('orderRecordedDesc')}
             </p>
           </div>
@@ -73,19 +73,19 @@ export function OrderConfirmationPage({
 
         {order && (
           <>
-            <div className="grid sm:grid-cols-2 gap-4 p-5 bg-[#F7F8FA] border border-neutral-200 text-sm">
-              <div>
+            <div className="grid sm:grid-cols-2 gap-4 p-4 sm:p-5 bg-[#F7F8FA] border border-neutral-200 text-sm">
+              <div className="min-w-0">
                 <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('customerLabel')}</p>
-                <p className="font-medium text-[#111111] mt-0.5">{order.customer_name}</p>
+                <p className="font-medium text-[#111111] mt-0.5 break-words">{order.customer_name}</p>
                 <p className="text-neutral-600 tabular-nums">{order.phone}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('deliveryAddressLabel')}</p>
-                <p className="font-medium text-[#111111] mt-0.5">
+                <p className="font-medium text-[#111111] mt-0.5 break-words">
                   {order.address}, {order.city}, {getGovernorateLabel(order.governorate, lang)}
                 </p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('paymentMethodLabel')}</p>
                 <p className="font-medium text-[#111111] mt-0.5">
                   {formatOrderPaymentMethod(order.payment_method, order.payment_method_label, lang)}
@@ -96,7 +96,7 @@ export function OrderConfirmationPage({
                   </p>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">{t('orderStatusLabel')}</p>
                 <p className="font-medium text-[#111111] mt-0.5">{getOrderStatusLabel(order.order_status, lang)}</p>
               </div>
@@ -109,15 +109,15 @@ export function OrderConfirmationPage({
                 </div>
                 <div className="divide-y divide-neutral-200/80">
                   {order.items.map((item) => (
-                    <div key={item.id} className="px-4 py-3.5 flex items-center justify-between text-sm">
-                      <div>
-                        <p className="font-medium text-[#111111]">{item.product_name}</p>
+                    <div key={item.id} className="px-4 py-3.5 flex items-start justify-between gap-3 text-sm">
+                      <div className="min-w-0">
+                        <p className="font-medium text-[#111111] break-words">{item.product_name}</p>
                         <p className="text-xs text-neutral-500 tabular-nums">
                           {item.product_sku}, {t('qtyShort')} {item.quantity}
                           {item.variant_label ? `, ${item.variant_label}` : ''}
                         </p>
                       </div>
-                      <span className="font-semibold text-[#111111] tabular-nums">
+                      <span className="font-semibold text-[#111111] tabular-nums shrink-0 whitespace-nowrap">
                         {item.line_total.toLocaleString()} {t('currency')}
                       </span>
                     </div>

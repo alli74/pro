@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, CreditCard, ExternalLink, Image as ImageIcon, Loader2, MessageCircle, Mic, ShieldCheck, Tag, Upload, X, ZoomIn } from 'lucide-react';
+import { Check, ChevronDown, Copy, CreditCard, ExternalLink, Image as ImageIcon, Loader2, MessageCircle, Mic, ShieldCheck, ShoppingBag, Tag, Upload, X, ZoomIn } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { MatchedProductThumb } from '../components/MatchedProductThumb';
@@ -54,10 +54,25 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const [copiedHandle, setCopiedHandle] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
 
   const instapayEnabled = settings?.payment.instapayEnabled !== false;
   const whatsappEnabled = settings?.payment.whatsappEnabled !== false;
   const noPaymentEnabled = !instapayEnabled && !whatsappEnabled;
+
+  useEffect(() => {
+    if (!proofPreviewOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProofPreviewOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [proofPreviewOpen]);
 
   useEffect(() => {
     if (governorates.length > 0 && !governorates.includes(governorate)) {
@@ -370,11 +385,13 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   };
 
   const inputClass =
-    'w-full h-11 px-3.5 rounded-none bg-white border border-neutral-300 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors';
+    'w-full min-h-[46px] px-3.5 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors';
+
+  const totalItemCount = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-12">
-      <div className="pb-6 border-b border-neutral-200 mb-8">
+    <div className="store-container py-6 sm:py-10 lg:py-12 pb-16">
+      <div className="pb-5 sm:pb-6 border-b border-neutral-200 mb-6 sm:mb-8">
         <div className="flex items-center gap-2.5 mb-2">
           <img
             src={safeImageSrc(settings?.general.logoUrl) || '/assets/aistudio/image_e5ac2ea5.png'}
@@ -387,15 +404,77 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
             {settings?.general.storeName || '2b SAYS'} · CHECKOUT
           </p>
         </div>
-        <h1 className="font-display text-2xl sm:text-4xl font-normal text-[#111111] tracking-tight mt-1">{t('checkoutTitle')}</h1>
+        <h1 className="font-display fluid-page-title font-normal text-[#111111] tracking-tight mt-1">{t('checkoutTitle')}</h1>
         <p className="text-xs sm:text-sm text-neutral-500 mt-1">{t('checkoutSub')}</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+      {/* Mobile Collapsible Order Summary Accordion (Immediate total visibility at top of checkout) */}
+      <div className="lg:hidden mb-6 border border-neutral-200 bg-[#F7F8FA]">
+        <button
+          type="button"
+          onClick={() => setMobileSummaryOpen((v) => !v)}
+          aria-expanded={mobileSummaryOpen}
+          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <ShoppingBag className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.6} />
+            <span className="text-xs font-semibold text-[#111111] truncate">
+              {t('orderSummaryTitle')} ({totalItemCount})
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-neutral-500 shrink-0 transition-transform duration-200 ${
+                mobileSummaryOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </span>
+          <span className="font-editorial text-base font-semibold text-[#111111] tabular-nums shrink-0">
+            {grandTotal.toLocaleString()} {t('currency')}
+          </span>
+        </button>
+
+        {mobileSummaryOpen && (
+          <div className="px-4 pb-4 pt-1 border-t border-neutral-200 space-y-3 bg-white">
+            <div className="divide-y divide-neutral-200 max-h-60 overflow-y-auto">
+              {cart.map((item) => (
+                <div key={`mob-${item.productId}-${item.variantLabel || 'def'}`} className="py-2.5 flex items-center gap-3">
+                  <MatchedProductThumb
+                    src={item.image}
+                    alt={item.name}
+                    className="w-12 h-12 p-1 rounded-none border border-black/[0.06] overflow-hidden shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium text-[#111111] truncate">{item.name}</p>
+                    <p className="text-[11px] text-neutral-500 tabular-nums">
+                      {t('qtyShort')} {item.quantity} {item.variantLabel ? `/ ${item.variantLabel}` : ''}
+                    </p>
+                  </div>
+                  <p className="text-xs font-semibold text-[#111111] tabular-nums shrink-0">
+                    {(item.unitPrice * item.quantity).toLocaleString()} {t('currency')}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="pt-2.5 border-t border-neutral-200 space-y-1 text-xs tabular-nums">
+              <div className="flex justify-between text-neutral-600">
+                <span>{t('shippingLabel')} ({getGovernorateLabel(governorate, lang)})</span>
+                <span className="font-medium text-[#111111]">
+                  {shippingCost === 0 ? t('freeLabel') : `${shippingCost.toLocaleString()} ${t('currency')}`}
+                </span>
+              </div>
+              <div className="flex justify-between text-[var(--brand-accent)] font-medium">
+                <span>{paymentPlan === 'full_100' ? t('paymentPlanFullTitle') : t('customNoticeDepositLabel')}</span>
+                <span>{amountDueNow.toLocaleString()} {t('currency')}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="grid lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-start">
         {/* Left: Customer & Payment */}
-        <div className="lg:col-span-7 space-y-8">
+        <div className="lg:col-span-7 space-y-6 sm:space-y-8 min-w-0">
           {/* Customer Details */}
-          <section className="p-6 sm:p-7 rounded-none border border-neutral-200 bg-white space-y-5">
+          <section className="p-4 sm:p-6 lg:p-7 rounded-none border border-neutral-200 bg-white space-y-5">
             <h2 className="text-xs uppercase tracking-[0.18em] font-semibold text-[#111111]">{t('step1Title')}</h2>
 
             <div className="grid sm:grid-cols-2 gap-4">
@@ -404,6 +483,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 <input
                   type="text"
                   required
+                  autoComplete="name"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder={t('fullNamePlaceholder')}
@@ -415,6 +495,8 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 <label className="block text-xs font-medium text-neutral-600 mb-1.5">{t('phoneLabel')}</label>
                 <input
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -427,6 +509,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 <label className="block text-xs font-medium text-neutral-600 mb-1.5">{t('whatsappLabel')}</label>
                 <input
                   type="tel"
+                  inputMode="tel"
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
                   placeholder={t('whatsappPlaceholder')}
@@ -454,6 +537,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 <input
                   type="text"
                   required
+                  autoComplete="address-level2"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder={t('cityPlaceholder')}
@@ -466,6 +550,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 <input
                   type="text"
                   required
+                  autoComplete="street-address"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder={t('addressPlaceholder')}
@@ -480,14 +565,14 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder={t('notesPlaceholder')}
-                  className="w-full p-3.5 rounded-none bg-white border border-neutral-300 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors"
+                  className="w-full p-3.5 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors"
                 />
               </div>
             </div>
           </section>
 
           {/* Payment Method Selection */}
-          <section className="p-6 sm:p-7 rounded-none border border-neutral-200 bg-white space-y-5">
+          <section className="p-4 sm:p-6 lg:p-7 rounded-none border border-neutral-200 bg-white space-y-5">
             <h2 className="text-xs uppercase tracking-[0.18em] font-semibold text-[#111111]">{t('step2Title')}</h2>
 
             <div className="grid sm:grid-cols-2 gap-3">
@@ -495,7 +580,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('instapay')}
-                  className={`p-4 rounded-none border text-start transition-colors cursor-pointer flex items-start gap-3 ${
+                  className={`p-4 min-h-[60px] rounded-none border text-start transition-colors cursor-pointer flex items-start gap-3 ${
                     paymentMethod === 'instapay'
                       ? 'border-[#111111] bg-[#F7F8FA]'
                       : 'border-neutral-200 bg-white hover:border-neutral-400'
@@ -590,7 +675,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
             </div>
 
             {paymentMethod === 'instapay' && instapayEnabled && (
-              <div className="p-5 rounded-none bg-[#F7F8FA] text-[#111111] border border-neutral-200 space-y-4">
+              <div className="p-4 sm:p-5 rounded-none bg-[#F7F8FA] text-[#111111] border border-neutral-200 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-200">
                   <div className="space-y-1">
                     <p className="text-xs text-neutral-500">
@@ -611,7 +696,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                   </div>
                 </div>
 
-                <div className="p-4 rounded-none bg-white border border-neutral-200 space-y-4">
+                <div className="p-3.5 sm:p-4 rounded-none bg-white border border-neutral-200 space-y-4">
                   <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
                     <div className="bg-[#F7F8FA] p-2.5 border border-neutral-200 shrink-0">
                       <img
@@ -621,7 +706,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                       />
                     </div>
 
-                    <div className="flex-1 w-full space-y-3 text-center sm:text-start">
+                    <div className="flex-1 w-full min-w-0 space-y-3 text-center sm:text-start">
                       <div>
                         <p className="text-xs font-semibold text-[#111111]">{t('instapayScanOrOpen')}</p>
                         <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">{t('instapayQrHint')}</p>
@@ -631,23 +716,23 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                         href={safeInstapayLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs font-medium text-white transition-colors"
+                        className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs font-medium text-white transition-colors"
                       >
                         <ExternalLink className="w-4 h-4 shrink-0" />
                         <span>{t('instapayOpenLinkBtn')}</span>
                       </a>
 
-                      <div className="flex items-center justify-between gap-2 p-2.5 bg-[#F7F8FA] border border-neutral-200 text-start">
-                        <div className="min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F7F8FA] border border-neutral-200 text-start">
+                        <div className="min-w-0 flex-1">
                           <p className="text-[11px] text-neutral-500">{t('instapayHandleLabel')}</p>
-                          <p dir="ltr" className="font-mono text-sm font-medium text-[#111111] truncate mt-0.5">
+                          <p dir="ltr" className="font-mono text-xs sm:text-sm font-medium text-[#111111] truncate mt-0.5">
                             {instapayHandle}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={handleCopyHandle}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-white border border-neutral-300 hover:border-[#111111] text-[11px] font-medium text-[#111111] cursor-pointer shrink-0 transition-colors"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-none bg-white border border-neutral-300 hover:border-[#111111] text-[11px] font-medium text-[#111111] cursor-pointer shrink-0 transition-colors"
                         >
                           {copiedHandle ? <Check className="w-3.5 h-3.5 text-[#0891B2]" /> : <Copy className="w-3.5 h-3.5 text-neutral-500" />}
                           <span>{copiedHandle ? t('copied') : t('instapayCopyHandleBtn')}</span>
@@ -656,8 +741,8 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-neutral-200">
-                    <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-neutral-200">
+                    <div className="min-w-0">
                       <p className="text-xs text-neutral-500">{t('instapayNumberLabel')}</p>
                       <p dir="ltr" className="font-mono text-base sm:text-lg font-medium tracking-wider text-[#111111] tabular-nums mt-0.5">
                         {instapayNumber}
@@ -666,7 +751,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                     <button
                       type="button"
                       onClick={handleCopyNumber}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs font-medium text-white cursor-pointer shrink-0 transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs font-medium text-white cursor-pointer shrink-0 transition-colors"
                     >
                       {copiedNumber ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedNumber ? t('copied') : t('copyNumber')}</span>
@@ -674,7 +759,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                   </div>
                 </div>
 
-                <p className="text-xs text-neutral-600 leading-relaxed">
+                <p className="text-xs text-neutral-600 leading-relaxed break-words">
                   {paymentPlan === 'full_100' ? t('instapayFullHint') : t('instapayDepositHint')} (
                   <strong className="text-[#111111]">
                     {instapayHandle} / {instapayNumber} / {instapayOwner}
@@ -692,7 +777,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                       value={transactionRef}
                       onChange={(e) => setTransactionRef(e.target.value)}
                       placeholder="IPN-482910"
-                      className="w-full h-10 px-3 rounded-none bg-white border border-neutral-300 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111]"
+                      className="w-full min-h-[46px] px-3 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111]"
                     />
                   </div>
 
@@ -701,7 +786,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                       {t('uploadProofLabel')}
                     </label>
                     <label
-                      className={`h-10 px-3 rounded-none bg-white border border-dashed text-xs font-medium text-[#111111] flex items-center justify-center gap-2 transition-colors ${
+                      className={`min-h-[46px] px-3 rounded-none bg-white border border-dashed text-xs font-medium text-[#111111] flex items-center justify-center gap-2 transition-colors ${
                         uploadingProof
                           ? 'border-neutral-300 opacity-70 cursor-wait'
                           : 'border-neutral-400 hover:border-[#111111] cursor-pointer'
@@ -817,12 +902,12 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
         </div>
 
         {/* Right: Order Summary */}
-        <aside className="lg:col-span-5 p-6 sm:p-7 rounded-none border border-neutral-200 bg-[#F7F8FA] space-y-5 lg:sticky lg:top-24">
+        <aside className="lg:col-span-5 p-4 sm:p-6 lg:p-7 rounded-none border border-neutral-200 bg-[#F7F8FA] space-y-5 lg:sticky lg:top-24 min-w-0">
           <h2 className="text-xs uppercase tracking-[0.18em] font-semibold text-[#111111]">{t('orderSummaryTitle')}</h2>
 
           <div className="divide-y divide-neutral-200 max-h-80 overflow-y-auto pe-1">
             {cart.map((item) => (
-              <div key={`${item.productId}-${item.variantLabel || 'def'}`} className="py-3.5 flex items-center gap-3.5">
+              <div key={`${item.productId}-${item.variantLabel || 'def'}`} className="py-3.5 flex items-center gap-3">
                 <MatchedProductThumb
                   src={item.image}
                   alt={item.name}
@@ -845,21 +930,21 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
           <div className="pt-4 border-t border-neutral-200">
             <label className="block text-xs font-medium text-neutral-600 mb-1.5">{t('discountCouponLabel')}</label>
             <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Tag className="w-3.5 h-3.5 text-neutral-400 absolute start-3 top-1/2 -translate-y-1/2" />
+              <div className="relative flex-1 min-w-0">
+                <Tag className="w-3.5 h-3.5 text-neutral-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                   placeholder={t('couponPlaceholder')}
-                  className="w-full h-10 ps-9 pe-3 rounded-none bg-white border border-neutral-300 text-sm text-[#111111] uppercase focus:outline-none focus:border-[#111111]"
+                  className="w-full min-h-[46px] ps-9 pe-3 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] uppercase focus:outline-none focus:border-[#111111]"
                 />
               </div>
               <button
                 type="button"
                 disabled={couponLoading}
                 onClick={handleApplyCoupon}
-                className="h-10 px-4 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.14em] font-medium cursor-pointer transition-colors"
+                className="min-h-[46px] px-4 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.14em] font-medium cursor-pointer shrink-0 transition-colors"
               >
                 {couponLoading ? '...' : t('applyCoupon')}
               </button>
@@ -869,7 +954,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 <span>
                   {t('appliedCouponText')} {appliedCoupon.code}
                 </span>
-                <button type="button" onClick={() => setAppliedCoupon(null)} className="underline text-neutral-500 cursor-pointer">
+                <button type="button" onClick={() => setAppliedCoupon(null)} className="min-h-[32px] underline text-neutral-500 cursor-pointer">
                   {t('removeBtn')}
                 </button>
               </div>
@@ -979,14 +1064,14 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
               <button
                 type="button"
                 onClick={() => setProofPreviewOpen(false)}
-                className="w-8 h-8 flex items-center justify-center border border-neutral-200 text-neutral-600 hover:text-[#111111] cursor-pointer"
+                className="w-11 h-11 flex items-center justify-center border border-neutral-200 text-neutral-600 hover:text-[#111111] cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="max-h-[75vh] overflow-auto bg-[#F7F8FA] flex items-center justify-center p-2">
-              <img src={proofUrl} alt="InstaPay Transfer Proof" className="max-h-[70vh] w-auto object-contain" />
+            <div className="max-h-[75dvh] overflow-auto bg-[#F7F8FA] flex items-center justify-center p-2">
+              <img src={proofUrl} alt="InstaPay Transfer Proof" className="max-h-[70dvh] w-auto object-contain" />
             </div>
           </div>
         </div>

@@ -764,6 +764,42 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
             seo.ogImage = DEFAULT_STORE_SETTINGS.seo.ogImage;
             dirty = true;
           }
+          if (seo.metaDescription && /خشب|wooden/i.test(seo.metaDescription)) {
+            seo.metaDescription = DEFAULT_STORE_SETTINGS.seo.metaDescription;
+            dirty = true;
+          }
+        }
+        const hasWoodCopy = (val?: string | null) => Boolean(val && /خشب|بلوط|زان|wood|oak/i.test(val));
+        if (Array.isArray(parsed.products)) {
+          const seededPlasticMap = new Map(
+            createInitialProducts(nowIso())
+              .filter((p) => p.slug !== 'safi')
+              .map((p) => [p.slug, p])
+          );
+          for (const prod of parsed.products) {
+            if (prod.slug === 'safi') continue;
+            const tpl = seededPlasticMap.get(prod.slug);
+            if (!tpl) continue;
+            if (hasWoodCopy(prod.short_description)) {
+              prod.short_description = tpl.short_description;
+              dirty = true;
+            }
+            if (hasWoodCopy(prod.full_description)) {
+              prod.full_description = tpl.full_description;
+              dirty = true;
+            }
+            if (hasWoodCopy(prod.materials)) {
+              prod.materials = tpl.materials;
+              dirty = true;
+            }
+            if (
+              Array.isArray(prod.specifications) &&
+              prod.specifications.some((s) => hasWoodCopy(s?.value) || hasWoodCopy(s?.label))
+            ) {
+              prod.specifications = tpl.specifications;
+              dirty = true;
+            }
+          }
         }
         if (Array.isArray(parsed.cmsPages)) {
           for (const page of parsed.cmsPages) {
@@ -771,6 +807,11 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
               page.body_markdown = page.body_markdown
                 .replace(/support@(13playx|bimmypo)\.com/gi, 'support@2bsays.com')
                 .replace(/13PlayX|bimmypo/gi, '2b SAYS');
+              dirty = true;
+            }
+            if (page.slug === 'about-us' && hasWoodCopy(page.body_markdown)) {
+              page.body_markdown =
+                'نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.';
               dirty = true;
             }
           }
@@ -784,6 +825,19 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
             if (sec.subtitle && /(13PlayX|bimmypo)/i.test(sec.subtitle)) {
               sec.subtitle = sec.subtitle.replace(/13PlayX|bimmypo/gi, '2b SAYS');
               dirty = true;
+            }
+            if (sec.section_key === 'hero' && hasWoodCopy(sec.subtitle)) {
+              sec.subtitle =
+                'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.';
+              dirty = true;
+            }
+            if (sec.section_key === 'why_13playx' && Array.isArray(sec.content?.items)) {
+              for (const item of sec.content.items as Array<{ title?: string; description?: string }>) {
+                if (item.title && /خشبية/.test(item.title)) {
+                  item.title = 'قاعدة بلاستيكية بالصوت';
+                  dirty = true;
+                }
+              }
             }
           }
         }

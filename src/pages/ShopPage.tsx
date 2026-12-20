@@ -50,6 +50,20 @@ export function ShopPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileFiltersOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileFiltersOpen]);
+
   // Only query the backend if StoreContext bootstrap has no products yet.
   useEffect(() => {
     if (allProducts.length > 0) return;
@@ -153,24 +167,25 @@ export function ShopPage() {
     return getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang).name;
   }, [category, categories, lang]);
 
-  const hasAnyFilter =
-    category !== 'all' ||
-    Boolean(search.trim()) ||
-    Boolean(minPrice.trim()) ||
-    Boolean(maxPrice.trim()) ||
-    inStock ||
-    isNew ||
-    isBestSeller ||
-    onSale;
+  const activeFilterCount =
+    (category !== 'all' ? 1 : 0) +
+    (minPrice.trim() ? 1 : 0) +
+    (maxPrice.trim() ? 1 : 0) +
+    (inStock ? 1 : 0) +
+    (isNew ? 1 : 0) +
+    (isBestSeller ? 1 : 0) +
+    (onSale ? 1 : 0);
+
+  const hasAnyFilter = activeFilterCount > 0 || Boolean(search.trim());
 
   const filterSidebar = (
-    <div className="space-y-7">
+    <div className="space-y-6">
       {/* Category */}
       <div>
         <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400 mb-3">
           {t('categoryLabel')}
         </h2>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <a
             href="/shop"
             onClick={(e) => {
@@ -179,7 +194,7 @@ export function ShopPage() {
               setMobileFiltersOpen(false);
               navigate('/shop');
             }}
-            className={`w-full py-2 text-start text-xs sm:text-sm flex items-center justify-between transition-colors ${
+            className={`w-full min-h-[42px] lg:min-h-0 py-2 text-start text-sm lg:text-xs xl:text-sm flex items-center justify-between transition-colors ${
               category === 'all'
                 ? 'text-[#111111] font-semibold border-b border-[#111111]'
                 : 'text-neutral-600 hover:text-[#111111]'
@@ -187,7 +202,7 @@ export function ShopPage() {
           >
             <span>{t('allCollections')}</span>
           </a>
-          <div className="pt-3 space-y-1">
+          <div className="pt-3 space-y-0.5">
             <p className="pb-1 text-[10px] font-mono uppercase tracking-[0.18em] text-neutral-400">
               {lang === 'ar' ? 'المجسمات الصوتية' : 'AUDIO FIGURINES'}
             </p>
@@ -207,7 +222,7 @@ export function ShopPage() {
                       setMobileFiltersOpen(false);
                       navigate(catUrl);
                     }}
-                    className={`w-full py-1.5 text-start text-xs sm:text-sm flex items-center justify-between transition-colors ${
+                    className={`w-full min-h-[42px] lg:min-h-0 py-1.5 text-start text-sm lg:text-xs xl:text-sm flex items-center justify-between gap-2 transition-colors ${
                       isSelected
                         ? 'text-[var(--brand-accent)] font-semibold'
                         : 'text-neutral-600 hover:text-[#111111]'
@@ -216,7 +231,7 @@ export function ShopPage() {
                     <span className="truncate">{localizedCat.name}</span>
                     {typeof cat.product_count === 'number' && (
                       <span
-                        className={`text-[11px] font-mono tabular-nums ${
+                        className={`text-[11px] font-mono tabular-nums shrink-0 ${
                           isSelected ? 'text-[var(--brand-accent)]' : 'text-neutral-400'
                         }`}
                       >
@@ -228,7 +243,7 @@ export function ShopPage() {
               })}
           </div>
           {categories.some((c) => c.slug === 'keychains') && (
-            <div className="pt-4 mt-2 space-y-1 border-t border-neutral-200">
+            <div className="pt-4 mt-2 space-y-0.5 border-t border-neutral-200">
               <p className="pb-1 text-[10px] font-mono uppercase tracking-[0.18em] text-neutral-400">
                 {lang === 'ar' ? 'إكسسوارات 3D' : '3D ACCESSORIES'}
               </p>
@@ -248,7 +263,7 @@ export function ShopPage() {
                         setMobileFiltersOpen(false);
                         navigate(catUrl);
                       }}
-                      className={`w-full py-1.5 text-start text-xs sm:text-sm flex items-center justify-between transition-colors ${
+                      className={`w-full min-h-[42px] lg:min-h-0 py-1.5 text-start text-sm lg:text-xs xl:text-sm flex items-center justify-between gap-2 transition-colors ${
                         isSelected
                           ? 'text-[var(--brand-accent)] font-semibold'
                           : 'text-neutral-600 hover:text-[#111111]'
@@ -257,7 +272,7 @@ export function ShopPage() {
                       <span className="truncate">{localizedCat.name}</span>
                       {typeof cat.product_count === 'number' && (
                         <span
-                          className={`text-[11px] font-mono tabular-nums ${
+                          className={`text-[11px] font-mono tabular-nums shrink-0 ${
                             isSelected ? 'text-[var(--brand-accent)]' : 'text-neutral-400'
                           }`}
                         >
@@ -280,19 +295,21 @@ export function ShopPage() {
         <div className="grid grid-cols-2 gap-2.5">
           <input
             type="number"
+            inputMode="numeric"
             min={0}
             value={minPrice}
             onChange={(e) => setMinPrice(e.target.value)}
             placeholder={t('minPrice')}
-            className="h-10 px-3 rounded-none bg-white border border-neutral-300 text-xs sm:text-sm text-[#111111] placeholder:text-neutral-400 tabular-nums focus:outline-none focus:border-[#111111] transition-colors"
+            className="min-h-[44px] px-3 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 tabular-nums focus:outline-none focus:border-[#111111] transition-colors"
           />
           <input
             type="number"
+            inputMode="numeric"
             min={0}
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
             placeholder={t('maxPrice')}
-            className="h-10 px-3 rounded-none bg-white border border-neutral-300 text-xs sm:text-sm text-[#111111] placeholder:text-neutral-400 tabular-nums focus:outline-none focus:border-[#111111] transition-colors"
+            className="min-h-[44px] px-3 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 tabular-nums focus:outline-none focus:border-[#111111] transition-colors"
           />
         </div>
       </div>
@@ -302,8 +319,8 @@ export function ShopPage() {
         <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400 mb-3">
           {t('highlightsLabel')}
         </h2>
-        <div className="space-y-2 text-xs sm:text-sm text-neutral-700">
-          <label className="flex items-center gap-2.5 cursor-pointer min-h-[30px]">
+        <div className="space-y-1 text-sm lg:text-xs xl:text-sm text-neutral-700">
+          <label className="flex items-center gap-3 cursor-pointer min-h-[40px] lg:min-h-[32px]">
             <input
               type="checkbox"
               checked={inStock}
@@ -312,7 +329,7 @@ export function ShopPage() {
             />
             <span>{t('inStockOnly')}</span>
           </label>
-          <label className="flex items-center gap-2.5 cursor-pointer min-h-[30px]">
+          <label className="flex items-center gap-3 cursor-pointer min-h-[40px] lg:min-h-[32px]">
             <input
               type="checkbox"
               checked={isNew}
@@ -321,7 +338,7 @@ export function ShopPage() {
             />
             <span>{t('newArrivalsFilter')}</span>
           </label>
-          <label className="flex items-center gap-2.5 cursor-pointer min-h-[30px]">
+          <label className="flex items-center gap-3 cursor-pointer min-h-[40px] lg:min-h-[32px]">
             <input
               type="checkbox"
               checked={isBestSeller}
@@ -330,7 +347,7 @@ export function ShopPage() {
             />
             <span>{t('bestSellersFilter')}</span>
           </label>
-          <label className="flex items-center gap-2.5 cursor-pointer min-h-[30px]">
+          <label className="flex items-center gap-3 cursor-pointer min-h-[40px] lg:min-h-[32px]">
             <input
               type="checkbox"
               checked={onSale}
@@ -346,7 +363,7 @@ export function ShopPage() {
         <button
           type="button"
           onClick={resetFilters}
-          className="w-full min-h-[42px] py-2.5 px-4 rounded-none bg-white border border-[#111111] text-[11px] uppercase tracking-[0.16em] font-medium text-[#111111] hover:bg-[#111111] hover:text-white transition-colors cursor-pointer"
+          className="w-full min-h-[44px] py-2.5 px-4 rounded-none bg-white border border-[#111111] text-[11px] uppercase tracking-[0.16em] font-medium text-[#111111] hover:bg-[#111111] hover:text-white transition-colors cursor-pointer"
         >
           {t('resetFilters')}
         </button>
@@ -355,10 +372,10 @@ export function ShopPage() {
   );
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-12">
+    <div className="store-container py-6 sm:py-10 lg:py-12">
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-neutral-200">
-        <div className="space-y-1">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-neutral-200">
+        <div className="space-y-1 min-w-0">
           <p
             className={
               lang === 'ar'
@@ -369,10 +386,8 @@ export function ShopPage() {
             {lang === 'ar' ? 'كتالوج 2b SAYS' : '2b SAYS CATALOG'}
           </p>
           <h1
-            className={`font-display text-[#111111] text-balance ${
-              lang === 'ar'
-                ? 'text-2xl sm:text-4xl font-bold'
-                : 'text-3xl sm:text-5xl font-normal tracking-[-0.02em]'
+            className={`font-display text-[#111111] text-balance fluid-page-title ${
+              lang === 'ar' ? 'font-bold' : 'font-normal tracking-[-0.02em]'
             }`}
           >
             {activeCategoryName || t('catalogTitle')}
@@ -382,21 +397,26 @@ export function ShopPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={() => setMobileFiltersOpen(true)}
-            className="lg:hidden inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-none border border-[#111111] bg-white text-xs uppercase tracking-[0.14em] font-medium text-[#111111] cursor-pointer"
+            className="lg:hidden inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-none border border-[#111111] bg-white text-xs uppercase tracking-[0.12em] font-medium text-[#111111] cursor-pointer"
           >
             <Filter className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('filters')}</span>
+            <span className="truncate">{t('filters')}</span>
+            {activeFilterCount > 0 && (
+              <span className="font-mono text-[11px] text-[var(--brand-accent)] tabular-nums">
+                ({activeFilterCount})
+              </span>
+            )}
           </button>
 
           <select
             aria-label={t('sortNewest')}
             value={sort}
             onChange={(e) => setSort(e.target.value)}
-            className="min-h-[42px] px-3.5 rounded-none border border-neutral-300 bg-white text-xs font-medium text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
+            className="min-h-[44px] px-3 sm:px-3.5 rounded-none border border-neutral-300 bg-white text-base sm:text-xs font-medium text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer min-w-0"
           >
             <option value="newest">{t('sortNewest')}</option>
             <option value="oldest">{t('sortOldest')}</option>
@@ -408,9 +428,9 @@ export function ShopPage() {
         </div>
       </div>
 
-      {/* Zara Minimal Underline Category Switcher Strip */}
+      {/* Minimal Underline Category Switcher Strip */}
       {categories.length > 0 && (
-        <div className="pt-4 pb-1 flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-neutral-200/80">
+        <div className="pt-2 flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar border-b border-neutral-200/80">
           <a
             href="/shop"
             onClick={(e) => {
@@ -418,7 +438,7 @@ export function ShopPage() {
               e.preventDefault();
               navigate('/shop');
             }}
-            className={`pb-3 border-b-2 whitespace-nowrap shrink-0 inline-flex items-center transition-colors ${
+            className={`min-h-[44px] py-2.5 border-b-2 whitespace-nowrap shrink-0 inline-flex items-center transition-colors ${
               lang === 'ar'
                 ? 'text-xs font-semibold'
                 : 'text-[11px] uppercase tracking-[0.16em] font-medium'
@@ -443,7 +463,7 @@ export function ShopPage() {
                   e.preventDefault();
                   navigate(catUrl);
                 }}
-                className={`pb-3 border-b-2 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] py-2.5 border-b-2 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
                   lang === 'ar'
                     ? 'text-xs font-semibold'
                     : 'text-[11px] uppercase tracking-[0.16em] font-medium'
@@ -455,7 +475,7 @@ export function ShopPage() {
               >
                 <span>{localizedCat.name}</span>
                 {typeof cat.product_count === 'number' && (
-                  <span className={`font-mono text-[10px] ${active ? 'text-[var(--brand-accent)]' : 'text-neutral-400'}`}>
+                  <span className={`font-mono text-[10px] tabular-nums ${active ? 'text-[var(--brand-accent)]' : 'text-neutral-400'}`}>
                     ({cat.product_count})
                   </span>
                 )}
@@ -466,13 +486,13 @@ export function ShopPage() {
       )}
 
       {/* Main Grid + Sidebar */}
-      <div className="pt-7 sm:pt-9 grid lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+      <div className="pt-6 sm:pt-9 grid lg:grid-cols-12 gap-7 lg:gap-10 items-start">
         <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-24 pe-6 border-e border-neutral-200/80">
           {filterSidebar}
         </aside>
 
-        <div className="lg:col-span-9 space-y-7">
-          {/* Zara Minimal Bottom-Border Live Search Bar */}
+        <div className="lg:col-span-9 space-y-6 sm:space-y-7 min-w-0">
+          {/* Minimal Bottom-Border Live Search Bar */}
           <div ref={searchBoxRef} className="relative z-20">
             <div className="relative flex items-center border-b border-[#111111]">
               <Search className="w-4 h-4 text-[#111111] absolute start-1 pointer-events-none" strokeWidth={1.5} />
@@ -493,7 +513,7 @@ export function ShopPage() {
                 }}
                 placeholder={t('searchPlaceholder')}
                 autoComplete="off"
-                className="w-full h-11 ps-8 pe-10 rounded-none bg-transparent text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none"
+                className="w-full h-12 ps-8 pe-11 rounded-none bg-transparent text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none"
               />
               {search && (
                 <button
@@ -503,7 +523,7 @@ export function ShopPage() {
                     setDropdownOpen(true);
                   }}
                   aria-label="Clear search"
-                  className="absolute end-1 w-8 h-8 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer"
+                  className="absolute end-0 w-11 h-11 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -512,7 +532,7 @@ export function ShopPage() {
 
             {/* Live Letter & Product Suggestions Dropdown */}
             {dropdownOpen && (
-              <div className="absolute start-0 end-0 top-full mt-2 z-[35] rounded-none bg-white border border-neutral-200 shadow-ui-elevated overflow-hidden grid md:grid-cols-12 divide-y md:divide-y-0 md:divide-x rtl:md:divide-x-reverse divide-neutral-200">
+              <div className="absolute start-0 end-0 top-full mt-2 z-[35] rounded-none bg-white border border-neutral-200 shadow-ui-elevated max-h-[62dvh] overflow-y-auto grid md:grid-cols-12 divide-y md:divide-y-0 md:divide-x rtl:md:divide-x-reverse divide-neutral-200">
                 <div className="md:col-span-5 p-4 bg-[#F7F8FA] space-y-2">
                   <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400 px-1">
                     {search.trim() ? t('searchSuggestionsTitle') : t('searchTrendingTitle')}
@@ -528,7 +548,7 @@ export function ShopPage() {
                             saveRecentSearch(kw.term);
                             setDropdownOpen(false);
                           }}
-                          className="w-full flex items-center justify-between gap-2 px-2 py-2.5 text-start text-xs hover:bg-white text-[#111111] transition-colors cursor-pointer"
+                          className="w-full min-h-[42px] flex items-center justify-between gap-2 px-2 py-2 text-start text-xs hover:bg-white text-[#111111] transition-colors cursor-pointer"
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <Search className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
@@ -602,56 +622,56 @@ export function ShopPage() {
                 <button
                   type="button"
                   onClick={() => setCategory('all')}
-                  className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
                 >
                   <span>{activeCategoryName}</span>
-                  <X className="w-3 h-3 text-neutral-500" />
+                  <X className="w-3.5 h-3.5 text-neutral-500" />
                 </button>
               )}
               {inStock && (
                 <button
                   type="button"
                   onClick={() => setInStock(false)}
-                  className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
                 >
                   <span>{t('inStockOnly')}</span>
-                  <X className="w-3 h-3 text-neutral-500" />
+                  <X className="w-3.5 h-3.5 text-neutral-500" />
                 </button>
               )}
               {isNew && (
                 <button
                   type="button"
                   onClick={() => setIsNew(false)}
-                  className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
                 >
                   <span>{t('newArrivalsFilter')}</span>
-                  <X className="w-3 h-3 text-neutral-500" />
+                  <X className="w-3.5 h-3.5 text-neutral-500" />
                 </button>
               )}
               {isBestSeller && (
                 <button
                   type="button"
                   onClick={() => setIsBestSeller(false)}
-                  className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
                 >
                   <span>{t('bestSellersFilter')}</span>
-                  <X className="w-3 h-3 text-neutral-500" />
+                  <X className="w-3.5 h-3.5 text-neutral-500" />
                 </button>
               )}
               {onSale && (
                 <button
                   type="button"
                   onClick={() => setOnSale(false)}
-                  className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-none bg-[#F7F8FA] border border-neutral-300 hover:border-[#111111] text-xs font-medium text-[#111111] cursor-pointer transition-colors"
                 >
                   <span>{t('onSaleFilter')}</span>
-                  <X className="w-3 h-3 text-neutral-500" />
+                  <X className="w-3.5 h-3.5 text-neutral-500" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-xs font-medium text-neutral-500 hover:text-[#111111] underline underline-offset-4 px-2 py-1 cursor-pointer"
+                className="min-h-[36px] text-xs font-medium text-neutral-500 hover:text-[#111111] underline underline-offset-4 px-2 py-1 cursor-pointer"
               >
                 {t('resetFilters')}
               </button>
@@ -659,8 +679,8 @@ export function ShopPage() {
           )}
 
           {fetchingFallback && baseCatalog.length === 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10">
-              {Array.from({ length: 3 }).map((_, i) => (
+            <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-x-3 sm:gap-x-5 gap-y-6 sm:gap-y-10">
+              {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="animate-pulse space-y-3">
                   <div className="aspect-square bg-[#F4F5F7]" />
                   <div className="h-3 w-2/3 bg-neutral-200" />
@@ -669,13 +689,13 @@ export function ShopPage() {
               ))}
             </div>
           ) : items.length === 0 ? (
-            <div className="py-16 text-center border border-neutral-200 bg-[#F7F8FA] px-6">
+            <div className="py-14 sm:py-16 text-center border border-neutral-200 bg-[#F7F8FA] px-5">
               <h2 className="font-display text-xl font-medium text-[#111111]">{t('noProductsFound')}</h2>
               <p className="text-sm text-neutral-500 mt-2 max-w-md mx-auto leading-relaxed">{t('noProductsSub')}</p>
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-6 min-h-[44px] px-7 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
+                className="mt-6 min-h-[46px] px-7 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
               >
                 {t('resetFilters')}
               </button>
@@ -685,7 +705,7 @@ export function ShopPage() {
               <h2 id="catalog-grid-heading" className="sr-only">
                 {activeCategoryName || t('catalogTitle')}
               </h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 sm:gap-x-6 gap-y-10 sm:gap-y-12">
+              <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-x-3 sm:gap-x-5 lg:gap-x-6 gap-y-6 sm:gap-y-10 lg:gap-y-12">
                 {items.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
@@ -695,26 +715,39 @@ export function ShopPage() {
         </div>
       </div>
 
-      {/* Mobile Filter Sheet */}
+      {/* Mobile & Tablet Filter Drawer (100dvh + Safe Area + Live Result Count CTA) */}
       {mobileFiltersOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/30 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/35 backdrop-blur-[2px]"
             onClick={() => setMobileFiltersOpen(false)}
           />
-          <div className="relative w-80 max-w-[85vw] bg-white border-e border-neutral-200 h-full p-6 overflow-y-auto shadow-ui-elevated">
-            <div className="flex items-center justify-between pb-4 mb-6 border-b border-neutral-200">
-              <h2 className="text-xs uppercase tracking-[0.2em] font-medium text-[#111111]">{t('filterCatalog')}</h2>
+          <div className="relative w-80 max-w-[88vw] bg-white border-e border-neutral-200 h-[100dvh] flex flex-col shadow-ui-elevated">
+            <div className="flex items-center justify-between px-5 h-14 border-b border-neutral-200 shrink-0 pt-safe">
+              <h2 className="text-xs uppercase tracking-[0.18em] font-semibold text-[#111111]">{t('filterCatalog')}</h2>
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
                 aria-label="Close"
-                className="w-9 h-9 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
+                className="w-11 h-11 -me-2 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
               >
                 <X className="w-5 h-5" strokeWidth={1.35} />
               </button>
             </div>
-            {filterSidebar}
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              {filterSidebar}
+            </div>
+            <div className="px-5 pt-3 pb-safe-lg border-t border-neutral-200 bg-[#F7F8FA] shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                className="w-full min-h-[48px] px-5 bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer tabular-nums"
+              >
+                {lang === 'ar'
+                  ? `عرض النتائج (${items.length})`
+                  : `Show Results (${items.length})`}
+              </button>
+            </div>
           </div>
         </div>
       )}

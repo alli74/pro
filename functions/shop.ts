@@ -91,7 +91,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next, wai
   const description =
     categoryDescription ||
     (isAr
-      ? 'تصفح جميع مجسمات الشخصيات المصرية الكوميدية بقاعدة صوتية خشبية وميداليات الأبطال ثلاثية الأبعاد من 2b SAYS مع التوصيل لجميع المحافظات.'
+      ? 'تصفح جميع مجسمات الشخصيات المصرية الكوميدية بقاعدة صوتية بلاستيكية وميداليات الأبطال ثلاثية الأبعاد من 2b SAYS مع التوصيل لجميع المحافظات.'
       : 'Browse hand-painted Egyptian comedy audio figurines and 3D superhero keychains from 2b SAYS — Toys & Games.');
 
   const breadcrumbs = [

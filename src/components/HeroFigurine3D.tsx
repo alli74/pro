@@ -366,7 +366,7 @@ export default function HeroFigurine3D({
           touchAction: 'pan-y',
         }}
       >
-        {/* Subtle organic atmospheric studio floor shadow directly beneath the oak speaker base */}
+        {/* Subtle organic atmospheric studio floor shadow directly beneath the plastic speaker base */}
         <div
           ref={shadowRef}
           aria-hidden="true"
@@ -471,20 +471,20 @@ export default function HeroFigurine3D({
             {/* Header bar */}
             <div
               dir={isAr ? 'rtl' : 'ltr'}
-              className="relative z-10 flex items-center justify-between gap-4 px-4 sm:px-8 h-16 bg-white border-b border-neutral-200 shrink-0"
+              className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-8 min-h-[60px] sm:h-16 py-2 bg-white border-b border-neutral-200 shrink-0 pt-safe"
             >
               <div className="min-w-0">
-                <p className="font-editorial text-base sm:text-lg font-medium tracking-[0.12em] uppercase text-[#111111] truncate">
+                <p className="font-editorial text-sm sm:text-lg font-medium tracking-[0.1em] sm:tracking-[0.12em] uppercase text-[#111111] truncate">
                   {isAr ? 'معاينة المجسم بدقة استوديو' : '2b SAYS Studio Inspector'}
                 </p>
                 <p className="text-[11px] text-neutral-500 truncate">
                   {isAr
                     ? 'اسحب للإمالة أو التحريك، وقرّب لمشاهدة تفاصيل الوجه والخامة والقاعدة الصوتية.'
-                    : 'Drag to tilt or pan, and zoom in to inspect the sculpting, finish, and oak speaker base.'}
+                    : 'Drag to tilt or pan, and zoom in to inspect the sculpting, finish, and plastic speaker base.'}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 {onActivate && (
                   <button
                     type="button"
@@ -492,7 +492,7 @@ export default function HeroFigurine3D({
                       closeModal();
                       onActivate();
                     }}
-                    className="hidden sm:inline-flex items-center gap-2 h-9 px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-white text-[11px] uppercase tracking-[0.16em] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    className="hidden sm:inline-flex items-center gap-2 min-h-[42px] px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-white text-[11px] uppercase tracking-[0.16em] font-medium transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span>{isAr ? 'عرض القطعة' : 'View Piece'}</span>
                     <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
@@ -502,7 +502,7 @@ export default function HeroFigurine3D({
                   type="button"
                   onClick={closeModal}
                   aria-label={isAr ? 'إغلاق المعاينة' : 'Close inspector'}
-                  className="w-9 h-9 rounded-none bg-white border border-neutral-300 hover:border-[#111111] flex items-center justify-center text-[#111111] transition-colors cursor-pointer"
+                  className="w-11 h-11 rounded-none bg-white border border-neutral-300 hover:border-[#111111] flex items-center justify-center text-[#111111] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" strokeWidth={1.5} />
                 </button>
@@ -520,13 +520,13 @@ export default function HeroFigurine3D({
               onDoubleClick={() =>
                 view.scale > 1.2 ? applyPreset(MODAL_PRESETS[0]) : applyPreset(MODAL_PRESETS[3])
               }
-              className={`relative flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center p-6 sm:p-10 select-none cursor-grab active:cursor-grabbing ${
+              className={`relative flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center p-4 sm:p-10 select-none cursor-grab active:cursor-grabbing ${
                 isSeamlessStudioJpg ? 'mix-blend-multiply' : ''
               }`}
               style={{ perspective: '1300px', touchAction: 'none' }}
             >
               <div
-                className="relative h-full max-h-[82vh] max-w-full flex items-center justify-center will-change-transform"
+                className="relative h-full max-h-[76dvh] max-w-full flex items-center justify-center will-change-transform"
                 style={{
                   transformStyle: 'preserve-3d',
                   transform: `scale(${view.scale}) translate(${view.tx}%, ${view.ty}%) rotateX(${view.rotX}deg) rotateY(${view.rotY}deg)`,
@@ -559,10 +559,10 @@ export default function HeroFigurine3D({
             {/* Sharp architectural bottom control dock */}
             <div
               dir={isAr ? 'rtl' : 'ltr'}
-              className="relative z-10 px-3 sm:px-6 py-3 sm:py-4 border-t border-neutral-200 bg-white shrink-0"
+              className="relative z-10 px-3 sm:px-6 pt-3 pb-safe border-t border-neutral-200 bg-white shrink-0"
             >
-              <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-2.5">
-                <div className="inline-flex items-center border border-neutral-200 divide-x divide-neutral-200 overflow-x-auto max-w-full">
+              <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-2">
+                <div className="inline-flex items-center border border-neutral-200 divide-x rtl:divide-x-reverse divide-neutral-200 overflow-x-auto no-scrollbar max-w-full">
                   {MODAL_PRESETS.map((preset) => {
                     const isActive = activePreset === preset.id;
                     return (
@@ -570,7 +570,7 @@ export default function HeroFigurine3D({
                         key={preset.id}
                         type="button"
                         onClick={() => applyPreset(preset)}
-                        className={`h-9 px-3.5 rounded-none text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`min-h-[42px] px-3 sm:px-3.5 rounded-none text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           isActive
                             ? 'bg-[#111111] text-white'
                             : 'bg-white text-neutral-600 hover:text-[#111111] hover:bg-neutral-50'
@@ -582,12 +582,12 @@ export default function HeroFigurine3D({
                   })}
                 </div>
 
-                <div className="inline-flex items-center border border-neutral-200 divide-x divide-neutral-200">
+                <div className="inline-flex items-center border border-neutral-200 divide-x rtl:divide-x-reverse divide-neutral-200">
                   <button
                     type="button"
                     onClick={() => adjustZoom(0.35)}
                     aria-label={isAr ? 'تكبير' : 'Zoom in'}
-                    className="w-9 h-9 text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-10 h-10 text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <ZoomIn className="w-4 h-4" strokeWidth={1.5} />
                   </button>
@@ -600,7 +600,7 @@ export default function HeroFigurine3D({
                     type="button"
                     onClick={() => adjustZoom(-0.35)}
                     aria-label={isAr ? 'تصغير' : 'Zoom out'}
-                    className="w-9 h-9 text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-10 h-10 text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <ZoomOut className="w-4 h-4" strokeWidth={1.5} />
                   </button>
@@ -609,11 +609,25 @@ export default function HeroFigurine3D({
                     type="button"
                     onClick={() => applyPreset(MODAL_PRESETS[0])}
                     aria-label={isAr ? 'إعادة الضبط' : 'Reset view'}
-                    className="w-9 h-9 text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-10 h-10 text-neutral-600 hover:text-[#111111] hover:bg-neutral-50 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
                 </div>
+
+                {onActivate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeModal();
+                      onActivate();
+                    }}
+                    className="sm:hidden inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-none bg-[#111111] hover:bg-[#EC4858] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{isAr ? 'عرض القطعة' : 'View Piece'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                  </button>
+                )}
               </div>
             </div>
           </div>,

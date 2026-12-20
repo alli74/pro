@@ -163,13 +163,18 @@ export function ProductReviewsSection({
 
   useEffect(() => {
     if (!modalOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !submitting) {
         setModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [modalOpen, submitting]);
 
   const openModal = () => {
@@ -399,7 +404,7 @@ export function ProductReviewsSection({
                       {formatReviewDate(rev.created_at, isAr)}
                     </time>
                   </div>
-                  <p className="text-sm text-neutral-700 leading-relaxed whitespace-pre-line ps-[58px]">
+                  <p className="text-sm text-neutral-700 leading-relaxed whitespace-pre-line ps-0 sm:ps-[58px]">
                     {rev.message}
                   </p>
                 </article>
@@ -412,23 +417,23 @@ export function ProductReviewsSection({
       {/* Write a Review Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
           onClick={closeModal}
           role="dialog"
           aria-modal="true"
           aria-labelledby="review-modal-title"
         >
           <div
-            className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white border border-neutral-200 shadow-2xl"
+            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-white border border-neutral-200 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-6 py-5 border-b border-neutral-200 flex items-start justify-between gap-4">
+            <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-neutral-200 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400">
                   {isAr ? 'شاركنا رأيك' : 'PRODUCT REVIEW'}
                 </p>
-                <h3 id="review-modal-title" className="font-display text-xl font-semibold text-[#111111] mt-0.5 truncate">
+                <h3 id="review-modal-title" className="font-display text-lg sm:text-xl font-semibold text-[#111111] mt-0.5 truncate">
                   {submitted
                     ? isAr
                       ? 'تم استلام تقييمك'
@@ -444,7 +449,7 @@ export function ProductReviewsSection({
                 onClick={closeModal}
                 disabled={submitting}
                 aria-label={isAr ? 'إغلاق' : 'Close'}
-                className="w-9 h-9 border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-[#111111] hover:border-[#111111] transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+                className="w-11 h-11 border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-[#111111] hover:border-[#111111] transition-colors cursor-pointer shrink-0 disabled:opacity-40"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -482,7 +487,7 @@ export function ProductReviewsSection({
               </div>
             ) : (
               /* Exactly FOUR required fields: Customer Name, Avatar Selection, Star Rating, Review Message */
-              <form onSubmit={handleSubmit} className="p-6 space-y-5" noValidate>
+              <form onSubmit={handleSubmit} className="p-4 sm:p-6 pb-safe-lg space-y-5" noValidate>
                 {/* Field 1: Customer Name */}
                 <div className="space-y-1.5">
                   <label htmlFor="review-customer-name" className="block text-xs font-semibold text-[#111111]">
@@ -499,7 +504,7 @@ export function ProductReviewsSection({
                       if (formError) setFormError('');
                     }}
                     placeholder={isAr ? 'اكتب اسمك كما تحب أن يظهر' : 'Enter your name'}
-                    className="w-full h-11 px-3.5 rounded-none border border-neutral-300 bg-white text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors"
+                    className="w-full min-h-[46px] px-3.5 rounded-none border border-neutral-300 bg-white text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors"
                   />
                 </div>
 
@@ -522,7 +527,7 @@ export function ProductReviewsSection({
                   <div
                     role="radiogroup"
                     aria-label={isAr ? 'اختر صورة رمزية' : 'Choose your avatar'}
-                    className="grid grid-cols-5 gap-3 p-3.5 border border-neutral-200 bg-[#FAFAFA]"
+                    className="grid grid-cols-5 gap-1.5 sm:gap-3 p-2.5 sm:p-3.5 border border-neutral-200 bg-[#FAFAFA]"
                   >
                     {REVIEW_AVATARS.map((av, idx) => {
                       const selected = avatarId === av.id;
@@ -547,7 +552,7 @@ export function ProductReviewsSection({
                                 : 'opacity-85 hover:opacity-100 hover:scale-105'
                             }`}
                           >
-                            <ReviewAvatar avatarId={av.id} alt={accessibleLabel} size="lg" className="w-12 h-12 sm:w-14 sm:h-14" />
+                            <ReviewAvatar avatarId={av.id} alt={accessibleLabel} size="lg" className="w-11 h-11 sm:w-14 sm:h-14" />
                             {selected && (
                               <span className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-[#111111] text-white flex items-center justify-center ring-2 ring-white">
                                 <Check className="w-3 h-3" strokeWidth={2.8} />
@@ -565,9 +570,9 @@ export function ProductReviewsSection({
                   <span className="block text-xs font-semibold text-[#111111]">
                     {isAr ? 'التقييم' : 'Star Rating'} <span className="text-[#EC4858]">*</span>
                   </span>
-                  <div className="flex items-center justify-between gap-3 p-3.5 border border-neutral-200 bg-[#FAFAFA]">
+                  <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-2.5 p-3 sm:p-3.5 border border-neutral-200 bg-[#FAFAFA]">
                     <div
-                      className="flex items-center gap-1.5"
+                      className="flex items-center gap-1"
                       role="radiogroup"
                       aria-label={isAr ? 'اختر عدد النجوم' : 'Select star rating'}
                       onMouseLeave={() => setHoverRating(0)}
@@ -588,7 +593,7 @@ export function ProductReviewsSection({
                               setRating(star);
                               if (formError) setFormError('');
                             }}
-                            className="p-1 transition-transform duration-150 hover:scale-110 focus:outline-none cursor-pointer"
+                            className="p-1.5 transition-transform duration-150 hover:scale-110 focus:outline-none cursor-pointer"
                           >
                             <Star
                               className={`w-7 h-7 transition-colors ${
@@ -635,7 +640,7 @@ export function ProductReviewsSection({
                         ? 'شاركنا رأيك في الخامة، التفاصيل، الصوت، وتجربة التوصيل...'
                         : 'Tell others about the craftsmanship, details, and your overall experience...'
                     }
-                    className="w-full p-3.5 rounded-none border border-neutral-300 bg-white text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors resize-none"
+                    className="w-full p-3.5 rounded-none border border-neutral-300 bg-white text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors resize-none"
                   />
                 </div>
 

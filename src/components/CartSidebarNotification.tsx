@@ -63,10 +63,10 @@ export function CartSidebarNotification() {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="cart-sidebar-notify-card cart-sidebar-notify-enter fixed top-20 end-4 z-[130] w-[calc(100vw-2rem)] sm:w-[376px] rounded-none bg-white text-[#111111] border border-neutral-300 shadow-ui-elevated overflow-hidden"
+      className="cart-sidebar-notify-card cart-sidebar-notify-enter fixed top-16 sm:top-20 inset-x-3 sm:inset-x-auto sm:end-4 z-[130] sm:w-[376px] rounded-none bg-white text-[#111111] border border-neutral-300 shadow-ui-elevated overflow-hidden"
     >
       {/* Top Status Strip */}
-      <div className="px-4 py-3 bg-[#F7F8FA] border-b border-neutral-200 flex items-center justify-between gap-3">
+      <div className="px-3.5 sm:px-4 py-2.5 bg-[#F7F8FA] border-b border-neutral-200 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-[#0891B2]" />
           <span className="text-xs font-semibold text-[#111111] truncate">
@@ -82,14 +82,14 @@ export function CartSidebarNotification() {
           type="button"
           onClick={dismissCartNotification}
           aria-label="Close"
-          className="w-7 h-7 -me-1 flex items-center justify-center text-neutral-400 hover:text-[#111111] transition-colors cursor-pointer shrink-0"
+          className="w-9 h-9 -me-1.5 flex items-center justify-center text-neutral-400 hover:text-[#111111] transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {/* Product Preview Row */}
-      <div className="p-4 flex items-center gap-3.5">
+      <div className="p-3.5 sm:p-4 flex items-center gap-3">
         <MatchedProductThumb
           asButton
           src={cartNotification.image}
@@ -98,7 +98,7 @@ export function CartSidebarNotification() {
             dismissCartNotification();
             navigate(`/product/${cartNotification.slug}`);
           }}
-          className="w-16 h-16 p-1 rounded-none border border-black/[0.06] overflow-hidden shrink-0 cursor-pointer"
+          className="w-14 h-14 sm:w-16 sm:h-16 p-1 rounded-none border border-black/[0.06] overflow-hidden shrink-0 cursor-pointer"
         />
 
         <div className="flex-1 min-w-0 space-y-1">
@@ -110,7 +110,7 @@ export function CartSidebarNotification() {
             }}
             className="text-start w-full cursor-pointer"
           >
-            <h3 className="text-sm font-medium text-[#111111] line-clamp-1 hover:text-[#EC4858] transition-colors">
+            <h3 className="text-xs sm:text-sm font-medium text-[#111111] line-clamp-1 hover:text-[#EC4858] transition-colors">
               {cartNotification.name}
             </h3>
           </button>
@@ -135,17 +135,17 @@ export function CartSidebarNotification() {
       </div>
 
       {/* Action Footer */}
-      <div className="px-4 pb-4 grid grid-cols-2 gap-2.5">
+      <div className="px-3.5 sm:px-4 pb-3.5 sm:pb-4 grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => {
             dismissCartNotification();
             setCartDrawerOpen(true);
           }}
-          className="min-h-[40px] px-3 rounded-none border border-[#111111] bg-white hover:bg-neutral-50 text-xs font-medium text-[#111111] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+          className="min-h-[44px] px-2.5 sm:px-3 rounded-none border border-[#111111] bg-white hover:bg-neutral-50 text-xs font-medium text-[#111111] inline-flex items-center justify-center gap-1.5 min-w-0 transition-colors cursor-pointer"
         >
           <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
-          <span>{t('viewCartBtn')}</span>
+          <span className="truncate">{t('viewCartBtn')}</span>
         </button>
 
         <button
@@ -154,9 +154,9 @@ export function CartSidebarNotification() {
             dismissCartNotification();
             navigate('/checkout');
           }}
-          className="min-h-[40px] px-3 rounded-none bg-[#111111] hover:bg-[#EC4858] text-xs font-medium text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+          className="min-h-[44px] px-2.5 sm:px-3 rounded-none bg-[#111111] hover:bg-[#EC4858] text-xs font-medium text-white inline-flex items-center justify-center gap-1.5 min-w-0 transition-colors cursor-pointer"
         >
-          <span>{t('proceedCheckout')}</span>
+          <span className="truncate">{t('proceedCheckout')}</span>
           <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
         </button>
       </div>

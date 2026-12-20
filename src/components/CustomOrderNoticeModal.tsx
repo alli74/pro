@@ -24,11 +24,16 @@ export function CustomOrderNoticeModal({
 }) {
   useEffect(() => {
     if (!notice) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [notice, onClose]);
 
   if (!notice) return null;
@@ -45,36 +50,36 @@ export function CustomOrderNoticeModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="custom-order-notice-title"
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-none bg-white border border-neutral-200 shadow-ui-elevated"
+        className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-none bg-white border border-neutral-200 shadow-ui-elevated"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Clean Alabaster Header */}
-        <div className="bg-[#F7F8FA] text-[#111111] px-6 py-5 border-b border-neutral-200 relative">
+        <div className="bg-[#F7F8FA] text-[#111111] px-4 sm:px-6 py-4 sm:py-5 border-b border-neutral-200 relative">
           <button
             type="button"
             onClick={onClose}
             aria-label={t('customNoticeBack')}
-            className="absolute top-4 end-4 w-8 h-8 rounded-none bg-white border border-neutral-300 hover:border-[#111111] text-neutral-600 hover:text-[#111111] flex items-center justify-center cursor-pointer transition-colors"
+            className="absolute top-3 end-3 sm:top-4 sm:end-4 w-10 h-10 rounded-none bg-white border border-neutral-300 hover:border-[#111111] text-neutral-600 hover:text-[#111111] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-3.5 pe-8">
+          <div className="flex items-center gap-3 sm:gap-3.5 pe-11">
             <div className="w-10 h-10 rounded-none bg-[#111111] flex items-center justify-center text-white shrink-0">
               <Mic className="w-4 h-4" strokeWidth={1.6} />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
                 {t('customNoticeKicker')}
               </p>
-              <h2 id="custom-order-notice-title" className="font-display text-lg sm:text-xl font-semibold text-[#111111] mt-0.5">
+              <h2 id="custom-order-notice-title" className="font-display text-base sm:text-xl font-semibold text-[#111111] mt-0.5 leading-snug">
                 {t('customNoticeTitle')}
               </h2>
             </div>
@@ -82,7 +87,7 @@ export function CustomOrderNoticeModal({
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-5">
+        <div className="p-4 sm:p-6 pb-safe-lg space-y-5">
           {notice.productName && (
             <div className="px-3.5 py-2.5 bg-[#F7F8FA] border border-neutral-200 text-xs font-medium text-[#111111] truncate">
               {notice.productName}

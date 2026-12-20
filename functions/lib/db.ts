@@ -97,7 +97,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   seo: {
     metaTitle: '2b SAYS | مجسمات مصرية بالصوت وميداليات 3D',
     metaDescription:
-      'مجسمات مصرية مرسومة يدويًا على قواعد خشبية صوتية وميداليات أبطال ثلاثية الأبعاد، تُصنع خصيصًا في استوديو 2b SAYS مع توصيل لجميع محافظات مصر.',
+      'مجسمات مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية وميداليات أبطال ثلاثية الأبعاد، تُصنع خصيصًا في استوديو 2b SAYS مع توصيل لجميع محافظات مصر.',
     ogImage: FIGURINE_IMAGES.customBlankHero,
   },
 };
@@ -495,7 +495,7 @@ async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
         )
         .bind(
           'اصنع مجسمك الخاص بالصوت الذي تختاره',
-          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
+          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
           JSON.stringify({
             imageUrl: FIGURINE_IMAGES.tarabDiva,
             primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
@@ -532,7 +532,7 @@ async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
           JSON.stringify({
             items: [
               { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
-              { title: 'قاعدة خشبية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
+              { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
               { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
               { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
             ],
@@ -570,20 +570,20 @@ async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
       db
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'el-meallem-sultan' AND short_description = 'مجسم القهوة البلدي بكوباية الشاي بالنعناع على قاعدة خشبية بسماعة.'")
         .bind(
-          'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة خشبية صوتية.',
-          'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة خشبية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.'
+          'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة بلاستيكية صوتية.',
+          'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة بلاستيكية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.'
         ),
       db
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'tante-ensherah' AND short_description = 'أشهر رد فعل مصري بالنظارة وفنجان القهوة على قاعدة صوتية خشبية.'")
         .bind(
           'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
-          'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة خشبية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.'
+          'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة بلاستيكية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.'
         ),
       db
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'el-osta-reda' AND short_description = 'بالكاب ونظارة الأفياتور والسبحة وحركة الإيد المصرية الشهيرة.'")
         .bind(
           'الكاب ونظارة الأفياتور والسبحة وحركة اليد المصرية الشهيرة.',
-          'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة خشبية صوتية قابلة لإعادة الشحن.'
+          'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة بلاستيكية صوتية قابلة لإعادة الشحن.'
         ),
       db
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'kimo-trend' AND short_description = 'صانع المحتوى بالهودي الأسود والليموني والموبايل مع رينج لايت.'")
@@ -595,19 +595,19 @@ async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'sett-el-kol' AND short_description = 'ست الكل في أشهر لقطة بالشبشب الأحمر والمريلة على قاعدة صوتية.'")
         .bind(
           'ست الكل في أشهر لقطة مصرية بالمريلة المزهرة والشبشب الأحمر.',
-          'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة خشبية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.'
+          'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة بلاستيكية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.'
         ),
       db
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'el-nigm-el-shaabi' AND short_description = 'نجم الفرح الشعبي بالبدلة الذهبي اللامعة والمايك على قاعدة صوتية.'")
         .bind(
           'نجم الفرح الشعبي بالجاكيت الذهبي اللامع والمايكروفون.',
-          'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة خشبية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.'
+          'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة بلاستيكية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.'
         ),
       db
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'tarab-star-edition' AND short_description = 'إصدار الاستوديو الخاص بالقفطان الأبيض المطرز وقاعدة صوتية خشبية.'")
         .bind(
-          'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على خشب البلوط.',
-          'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة أسطوانية من خشب البلوط الدافئ بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.'
+          'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على قاعدة بلاستيكية صوتية.',
+          'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.'
         ),
       db
         .prepare("UPDATE products SET short_description = ?, full_description = ? WHERE slug = 'batman-3d-keychain' AND short_description = 'ميدالية باتمان مجسمة أسود مطفي مع ستراب سيليكون وشعار الخفاش.'")
@@ -644,7 +644,7 @@ async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
         .prepare("UPDATE cms_pages SET subtitle = ?, body_markdown = ? WHERE slug = 'about-us' AND subtitle = 'مجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.'")
         .bind(
           'مجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.',
-          'نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.'
+          'نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.'
         ),
       db
         .prepare("UPDATE cms_pages SET subtitle = ?, body_markdown = ? WHERE slug = 'contact-us' AND subtitle = 'دعم مباشر عبر واتساب والهاتف والبريد.'")
@@ -695,8 +695,8 @@ async function ensureFlagshipCustomFigurineV4(db: D1Database): Promise<void> {
           'custom-your-figurine',
           '2BS-CUST01',
           null,
-          'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة خشب البلوط الصوتية بتسجيلك الخاص.',
-          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة أسطوانية من خشب البلوط الطبيعي بسماعة مدمجة وزر تشغيل نحاسي يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+          'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
+          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
           1950,
           1650,
           50,
@@ -708,13 +708,13 @@ async function ensureFlagshipCustomFigurineV4(db: D1Database): Promise<void> {
           0,
           FIGURINE_IMAGES.customBlankHero,
           JSON.stringify([
-            { label: 'الارتفاع', value: '21 سم شامل القاعدة الخشبية' },
+            { label: 'الارتفاع', value: '21 سم شامل القاعدة' },
             { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
-            { label: 'القاعدة', value: 'خشب بلوط طبيعي بسماعة مدمجة وزر تشغيل نحاسي' },
+            { label: 'القاعدة', value: 'قاعدة بلاستيكية متينة بسماعة مدمجة وزر تشغيل' },
             { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
           ]),
           '21 × 10.5 سم',
-          'ريزن فني فاخر مرسوم يدويًا وقاعدة خشب بلوط طبيعي',
+          'ريزن فني فاخر مرسوم يدويًا وقاعدة بلاستيكية صوتية متينة',
           'يُمسح بلطف بقطعة قماش جافة وناعمة بعيدًا عن الماء والحرارة المباشرة.',
           JSON.stringify(['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي']),
           240,
@@ -977,6 +977,210 @@ async function ensureFlagshipCustomFigurineTransparentV6(db: D1Database): Promis
   }
 }
 
+async function ensurePlasticBaseCopyV7(db: D1Database): Promise<void> {
+  try {
+    const doneFlag = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'plastic_base_copy_v7'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (doneFlag) return;
+
+    // Safely update seeded wooden/oak base references to durable plastic audio base across existing D1 databases.
+    // Strictly scoped to the 8 seeded figurine slugs, seeded homepage sections, About CMS page, and default SEO text.
+    // Never modifies 'safi', user-created products, orders, or custom edits that do not mention wood/oak/beech.
+    const statements: D1PreparedStatement[] = [
+      db
+        .prepare(
+          `UPDATE products
+           SET short_description = ?, full_description = ?, materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'custom-your-figurine'
+             AND (short_description LIKE '%خشب%' OR full_description LIKE '%خشب%' OR materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%' OR short_description LIKE '%بلوط%' OR full_description LIKE '%بلوط%')`
+        )
+        .bind(
+          'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
+          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+          'ريزن فني فاخر مرسوم يدويًا وقاعدة بلاستيكية صوتية متينة',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '21 سم شامل القاعدة' },
+            { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
+            { label: 'القاعدة', value: 'قاعدة بلاستيكية متينة بسماعة مدمجة وزر تشغيل' },
+            { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE products
+           SET short_description = ?, full_description = ?, materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'el-meallem-sultan'
+             AND (short_description LIKE '%خشب%' OR full_description LIKE '%خشب%' OR materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%' OR specifications_json LIKE '%زان%')`
+        )
+        .bind(
+          'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة بلاستيكية صوتية.',
+          'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة بلاستيكية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
+          'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '18 سم شامل القاعدة' },
+            { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة وزر تشغيل' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE products
+           SET short_description = ?, full_description = ?, materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'tante-ensherah'
+             AND (short_description LIKE '%خشب%' OR full_description LIKE '%خشب%' OR materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%')`
+        )
+        .bind(
+          'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
+          'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة بلاستيكية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
+          'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
+            { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE products
+           SET short_description = ?, full_description = ?, materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'el-osta-reda'
+             AND (short_description LIKE '%خشب%' OR full_description LIKE '%خشب%' OR materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%')`
+        )
+        .bind(
+          'الكاب ونظارة الأفياتور والسبحة وحركة اليد المصرية الشهيرة.',
+          'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة بلاستيكية صوتية قابلة لإعادة الشحن.',
+          'ريزن متين وقاعدة بلاستيكية صوتية',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
+            { label: 'القاعدة', value: 'قاعدة بلاستيكية صوتية قابلة للشحن عبر USB-C' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE products
+           SET materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'kimo-trend'
+             AND (materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%')`
+        )
+        .bind(
+          'ريزن بتشطيب مطفي وقاعدة بلاستيكية صوتية',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '19.5 سم شامل القاعدة' },
+            { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE products
+           SET full_description = ?, materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'sett-el-kol'
+             AND (full_description LIKE '%خشب%' OR materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%' OR specifications_json LIKE '%زان%')`
+        )
+        .bind(
+          'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة بلاستيكية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
+          'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
+            { label: 'القاعدة', value: 'بلاستيك متين بسماعة وزر تشغيل' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE products
+           SET full_description = ?, materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'el-nigm-el-shaabi'
+             AND (full_description LIKE '%خشب%' OR materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%')`
+        )
+        .bind(
+          'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة بلاستيكية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
+          'ريزن بلمسة ذهبية معدنية وقاعدة بلاستيكية صوتية',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '20 سم شامل القاعدة' },
+            { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE products
+           SET short_description = ?, full_description = ?, materials = ?, specifications_json = ?, updated_at = datetime('now')
+           WHERE slug = 'tarab-star-edition'
+             AND (short_description LIKE '%خشب%' OR short_description LIKE '%بلوط%' OR full_description LIKE '%خشب%' OR full_description LIKE '%بلوط%' OR materials LIKE '%خشب%' OR specifications_json LIKE '%خشب%' OR specifications_json LIKE '%بلوط%')`
+        )
+        .bind(
+          'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على قاعدة بلاستيكية صوتية.',
+          'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
+          'ريزن بتشطيب ساتان وقاعدة بلاستيكية صوتية',
+          JSON.stringify([
+            { label: 'الارتفاع', value: '22 سم شامل القاعدة' },
+            { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة وزر تشغيل' },
+          ])
+        ),
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET subtitle = ?, updated_at = datetime('now')
+           WHERE section_key = 'hero' AND subtitle LIKE '%خشبية%'`
+        )
+        .bind(
+          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.'
+        ),
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET content_json = REPLACE(content_json, 'قاعدة خشبية بالصوت', 'قاعدة بلاستيكية بالصوت'), updated_at = datetime('now')
+           WHERE section_key = 'why_13playx' AND content_json LIKE '%قاعدة خشبية بالصوت%'`
+        ),
+      db
+        .prepare(
+          `UPDATE cms_pages
+           SET body_markdown = ?, updated_at = datetime('now')
+           WHERE slug = 'about-us' AND body_markdown LIKE '%خشب%'`
+        )
+        .bind(
+          'نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.'
+        ),
+    ];
+
+    await db.batch(statements);
+
+    // Update SEO/general metaDescription if it still carries wooden-base copy
+    const settingsRow = await db
+      .prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'")
+      .first<{ value_json: string }>();
+    if (settingsRow?.value_json && (settingsRow.value_json.includes('خشب') || /wooden/i.test(settingsRow.value_json))) {
+      try {
+        const parsed = JSON.parse(settingsRow.value_json) as Partial<StoreSettings>;
+        let changed = false;
+        if (parsed.seo?.metaDescription && (parsed.seo.metaDescription.includes('خشب') || /wooden/i.test(parsed.seo.metaDescription))) {
+          parsed.seo.metaDescription = DEFAULT_STORE_SETTINGS.seo.metaDescription;
+          changed = true;
+        }
+        if (parsed.general?.description && (parsed.general.description.includes('خشب') || /wooden/i.test(parsed.general.description))) {
+          parsed.general.description = parsed.general.description
+            .replace(/قواعد خشبية صوتية/g, 'قواعد بلاستيكية صوتية')
+            .replace(/قاعدة خشبية صوتية/g, 'قاعدة بلاستيكية صوتية')
+            .replace(/wooden speaker bases/gi, 'plastic audio speaker bases');
+          changed = true;
+        }
+        if (changed) {
+          await db
+            .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, datetime('now'))")
+            .bind(JSON.stringify(parsed))
+            .run();
+        }
+      } catch {
+        // Keep existing settings on parse error
+      }
+    }
+
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('plastic_base_copy_v7', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal plastic base copy migration guard
+  }
+}
+
 async function runSchemaAndSeed(db: D1Database): Promise<void> {
   // Fast check: if media_chunks and store_settings already exist and settings are seeded, skip DDL
   try {
@@ -985,7 +1189,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1009,6 +1213,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('flagship_custom_figurine_png_v6')) {
           await ensureFlagshipCustomFigurineTransparentV6(db);
+        }
+        if (!keys.has('plastic_base_copy_v7')) {
+          await ensurePlasticBaseCopyV7(db);
         }
         if (!keys.has('reviews_schema_v2')) {
           await ensureReviewsSchemaUpgrade(db);
@@ -1417,6 +1624,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensureFlagshipCustomFigurineV4(db);
   await ensureFlagshipCustomFigurineArtV5(db);
   await ensureFlagshipCustomFigurineTransparentV6(db);
+  await ensurePlasticBaseCopyV7(db);
 }
 
 async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
@@ -1815,7 +2023,7 @@ async function seedIfEmpty(db: D1Database): Promise<void> {
           'about-us',
           'عن 2b SAYS',
           'مجسمات مصرية بالصوت وميداليات 3D تُصنع خصيصًا.',
-          `نقدم في 2b SAYS مجسمات كوميدية مصرية بقاعدة خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، مع ميداليات 3D للأبطال.\n\nكل قطعة تُصنع وتُراجع خصيصًا قبل التغليف والشحن لجميع محافظات مصر.`,
+          `نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.`,
           FIGURINE_IMAGES.trendCreator
         ),
       db
@@ -1939,9 +2147,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         sku: '2BS-CUST01',
         categoryId: null,
         shortDesc:
-          'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة خشب البلوط الصوتية بتسجيلك الخاص.',
+          'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
         fullDesc:
-          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة أسطوانية من خشب البلوط الطبيعي بسماعة مدمجة وزر تشغيل نحاسي يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
         regularPrice: 1950,
         salePrice: 1650,
         stock: 50,
@@ -1952,13 +2160,13 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         mainImage: FIGURINE_IMAGES.customBlankHero,
         extraImages: [FIGURINE_IMAGES.customBlankAngle],
         specs: [
-          { label: 'الارتفاع', value: '21 سم شامل القاعدة الخشبية' },
+          { label: 'الارتفاع', value: '21 سم شامل القاعدة' },
           { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
-          { label: 'القاعدة', value: 'خشب بلوط طبيعي بسماعة مدمجة وزر تشغيل نحاسي' },
+          { label: 'القاعدة', value: 'قاعدة بلاستيكية متينة بسماعة مدمجة وزر تشغيل' },
           { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
         ],
         dimensions: '21 × 10.5 سم',
-        materials: 'ريزن فني فاخر مرسوم يدويًا وقاعدة خشب بلوط طبيعي',
+        materials: 'ريزن فني فاخر مرسوم يدويًا وقاعدة بلاستيكية صوتية متينة',
         careInfo: 'يُمسح بلطف بقطعة قماش جافة وناعمة بعيدًا عن الماء والحرارة المباشرة.',
         tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
         salesCount: 240,
@@ -2002,9 +2210,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'el-meallem-sultan',
         sku: '2BS-EG01',
         categoryId: catMap.get('comedy-icons') || null,
-        shortDesc: 'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة خشبية صوتية.',
+        shortDesc: 'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة بلاستيكية صوتية.',
         fullDesc:
-          'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة خشبية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
+          'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة بلاستيكية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
         regularPrice: 1450,
         salePrice: 1190,
         stock: 22,
@@ -2014,12 +2222,12 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         bestSeller: 0,
         mainImage: FIGURINE_IMAGES.ahwaBoss,
         specs: [
-          { label: 'الارتفاع', value: '18 سم مع القاعدة' },
-          { label: 'القاعدة', value: 'خشب زان بسماعة وزرار تشغيل' },
+          { label: 'الارتفاع', value: '18 سم شامل القاعدة' },
+          { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة وزر تشغيل' },
         ],
         dimensions: '18 × 10 سم',
-        materials: 'ريزن مدهون يدويًا وقاعدة خشب طبيعي',
-        careInfo: 'يُمسح بقطعة قماش جافة ناعمة.',
+        materials: 'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
+        careInfo: 'يُمسح بلطف بقطعة قماش جافة وناعمة.',
         tags: ['المعلم سلطان', 'كوميدي', 'شاي بالنعناع', 'هدية', 'تريند'],
         salesCount: 94,
         viewsCount: 680,
@@ -2035,7 +2243,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         categoryId: catMap.get('egyptian-home') || null,
         shortDesc: 'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
         fullDesc:
-          'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة خشبية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
+          'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة بلاستيكية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
         regularPrice: 1490,
         salePrice: 1250,
         stock: 19,
@@ -2045,11 +2253,11 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         bestSeller: 1,
         mainImage: FIGURINE_IMAGES.tanteDrama,
         specs: [
-          { label: 'الارتفاع', value: '19 سم مع القاعدة' },
-          { label: 'القاعدة', value: 'خشب طبيعي بسماعة مدمجة' },
+          { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
+          { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
         ],
         dimensions: '19 × 10 سم',
-        materials: 'ريزن مدهون يدويًا وقاعدة خشب طبيعي',
+        materials: 'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
         careInfo: 'يُنظف بفرشاة ناعمة أو قماش جاف.',
         tags: ['طنط إنشراح', 'كوميدي', 'البيت المصري', 'قهوة', 'تريند'],
         salesCount: 112,
@@ -2066,7 +2274,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         categoryId: catMap.get('comedy-icons') || null,
         shortDesc: 'الكاب ونظارة الأفياتور والسبحة وحركة اليد المصرية الشهيرة.',
         fullDesc:
-          'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة خشبية صوتية قابلة لإعادة الشحن.',
+          'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة بلاستيكية صوتية قابلة لإعادة الشحن.',
         regularPrice: 1390,
         salePrice: 1150,
         stock: 16,
@@ -2076,11 +2284,11 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         bestSeller: 0,
         mainImage: FIGURINE_IMAGES.taxiPhilosopher,
         specs: [
-          { label: 'الارتفاع', value: '19 سم مع القاعدة' },
-          { label: 'القاعدة', value: 'سماعة خشبية شحن USB-C' },
+          { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
+          { label: 'القاعدة', value: 'قاعدة بلاستيكية صوتية قابلة للشحن عبر USB-C' },
         ],
         dimensions: '19 × 10 سم',
-        materials: 'ريزن متين وقاعدة خشبية بسماعة',
+        materials: 'ريزن متين وقاعدة بلاستيكية صوتية',
         careInfo: 'يُحفظ بعيدًا عن الماء والحرارة المباشرة.',
         tags: ['الأسطى رضا', 'تريند', 'كوميدي', 'شارع مصري'],
         salesCount: 76,
@@ -2107,12 +2315,12 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         bestSeller: 0,
         mainImage: FIGURINE_IMAGES.trendCreator,
         specs: [
-          { label: 'الارتفاع', value: '19.5 سم مع القاعدة' },
-          { label: 'القاعدة', value: 'خشب طبيعي بسماعة مدمجة' },
+          { label: 'الارتفاع', value: '19.5 سم شامل القاعدة' },
+          { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
         ],
         dimensions: '19.5 × 10 سم',
-        materials: 'ريزن تشطيب مطفي وقاعدة خشب طبيعي',
-        careInfo: 'يُمسح بقطعة قماش جافة خالية من الوبر.',
+        materials: 'ريزن بتشطيب مطفي وقاعدة بلاستيكية صوتية',
+        careInfo: 'يُمسح بقطعة قماش جافة وخالية من الوبر.',
         tags: ['كيمو تريند', 'تيك توك', 'سوشيال ميديا', 'جيمينج', 'كوميدي'],
         salesCount: 88,
         viewsCount: 710,
@@ -2128,7 +2336,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         categoryId: catMap.get('egyptian-home') || null,
         shortDesc: 'ست الكل في أشهر لقطة مصرية بالمريلة المزهرة والشبشب الأحمر.',
         fullDesc:
-          'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة خشبية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
+          'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة بلاستيكية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
         regularPrice: 1450,
         salePrice: 1190,
         stock: 20,
@@ -2138,12 +2346,12 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         bestSeller: 1,
         mainImage: FIGURINE_IMAGES.mamaShibshib,
         specs: [
-          { label: 'الارتفاع', value: '19 سم مع القاعدة' },
-          { label: 'القاعدة', value: 'خشب زان بزرار نحاسي وسماعة' },
+          { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
+          { label: 'القاعدة', value: 'بلاستيك متين بسماعة وزر تشغيل' },
         ],
         dimensions: '19 × 10 سم',
-        materials: 'ريزن مدهون يدويًا وقاعدة خشب طبيعي',
-        careInfo: 'يُمسح بقطعة قماش جافة ناعمة.',
+        materials: 'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
+        careInfo: 'يُمسح بلطف بقطعة قماش جافة وناعمة.',
         tags: ['الحاجة سعاد', 'ست الكل', 'ماما', 'الشبشب', 'البيت المصري'],
         salesCount: 145,
         viewsCount: 980,
@@ -2159,7 +2367,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         categoryId: catMap.get('shaabi-tarab') || null,
         shortDesc: 'نجم الفرح الشعبي بالجاكيت الذهبي اللامع والمايكروفون.',
         fullDesc:
-          'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة خشبية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
+          'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة بلاستيكية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
         regularPrice: 1650,
         salePrice: 1390,
         stock: 14,
@@ -2169,12 +2377,12 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         bestSeller: 1,
         mainImage: FIGURINE_IMAGES.shaabiStar,
         specs: [
-          { label: 'الارتفاع', value: '20 سم مع القاعدة' },
-          { label: 'القاعدة', value: 'خشب طبيعي بسماعة مدمجة' },
+          { label: 'الارتفاع', value: '20 سم شامل القاعدة' },
+          { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
         ],
         dimensions: '20 × 10.5 سم',
-        materials: 'ريزن بلمسة ذهبية معدنية وقاعدة خشب طبيعي',
-        careInfo: 'يُنظف بفرشاة جافة للحفاظ على لمعة الذهبي.',
+        materials: 'ريزن بلمسة ذهبية معدنية وقاعدة بلاستيكية صوتية',
+        careInfo: 'يُنظف بفرشاة جافة للحفاظ على اللمعة المعدنية.',
         tags: ['حمادة أبو الدهب', 'فرح شعبي', 'تريند', 'كوميدي', 'مايك'],
         salesCount: 103,
         viewsCount: 740,
@@ -2188,9 +2396,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         slug: 'tarab-star-edition',
         sku: '2BS-EG07',
         categoryId: catMap.get('shaabi-tarab') || null,
-        shortDesc: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على خشب البلوط.',
+        shortDesc: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على قاعدة بلاستيكية صوتية.',
         fullDesc:
-          'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة أسطوانية من خشب البلوط الدافئ بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
+          'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
         regularPrice: 1890,
         salePrice: 1590,
         stock: 12,
@@ -2200,12 +2408,12 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         bestSeller: 0,
         mainImage: FIGURINE_IMAGES.tarabDiva,
         specs: [
-          { label: 'الارتفاع', value: '22 سم مع القاعدة' },
-          { label: 'القاعدة', value: 'خشب بلوط بسماعة وزرار تشغيل' },
+          { label: 'الارتفاع', value: '22 سم شامل القاعدة' },
+          { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة وزر تشغيل' },
         ],
         dimensions: '22 × 11 سم',
-        materials: 'ريزن ساتان فاخر وقاعدة خشب طبيعي',
-        careInfo: 'يُمسح بقطعة قماش جافة ناعمة.',
+        materials: 'ريزن بتشطيب ساتان وقاعدة بلاستيكية صوتية',
+        careInfo: 'يُمسح بلطف بقطعة قماش جافة وناعمة.',
         tags: ['نجمة الطرب', 'إصدار خاص', 'قاعدة صوتية', 'هدية فاخرة'],
         salesCount: 86,
         viewsCount: 910,
@@ -2444,7 +2652,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         .bind(
           'hero',
           'اصنع مجسمك الخاص بالصوت الذي تختاره',
-          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
+          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
           JSON.stringify({
             imageUrl: FIGURINE_IMAGES.customBlankHero,
             primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
@@ -2496,7 +2704,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
           JSON.stringify({
             items: [
               { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
-              { title: 'قاعدة خشبية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
+              { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
               { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
               { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
             ],

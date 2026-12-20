@@ -243,15 +243,15 @@ export function TrackOrderPage() {
   })();
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-6">
+    <div className="max-w-3xl mx-auto px-3.5 sm:px-6 py-8 sm:py-14 space-y-6">
       {/* Lookup Card */}
-      <div className="p-6 sm:p-8 rounded-none border border-neutral-200 bg-white space-y-6">
+      <div className="p-4 sm:p-7 lg:p-8 rounded-none border border-neutral-200 bg-white space-y-5 sm:space-y-6">
         <div className="flex items-center gap-3.5">
           <div className="w-10 h-10 rounded-none bg-[#111111] text-white flex items-center justify-center shrink-0">
             <PackageSearch className="w-4 h-4" strokeWidth={1.6} />
           </div>
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-normal text-[#111111]">{t('trackTitle')}</h1>
+          <div className="min-w-0">
+            <h1 className="font-display fluid-page-title font-normal text-[#111111]">{t('trackTitle')}</h1>
             <p className="text-xs text-neutral-500 mt-0.5">{t('trackSub')}</p>
           </div>
         </div>
@@ -263,20 +263,21 @@ export function TrackOrderPage() {
             value={orderNumber}
             onChange={(e) => setOrderNumber(e.target.value)}
             placeholder={t('orderIdPlaceholder')}
-            className="sm:col-span-5 h-11 px-3.5 rounded-none bg-white border border-neutral-300 text-sm font-mono text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111]"
+            className="sm:col-span-5 min-h-[46px] px-3.5 rounded-none bg-white border border-neutral-300 text-base sm:text-sm font-mono text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111]"
           />
           <input
             type="tel"
+            inputMode="tel"
             required
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder={t('phonePlaceholder')}
-            className="sm:col-span-4 h-11 px-3.5 rounded-none bg-white border border-neutral-300 text-sm text-[#111111] placeholder:text-neutral-400 tabular-nums focus:outline-none focus:border-[#111111]"
+            className="sm:col-span-4 min-h-[46px] px-3.5 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 tabular-nums focus:outline-none focus:border-[#111111]"
           />
           <button
             type="submit"
             disabled={loading}
-            className="sm:col-span-3 h-11 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs tracking-[0.06em] font-medium disabled:opacity-50 cursor-pointer transition-colors whitespace-nowrap"
+            className="sm:col-span-3 min-h-[46px] px-4 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs tracking-[0.06em] font-medium disabled:opacity-50 cursor-pointer transition-colors whitespace-nowrap"
           >
             {loading ? t('checkingStatus') : t('checkStatusBtn')}
           </button>
@@ -287,9 +288,9 @@ export function TrackOrderPage() {
 
       {/* Live Studio Tracking Dossier */}
       {order && headline && (
-        <div className="p-6 sm:p-8 rounded-none border border-neutral-200 bg-white space-y-8">
+        <div className="p-4 sm:p-7 lg:p-8 rounded-none border border-neutral-200 bg-white space-y-7 sm:space-y-8">
           {/* Header Row */}
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-neutral-200">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-5 sm:pb-6 border-b border-neutral-200">
             <div className="space-y-1.5 max-w-xl">
               <div className="flex items-center flex-wrap gap-2 text-xs text-neutral-500">
                 <span className="font-mono font-medium text-[#111111]">{order.order_number}</span>
@@ -462,9 +463,9 @@ export function TrackOrderPage() {
                     value={replacementRef}
                     onChange={(e) => setReplacementRef(e.target.value)}
                     placeholder={lang === 'ar' ? 'رقم مرجع التحويل الجديد (اختياري)' : 'New transfer reference (optional)'}
-                    className="sm:col-span-6 h-10 px-3 bg-white border border-amber-300 text-xs font-mono text-[#111111]"
+                    className="sm:col-span-6 min-h-[44px] px-3 bg-white border border-amber-300 text-base sm:text-xs font-mono text-[#111111]"
                   />
-                  <label className="sm:col-span-6 h-10 px-3 bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                  <label className="sm:col-span-6 min-h-[44px] px-3 bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
                     <Upload className="w-3.5 h-3.5" />
                     <span>
                       {resubmittingProof
@@ -507,17 +508,17 @@ export function TrackOrderPage() {
 
               {/* Optional Shipment Number Highlight Box (Only shown if admin entered one) */}
               {cleanTrackingCode && (
-                <div className="p-4 bg-white/[0.07] border border-white/15 flex flex-wrap items-center justify-between gap-4">
-                  <div className="space-y-1">
+                <div className="p-4 bg-white/[0.07] border border-white/15 flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
                     <p className="text-[11px] text-neutral-400">{t('trackWaybillLabel')}</p>
-                    <p className="text-lg sm:text-xl font-mono font-semibold tracking-wider text-white tabular-nums select-all" dir="ltr">
+                    <p className="text-base sm:text-xl font-mono font-semibold tracking-wider text-white tabular-nums select-all break-all" dir="ltr">
                       {cleanTrackingCode}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyTrackingCode(cleanTrackingCode)}
-                    className="inline-flex items-center gap-2 px-4 h-10 bg-white text-[#111111] hover:bg-neutral-200 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] bg-white text-[#111111] hover:bg-neutral-200 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
                   >
                     {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedCode ? t('copied') : t('trackCopyCode')}</span>
@@ -654,9 +655,9 @@ export function TrackOrderPage() {
                     totalAmount: order.total_amount,
                   })
                 }
-                className="w-full h-10 px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full min-h-[46px] px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
+                <MessageCircle className="w-4 h-4 shrink-0" />
                 <span>{t('trackNeedHelp')}</span>
               </button>
             </div>
@@ -772,31 +773,31 @@ export function WishlistPage() {
   const saved = products.filter((p) => wishlist.includes(p.id));
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14">
-      <div className="pb-6 border-b border-neutral-200 mb-8">
+    <div className="store-container py-8 sm:py-12 lg:py-14">
+      <div className="pb-5 sm:pb-6 border-b border-neutral-200 mb-7 sm:mb-8">
         <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
           {lang === 'ar' ? 'المحفوظات' : 'SAVED PIECES'}
         </p>
-        <h1 className="font-display text-2xl sm:text-4xl font-normal text-[#111111] mt-1">{t('wishlistTitle')}</h1>
+        <h1 className="font-display fluid-page-title font-normal text-[#111111] mt-1">{t('wishlistTitle')}</h1>
         <p className="text-xs text-neutral-500 mt-1 tabular-nums">
           {saved.length} {t('savedItemsCount')}
         </p>
       </div>
 
       {saved.length === 0 ? (
-        <div className="py-16 px-4 text-center border border-neutral-200 bg-[#F7F8FA]">
+        <div className="py-14 sm:py-16 px-4 text-center border border-neutral-200 bg-[#F7F8FA]">
           <h2 className="font-display text-xl font-medium text-[#111111]">{t('wishlistEmptyTitle')}</h2>
           <p className="text-sm text-neutral-500 mt-1.5">{t('wishlistEmptySub')}</p>
           <button
             type="button"
             onClick={() => navigate('/shop')}
-            className="mt-6 px-7 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
+            className="mt-6 min-h-[46px] px-7 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
           >
             {t('browseCatalogBtn')}
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-10">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 sm:gap-x-5 lg:gap-x-6 gap-y-6 sm:gap-y-10">
           {saved.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
@@ -926,16 +927,16 @@ export function CmsPageView({ slug }: { slug: string }) {
   };
 
   return (
-    <article className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-8">
+    <article className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-14 lg:py-16 space-y-7 sm:space-y-8">
       <header className="space-y-3 border-b border-neutral-200 pb-6">
-        <nav aria-label="Breadcrumb" className="text-[11px] text-neutral-500 flex items-center gap-2">
-          <a href="/" onClick={spaLink('/')} className="hover:text-[#111111] transition-colors">
+        <nav aria-label="Breadcrumb" className="text-[11px] text-neutral-500 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <a href="/" onClick={spaLink('/')} className="hover:text-[#111111] min-h-[36px] inline-flex items-center shrink-0 transition-colors">
             {t('navHome')}
           </a>
-          <span aria-hidden="true" className="text-neutral-300">/</span>
-          <span className="text-[#111111] font-medium">{localizedPage.title}</span>
+          <span aria-hidden="true" className="text-neutral-300 shrink-0">/</span>
+          <span className="text-[#111111] font-medium truncate">{localizedPage.title}</span>
         </nav>
-        <h1 className="font-display text-3xl sm:text-4xl font-normal text-[#111111] tracking-tight">
+        <h1 className="font-display fluid-page-title font-normal text-[#111111] tracking-tight text-balance">
           {localizedPage.title}
         </h1>
         {localizedPage.subtitle && <p className="text-sm sm:text-base text-neutral-600">{localizedPage.subtitle}</p>}

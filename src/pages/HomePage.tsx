@@ -29,7 +29,7 @@ function CategoryImageStage({
     <div className={containerClassName} style={stageStyle}>
       {indexLabel && (
         <span
-          className={`absolute top-3 start-3 z-10 text-[10px] font-mono tabular-nums ${
+          className={`absolute top-2.5 start-2.5 sm:top-3 sm:start-3 z-10 text-[10px] font-mono tabular-nums ${
             match?.isDark ? 'text-white/80' : 'text-neutral-500'
           }`}
         >
@@ -99,7 +99,7 @@ export function HomePage() {
     [products]
   );
 
-  // Curate 3 flagship campaign lookbook pieces for the Zara-style interactive first-fold switcher
+  // Curate 3 flagship campaign lookbook pieces for the interactive first-fold switcher
   const heroSlides = useMemo(() => {
     const heroSec = homepageSections.find((s) => s.section_key === 'hero');
     const defaultBlankHeroImg = FIGURINE_IMAGES.customBlankHero;
@@ -281,19 +281,19 @@ export function HomePage() {
         return (
           <section
             key={sec.id}
-            className="relative bg-[#F7F8FA] text-[#111111] overflow-hidden border-b border-neutral-200/90 pt-16 sm:pt-[72px]"
+            className="relative bg-[#F7F8FA] text-[#111111] overflow-x-clip border-b border-neutral-200/90 pt-14 sm:pt-[72px]"
           >
-            <div className="relative max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-8 sm:pt-10 sm:pb-12 lg:pt-12 lg:pb-14">
-              {/* Side-by-side Campaign Split on One Seamless Light Canvas */}
-              <div className="grid grid-cols-12 items-center gap-4 sm:gap-8 lg:gap-10">
+            <div className="store-container pt-5 pb-7 sm:pt-9 sm:pb-11 lg:pt-12 lg:pb-14">
+              {/* Adaptive Mobile-First Split: Stacked Editorial on <640px, Balanced 12-Col Split on 640px+ */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-6 sm:gap-7 lg:gap-10">
                 {/* Editorial Campaign Copy Column */}
-                <div className="col-span-7 lg:col-span-6 flex flex-col justify-between space-y-4 sm:space-y-6 min-w-0">
+                <div className="sm:col-span-7 lg:col-span-6 flex flex-col justify-between space-y-3.5 sm:space-y-5 lg:space-y-6 min-w-0">
                   {/* Editorial Campaign Eyebrow */}
                   <div
-                    className={`flex items-center gap-3 text-neutral-500 ${
+                    className={`flex items-center gap-2.5 sm:gap-3 text-neutral-500 ${
                       lang === 'ar'
                         ? 'text-xs font-medium'
-                        : 'text-[10px] sm:text-[11px] font-medium tracking-[0.2em] uppercase'
+                        : 'text-[10px] sm:text-[11px] font-medium tracking-[0.18em] uppercase'
                     }`}
                   >
                     <span
@@ -304,12 +304,12 @@ export function HomePage() {
                     <span className="truncate">{kicker}</span>
                   </div>
 
-                  {/* Commanding Poppins Display Headline */}
+                  {/* Commanding Fluid Display Headline */}
                   <h1
                     className={`font-display text-[#111111] text-balance max-w-2xl ${
                       lang === 'ar'
-                        ? 'text-[clamp(1.4rem,4.1vw,3.45rem)] font-bold leading-[1.18] tracking-[-0.01em]'
-                        : 'text-[clamp(1.5rem,4.3vw,3.75rem)] font-semibold leading-[1.08] tracking-[-0.03em]'
+                        ? 'fluid-hero-ar font-bold'
+                        : 'fluid-hero-en font-semibold'
                     }`}
                   >
                     {localized.title}
@@ -317,42 +317,42 @@ export function HomePage() {
 
                   {/* Crystal-Clear Custom Order Lead Copy */}
                   {localized.subtitle && (
-                    <p className="text-xs sm:text-[15px] text-neutral-600 leading-relaxed max-w-xl font-normal">
+                    <p className="text-[13.5px] sm:text-[15px] text-neutral-600 leading-relaxed max-w-xl font-normal">
                       {localized.subtitle}
                     </p>
                   )}
 
-                  {/* Minimal 3-Step Hairline Custom Flow (Desktop & Tablet) */}
-                  <div className="hidden sm:grid grid-cols-3 gap-4 pt-3 border-t border-neutral-200/90 max-w-xl">
+                  {/* Minimal 3-Step Hairline Custom Flow (Tablet & Desktop) */}
+                  <div className="hidden sm:grid grid-cols-3 gap-3 lg:gap-4 pt-3 border-t border-neutral-200/90 max-w-xl">
                     {customSteps.map((step) => (
                       <div key={step.num} className="min-w-0">
                         <span className="block text-[10px] font-mono font-semibold tracking-[0.16em] text-[var(--brand-accent)] tabular-nums">
                           {step.num}
                         </span>
-                        <p className="mt-1 text-xs sm:text-[13px] font-medium text-[#111111] leading-snug">
+                        <p className="mt-1 text-xs lg:text-[13px] font-medium text-[#111111] leading-snug">
                           {step.label}
                         </p>
                       </div>
                     ))}
                   </div>
 
-                  {/* Desktop & Tablet Sharp Architectural CTAs */}
-                  <div className="hidden sm:flex flex-wrap items-center gap-3 pt-1">
-                    <div className="inline-flex items-stretch shrink-0">
+                  {/* Tablet & Desktop Architectural CTAs */}
+                  <div className="hidden sm:flex flex-wrap items-stretch gap-3 pt-1">
+                    <div className="inline-flex items-stretch max-w-full">
                       <button
                         type="button"
                         onClick={handleHeroPrimary}
-                        className={`inline-flex items-center justify-center gap-2.5 min-h-[48px] px-6 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white transition-studio whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`inline-flex items-center justify-center gap-2.5 min-h-[48px] px-5 lg:px-6 py-3 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white transition-studio whitespace-nowrap cursor-pointer ${
                           lang === 'ar'
-                            ? 'text-xs sm:text-[13px] font-semibold'
-                            : 'text-[11px] uppercase tracking-[0.14em] font-semibold'
+                            ? 'text-xs lg:text-[13px] font-semibold'
+                            : 'text-[11px] uppercase tracking-[0.13em] font-semibold'
                         }`}
                       >
                         <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.8} />
                         <span>{primaryLabel}</span>
                       </button>
                       <div
-                        className="flex flex-col justify-center px-4 py-1.5 min-h-[48px] rounded-none bg-white border border-[#111111] border-s-0 shrink-0"
+                        className="flex flex-col justify-center px-3.5 lg:px-4 py-1.5 min-h-[48px] rounded-none bg-white border border-[#111111] border-s-0 shrink-0"
                         aria-label={
                           lang === 'ar'
                             ? `سعر الطلب المخصص ${customOrderPrice.toLocaleString()} ${t('currency')}`
@@ -368,7 +368,7 @@ export function HomePage() {
                         >
                           {lang === 'ar' ? 'سعر الطلب المخصص' : 'Custom Order'}
                         </span>
-                        <span className="mt-1 text-[15px] leading-none font-bold text-[#111111] tabular-nums whitespace-nowrap">
+                        <span className="mt-1 text-[14px] lg:text-[15px] leading-none font-bold text-[#111111] tabular-nums whitespace-nowrap">
                           {customOrderPrice.toLocaleString()} {t('currency')}
                         </span>
                       </div>
@@ -376,9 +376,9 @@ export function HomePage() {
                     <a
                       href={secondaryLink}
                       onClick={spaLink(secondaryLink)}
-                      className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-none border border-[#111111] bg-transparent text-[#111111] hover:bg-[#111111] hover:text-white transition-studio whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-6 lg:px-7 py-3 rounded-none border border-[#111111] bg-transparent text-[#111111] hover:bg-[#111111] hover:text-white transition-studio whitespace-nowrap shrink-0 ${
                         lang === 'ar'
-                          ? 'text-xs sm:text-[13px] font-semibold'
+                          ? 'text-xs lg:text-[13px] font-semibold'
                           : 'text-[11px] uppercase tracking-[0.14em] font-medium'
                       }`}
                     >
@@ -387,9 +387,9 @@ export function HomePage() {
                     </a>
                   </div>
 
-                  {/* Interactive Campaign Lookbook Switcher (Desktop) */}
+                  {/* Interactive Campaign Lookbook Switcher (Tablet md+ & Desktop) */}
                   {heroSlides.length > 1 && (
-                    <div className="hidden lg:block pt-4 border-t border-neutral-200/90 max-w-xl">
+                    <div className="hidden md:block pt-4 border-t border-neutral-200/90 max-w-xl">
                       <div className="flex items-center justify-between gap-4 mb-2.5">
                         <span
                           className={
@@ -410,7 +410,7 @@ export function HomePage() {
                         </a>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-3 gap-3 lg:gap-4">
                         {heroSlides.map((slide, idx) => {
                           const isCurrent = idx === heroSlideIdx;
                           return (
@@ -418,7 +418,7 @@ export function HomePage() {
                               key={slide.id}
                               type="button"
                               onClick={() => setHeroSlideIdx(idx)}
-                              className={`group text-start pt-2 border-t transition-studio cursor-pointer ${
+                              className={`group text-start pt-2 pb-1 border-t transition-studio cursor-pointer ${
                                 isCurrent
                                   ? 'border-[var(--brand-accent)]'
                                   : 'border-neutral-300/70 hover:border-[#111111]'
@@ -453,41 +453,64 @@ export function HomePage() {
                   )}
                 </div>
 
-                {/* Seamless Open-Canvas 3D Hero Figurine — zero separate box or container */}
-                <div className="col-span-5 lg:col-span-6 flex flex-col items-center justify-center">
-                  <div className="relative w-full max-w-[210px] sm:max-w-[360px] lg:max-w-[540px] h-[270px] sm:h-[440px] lg:h-[570px] flex flex-col items-center justify-center">
+                {/* Seamless Open-Canvas 3D Hero Figurine */}
+                <div className="sm:col-span-5 lg:col-span-6 flex flex-col items-center justify-center">
+                  <div className="relative w-full max-w-[290px] sm:max-w-[360px] lg:max-w-[520px] h-[clamp(235px,36dvh,310px)] sm:h-[clamp(350px,46dvh,450px)] lg:h-[clamp(440px,56vh,560px)] flex flex-col items-center justify-center">
                     <HeroFigurine3D
                       key={activeSlide.id}
                       imageSrc={activeSlide.image}
                       alt={
                         lang === 'ar'
-                          ? `${activeSlide.name}، مجسم 2b SAYS على قاعدة صوتية خشبية`
-                          : `${activeSlide.name}, 2b SAYS figurine on wooden speaker base`
+                          ? `${activeSlide.name}، مجسم 2b SAYS على قاعدة صوتية بلاستيكية`
+                          : `${activeSlide.name}, 2b SAYS figurine on plastic speaker base`
                       }
                       ariaLabel={activeSlide.subtitle}
                       lang={lang}
                       onActivate={() => navigate(activeSlide.href)}
                     />
                   </div>
+
+                  {/* Mobile & Small-Tablet Studio Piece Switcher */}
+                  {heroSlides.length > 1 && (
+                    <div className="md:hidden w-full mt-2 pt-2.5 border-t border-neutral-200/80 grid grid-cols-3 gap-2">
+                      {heroSlides.map((slide, idx) => {
+                        const isCurrent = idx === heroSlideIdx;
+                        return (
+                          <button
+                            key={slide.id}
+                            type="button"
+                            onClick={() => setHeroSlideIdx(idx)}
+                            className={`text-start py-1.5 px-2 border transition-colors cursor-pointer min-h-[44px] flex flex-col justify-center ${
+                              isCurrent
+                                ? 'border-[#111111] bg-white'
+                                : 'border-transparent bg-transparent text-neutral-500'
+                            }`}
+                          >
+                            <span
+                              className={`text-[10px] font-mono tabular-nums leading-none ${
+                                isCurrent ? 'text-[var(--brand-accent)] font-semibold' : 'text-neutral-400'
+                              }`}
+                            >
+                              {slide.number}
+                            </span>
+                            <span
+                              className={`mt-1 text-[11px] truncate leading-tight ${
+                                isCurrent ? 'text-[#111111] font-semibold' : 'text-neutral-500'
+                              }`}
+                            >
+                              {slide.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Mobile 3-Step Strip + Sharp WhatsApp CTA */}
-              <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="sm:hidden mt-5 space-y-3.5">
-                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-neutral-200">
-                  {customSteps.map((step) => (
-                    <div key={step.num} className="min-w-0">
-                      <span className="block text-[10px] font-mono font-semibold text-[var(--brand-accent)]">
-                        {step.num}
-                      </span>
-                      <span className="block text-[11px] font-medium text-[#111111] leading-tight mt-0.5">
-                        {step.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-col gap-2">
+              {/* Mobile Primary Conversion CTAs + 3-Step Strip */}
+              <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="sm:hidden mt-5 space-y-4">
+                <div className="flex flex-col gap-2.5">
                   <div className="flex items-stretch w-full">
                     <button
                       type="button"
@@ -522,17 +545,30 @@ export function HomePage() {
                   <a
                     href={secondaryLink}
                     onClick={spaLink(secondaryLink)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-none border border-[#111111] bg-transparent text-[#111111] text-xs font-semibold transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-1.5 min-h-[46px] px-4 py-2.5 rounded-none border border-[#111111] bg-transparent text-[#111111] text-xs font-semibold transition-colors"
                   >
                     <span>{secondaryLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
                   </a>
                 </div>
+
+                <div className="grid grid-cols-3 gap-2.5 pt-3.5 border-t border-neutral-200">
+                  {customSteps.map((step) => (
+                    <div key={step.num} className="min-w-0">
+                      <span className="block text-[10px] font-mono font-semibold text-[var(--brand-accent)] tabular-nums">
+                        {step.num}
+                      </span>
+                      <span className="block text-[11px] font-medium text-[#111111] leading-snug mt-0.5">
+                        {step.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Minimal Architectural Bottom Bar (Zero Pills) */}
-              <div className="mt-7 sm:mt-10 pt-5 border-t border-neutral-200/90 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] sm:text-xs text-neutral-500">
+              <div className="mt-6 sm:mt-9 lg:mt-10 pt-4 sm:pt-5 border-t border-neutral-200/90 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
+                <div className="flex flex-wrap items-center gap-x-3.5 sm:gap-x-4 gap-y-1.5 text-[11px] sm:text-xs text-neutral-500">
                   <span className="font-mono text-[#111111] font-medium tabular-nums">
                     {products.length} {lang === 'ar' ? 'تصميم جاهز' : 'READY DESIGNS'}
                   </span>
@@ -561,7 +597,7 @@ export function HomePage() {
                           key={cat.id}
                           href={catHref}
                           onClick={spaLink(catHref)}
-                          className={`whitespace-nowrap shrink-0 pb-0.5 border-b border-transparent hover:border-[#111111] text-neutral-600 hover:text-[#111111] transition-colors ${
+                          className={`whitespace-nowrap shrink-0 min-h-[36px] inline-flex items-center pb-0.5 border-b border-transparent hover:border-[#111111] text-neutral-600 hover:text-[#111111] transition-colors ${
                             lang === 'ar'
                               ? 'text-xs font-medium'
                               : 'text-[11px] uppercase tracking-[0.14em] font-medium'
@@ -587,17 +623,17 @@ export function HomePage() {
         const keychainCat = visibleCats.find((c) => c.slug === 'keychains');
 
         return (
-          <section key={sec.id} className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
-            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
-              <div className="space-y-1">
+          <section key={sec.id} className="store-container store-section">
+            <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-end justify-between gap-2.5 min-[420px]:gap-4 mb-7 sm:mb-10 pb-4 border-b border-neutral-200">
+              <div className="space-y-1 min-w-0">
                 <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
                   {lang === 'ar' ? 'الأقسام' : 'COLLECTIONS'}
                 </p>
                 <h2
                   className={`font-display text-[#111111] text-balance ${
                     lang === 'ar'
-                      ? 'text-2xl sm:text-3xl font-bold'
-                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                      ? 'fluid-section-ar font-bold'
+                      : 'fluid-section-en font-normal'
                   }`}
                 >
                   {localized.title}
@@ -609,7 +645,7 @@ export function HomePage() {
               <a
                 href="/shop"
                 onClick={spaLink('/shop')}
-                className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-2 min-h-[36px] pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 self-start min-[420px]:self-auto transition-colors ${
                   lang === 'ar'
                     ? 'text-xs sm:text-sm font-medium'
                     : 'text-[11px] uppercase tracking-[0.16em] font-medium'
@@ -620,9 +656,9 @@ export function HomePage() {
               </a>
             </div>
 
-            <div className="grid lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+            <div className="grid lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
               {/* Group 1: Audio Figurines Lookbook Tiles */}
-              <div className={`${keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'} grid grid-cols-2 gap-4 sm:gap-6`}>
+              <div className={`${keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'} grid grid-cols-2 gap-3 sm:gap-5 lg:gap-6`}>
                 {figurineCats.map((cat, idx) => {
                   const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
                   const catHref = `/shop?category=${encodeURIComponent(cat.slug)}`;
@@ -637,16 +673,16 @@ export function HomePage() {
                         src={cat.image_url}
                         alt={`${localizedCat.name}, 2b SAYS`}
                         indexLabel={String(idx + 1).padStart(2, '0')}
-                        containerClassName="relative aspect-square overflow-hidden flex items-center justify-center p-4 sm:p-5"
+                        containerClassName="relative aspect-square overflow-hidden flex items-center justify-center p-3 sm:p-5"
                         imageClassName="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
                       />
-                      <div className="px-4 pt-3 pb-4 flex items-baseline justify-between gap-2 bg-white border-t border-black/[0.04]">
+                      <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-3.5 sm:pb-4 flex items-baseline justify-between gap-2 bg-white border-t border-black/[0.04]">
                         <div className="min-w-0">
                           <h3
-                            className={`text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors truncate ${
+                            className={`text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors line-clamp-2 leading-snug ${
                               lang === 'ar'
-                                ? 'text-sm sm:text-base font-semibold'
-                                : 'text-xs sm:text-sm uppercase tracking-[0.08em] font-semibold'
+                                ? 'text-[13px] sm:text-base font-semibold'
+                                : 'text-xs sm:text-sm uppercase tracking-[0.06em] font-semibold'
                             }`}
                           >
                             {localizedCat.name}
@@ -668,7 +704,7 @@ export function HomePage() {
                 })}
               </div>
 
-              {/* Group 2: 3D Keychains Tall Editorial Spotlight */}
+              {/* Group 2: 3D Keychains Adaptive Spotlight (Horizontal 2-Col on Tablet sm-md, Tall Column on Desktop lg+) */}
               {keychainCat &&
                 (() => {
                   const localizedKeychain = getLocalizedCategoryText(
@@ -682,9 +718,9 @@ export function HomePage() {
                     <a
                       href={kcHref}
                       onClick={spaLink(kcHref)}
-                      className="lg:col-span-4 group flex flex-col justify-between bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14] p-6 sm:p-8"
+                      className="lg:col-span-4 group flex flex-col sm:grid sm:grid-cols-12 sm:items-center sm:gap-6 lg:flex lg:flex-col lg:justify-between bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14] p-5 sm:p-6 lg:p-8"
                     >
-                      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+                      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500 sm:hidden lg:flex w-full">
                         <span>{lang === 'ar' ? 'إكسسوارات 3D' : '3D ACCESSORIES'}</span>
                         {typeof keychainCat.product_count === 'number' && (
                           <span className="tabular-nums">({keychainCat.product_count})</span>
@@ -694,11 +730,17 @@ export function HomePage() {
                       <CategoryImageStage
                         src={keychainCat.image_url}
                         alt={`${localizedKeychain.name}, 2b SAYS`}
-                        containerClassName="my-5 sm:my-7 flex-1 flex items-center justify-center min-h-[240px] p-3 overflow-hidden"
-                        imageClassName="max-h-[280px] w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1.5"
+                        containerClassName="my-4 sm:my-0 lg:my-6 sm:col-span-5 lg:w-full lg:flex-1 flex items-center justify-center aspect-square sm:aspect-[4/3] lg:aspect-auto lg:min-h-[240px] p-3 overflow-hidden"
+                        imageClassName="max-h-[260px] w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1.5"
                       />
 
-                      <div className="space-y-4 pt-4 border-t border-neutral-200">
+                      <div className="sm:col-span-7 lg:w-full space-y-4 pt-4 sm:pt-0 lg:pt-4 border-t sm:border-t-0 lg:border-t border-neutral-200">
+                        <div className="hidden sm:flex lg:hidden items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+                          <span>{lang === 'ar' ? 'إكسسوارات 3D' : '3D ACCESSORIES'}</span>
+                          {typeof keychainCat.product_count === 'number' && (
+                            <span className="tabular-nums">({keychainCat.product_count})</span>
+                          )}
+                        </div>
                         <div>
                           <h3
                             className={`font-display text-[#111111] ${
@@ -710,14 +752,14 @@ export function HomePage() {
                             {localizedKeychain.name}
                           </h3>
                           {localizedKeychain.description && (
-                            <p className="text-xs text-neutral-600 mt-1 line-clamp-2">
+                            <p className="text-xs sm:text-sm text-neutral-600 mt-1 line-clamp-2 leading-relaxed">
                               {localizedKeychain.description}
                             </p>
                           )}
                         </div>
 
                         <span
-                          className={`inline-flex items-center justify-between w-full min-h-[44px] px-5 bg-[#111111] group-hover:bg-[var(--brand-accent)] text-white transition-colors ${
+                          className={`inline-flex items-center justify-between w-full min-h-[46px] px-5 bg-[#111111] group-hover:bg-[var(--brand-accent)] text-white transition-colors ${
                             lang === 'ar'
                               ? 'text-xs font-semibold'
                               : 'text-[11px] uppercase tracking-[0.16em] font-semibold'
@@ -744,17 +786,17 @@ export function HomePage() {
 
         return (
           <section key={sec.id} className="bg-white border-t border-neutral-200/80">
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
-              <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
-                <div className="space-y-1">
+            <div className="store-container store-section">
+              <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-end justify-between gap-2.5 min-[420px]:gap-4 mb-7 sm:mb-10 pb-4 border-b border-neutral-200">
+                <div className="space-y-1 min-w-0">
                   <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--brand-accent)]">
                     {lang === 'ar' ? 'جديد الاستوديو' : 'NEW IN'}
                   </p>
                   <h2
                     className={`font-display text-[#111111] text-balance ${
                       lang === 'ar'
-                        ? 'text-2xl sm:text-3xl font-bold'
-                        : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                        ? 'fluid-section-ar font-bold'
+                        : 'fluid-section-en font-normal'
                     }`}
                   >
                     {localized.title}
@@ -766,7 +808,7 @@ export function HomePage() {
                 <a
                   href="/shop?isNew=true"
                   onClick={spaLink('/shop?isNew=true')}
-                  className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                  className={`inline-flex items-center gap-2 min-h-[36px] pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 self-start min-[420px]:self-auto transition-colors ${
                     lang === 'ar'
                       ? 'text-xs sm:text-sm font-medium'
                       : 'text-[11px] uppercase tracking-[0.16em] font-medium'
@@ -776,7 +818,7 @@ export function HomePage() {
                   <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </a>
               </div>
-              <div className={`grid grid-cols-2 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-4 sm:gap-x-6 gap-y-10 sm:gap-y-12`}>
+              <div className={`grid grid-cols-2 md:grid-cols-3 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-3 sm:gap-x-5 lg:gap-x-6 gap-y-6 sm:gap-y-10 lg:gap-y-12`}>
                 {items.map((p) => (
                   <ProductCard key={p.id} product={p} />
                 ))}
@@ -807,7 +849,7 @@ export function HomePage() {
 
         return (
           <section key={sec.id} className="bg-[#111111] text-white border-y border-neutral-800">
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="store-container store-section-compact flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-2.5 max-w-2xl">
                 {badgeText && (
                   <p className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--brand-accent)]">
@@ -819,8 +861,8 @@ export function HomePage() {
                   <h2
                     className={`font-display text-white text-balance ${
                       lang === 'ar'
-                        ? 'text-2xl sm:text-3xl font-bold'
-                        : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                        ? 'fluid-section-ar font-bold'
+                        : 'fluid-section-en font-normal'
                     }`}
                   >
                     {localized.title}
@@ -831,12 +873,12 @@ export function HomePage() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="flex flex-col min-[420px]:flex-row flex-wrap items-stretch min-[420px]:items-center gap-3 shrink-0">
                 {promoCode && (
                   <button
                     type="button"
                     onClick={() => void handleCopyPromo()}
-                    className="inline-flex items-center gap-2.5 min-h-[46px] px-5 border border-neutral-600 bg-white/5 hover:border-white text-white font-mono text-xs tracking-[0.18em] uppercase transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2.5 min-h-[48px] px-5 border border-neutral-600 bg-white/5 hover:border-white text-white font-mono text-xs tracking-[0.18em] uppercase transition-colors cursor-pointer"
                   >
                     <span>{promoCode}</span>
                     {copiedPromoCode ? (
@@ -850,7 +892,7 @@ export function HomePage() {
                   <a
                     href={ctaLink === 'whatsapp' ? '/shop' : ctaLink}
                     onClick={spaLink(ctaLink === 'whatsapp' ? '/shop' : ctaLink)}
-                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-7 bg-white hover:bg-[var(--brand-accent)] text-[#111111] hover:text-white transition-studio whitespace-nowrap ${
+                    className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-7 bg-white hover:bg-[var(--brand-accent)] text-[#111111] hover:text-white transition-studio whitespace-nowrap ${
                       lang === 'ar'
                         ? 'text-xs font-semibold'
                         : 'text-[11px] uppercase tracking-[0.16em] font-semibold'
@@ -879,17 +921,17 @@ export function HomePage() {
 
         return (
           <section key={sec.id} className="bg-white border-b border-neutral-200/80">
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
-              <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
-                <div className="space-y-1">
+            <div className="store-container store-section">
+              <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-end justify-between gap-2.5 min-[420px]:gap-4 mb-7 sm:mb-10 pb-4 border-b border-neutral-200">
+                <div className="space-y-1 min-w-0">
                   <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
                     {lang === 'ar' ? 'إكسسوارات 3D' : '3D OBJECTS'}
                   </p>
                   <h2
                     className={`font-display text-[#111111] text-balance ${
                       lang === 'ar'
-                        ? 'text-2xl sm:text-3xl font-bold'
-                        : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                        ? 'fluid-section-ar font-bold'
+                        : 'fluid-section-en font-normal'
                     }`}
                   >
                     {localized.title}
@@ -901,7 +943,7 @@ export function HomePage() {
                 <a
                   href="/shop?category=keychains"
                   onClick={spaLink('/shop?category=keychains')}
-                  className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                  className={`inline-flex items-center gap-2 min-h-[36px] pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 self-start min-[420px]:self-auto transition-colors ${
                     lang === 'ar'
                       ? 'text-xs sm:text-sm font-medium'
                       : 'text-[11px] uppercase tracking-[0.16em] font-medium'
@@ -914,7 +956,7 @@ export function HomePage() {
               <div
                 className={`grid grid-cols-2 sm:grid-cols-3 ${
                   items.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
-                } gap-x-4 sm:gap-x-5 gap-y-10`}
+                } gap-x-3 sm:gap-x-5 gap-y-6 sm:gap-y-10`}
               >
                 {items.map((p) => (
                   <ProductCard key={p.id} product={p} />
@@ -933,17 +975,17 @@ export function HomePage() {
         if (items.length === 0) return null;
 
         return (
-          <section key={sec.id} className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
-            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
-              <div className="space-y-1">
+          <section key={sec.id} className="store-container store-section">
+            <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-end justify-between gap-2.5 min-[420px]:gap-4 mb-7 sm:mb-10 pb-4 border-b border-neutral-200">
+              <div className="space-y-1 min-w-0">
                 <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
                   {lang === 'ar' ? 'الأكثر طلبًا' : 'MOST WANTED'}
                 </p>
                 <h2
                   className={`font-display text-[#111111] text-balance ${
                     lang === 'ar'
-                      ? 'text-2xl sm:text-3xl font-bold'
-                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                      ? 'fluid-section-ar font-bold'
+                      : 'fluid-section-en font-normal'
                   }`}
                 >
                   {localized.title}
@@ -955,7 +997,7 @@ export function HomePage() {
               <a
                 href="/shop?isBestSeller=true"
                 onClick={spaLink('/shop?isBestSeller=true')}
-                className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-2 min-h-[36px] pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 self-start min-[420px]:self-auto transition-colors ${
                   lang === 'ar'
                     ? 'text-xs sm:text-sm font-medium'
                     : 'text-[11px] uppercase tracking-[0.16em] font-medium'
@@ -965,7 +1007,7 @@ export function HomePage() {
                 <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
               </a>
             </div>
-            <div className={`grid grid-cols-2 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-4 sm:gap-x-6 gap-y-10 sm:gap-y-12`}>
+            <div className={`grid grid-cols-2 md:grid-cols-3 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-3 sm:gap-x-5 lg:gap-x-6 gap-y-6 sm:gap-y-10 lg:gap-y-12`}>
               {items.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
@@ -982,17 +1024,17 @@ export function HomePage() {
         if (items.length === 0) return null;
 
         return (
-          <section key={sec.id} className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 border-t border-neutral-200/80">
-            <div className="flex items-end justify-between gap-4 mb-8 sm:mb-10 pb-4 border-b border-neutral-200">
-              <div className="space-y-1">
+          <section key={sec.id} className="store-container store-section border-t border-neutral-200/80">
+            <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-end justify-between gap-2.5 min-[420px]:gap-4 mb-7 sm:mb-10 pb-4 border-b border-neutral-200">
+              <div className="space-y-1 min-w-0">
                 <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
                   {lang === 'ar' ? 'مختارات الاستوديو' : 'CURATED SELECTION'}
                 </p>
                 <h2
                   className={`font-display text-[#111111] text-balance ${
                     lang === 'ar'
-                      ? 'text-2xl sm:text-3xl font-bold'
-                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                      ? 'fluid-section-ar font-bold'
+                      : 'fluid-section-en font-normal'
                   }`}
                 >
                   {localized.title}
@@ -1004,7 +1046,7 @@ export function HomePage() {
               <a
                 href="/shop"
                 onClick={spaLink('/shop')}
-                className={`inline-flex items-center gap-2 pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-2 min-h-[36px] pb-0.5 border-b border-[#111111] text-[#111111] hover:text-[var(--brand-accent)] hover:border-[var(--brand-accent)] whitespace-nowrap shrink-0 self-start min-[420px]:self-auto transition-colors ${
                   lang === 'ar'
                     ? 'text-xs sm:text-sm font-medium'
                     : 'text-[11px] uppercase tracking-[0.16em] font-medium'
@@ -1014,7 +1056,7 @@ export function HomePage() {
                 <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
               </a>
             </div>
-            <div className={`grid grid-cols-2 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-4 sm:gap-x-6 gap-y-10 sm:gap-y-12`}>
+            <div className={`grid grid-cols-2 md:grid-cols-3 ${items.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-x-3 sm:gap-x-5 lg:gap-x-6 gap-y-6 sm:gap-y-10 lg:gap-y-12`}>
               {items.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
@@ -1029,17 +1071,17 @@ export function HomePage() {
           : [];
         if (features.length === 0) return null;
         return (
-          <section key={sec.id} className="bg-white border-t border-neutral-200 py-14 sm:py-20">
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-              <div className="mb-10 space-y-1">
+          <section key={sec.id} className="bg-white border-t border-neutral-200 store-section">
+            <div className="store-container">
+              <div className="mb-8 sm:mb-10 space-y-1">
                 <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400">
                   {lang === 'ar' ? 'الحرفية والجودة' : 'THE ATELIER STANDARD'}
                 </p>
                 <h2
                   className={`font-display text-[#111111] text-balance ${
                     lang === 'ar'
-                      ? 'text-2xl sm:text-3xl font-bold'
-                      : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                      ? 'fluid-section-ar font-bold'
+                      : 'fluid-section-en font-normal'
                   }`}
                 >
                   {localized.title}
@@ -1049,11 +1091,12 @@ export function HomePage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-neutral-200 divide-y sm:divide-y-0 lg:divide-x divide-neutral-200">
+              {/* Architectural 1px Hairline Grid — crisp dividers across 1-col, 2x2 tablet, and 4-col desktop in both LTR & RTL */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-neutral-200 border border-neutral-200">
                 {features.map((f, idx) => (
                   <div
                     key={idx}
-                    className="py-7 sm:p-7 lg:px-8 first:lg:ps-0 last:lg:pe-0 space-y-3"
+                    className="bg-white p-6 sm:p-7 lg:p-8 space-y-3"
                   >
                     <span className="block font-mono text-xs tracking-[0.18em] text-[var(--brand-accent)] tabular-nums">
                       {String(idx + 1).padStart(2, '0')}
@@ -1075,15 +1118,15 @@ export function HomePage() {
       case 'newsletter': {
         return (
           <section key={sec.id} className="bg-[#F7F8FA] border-t border-neutral-200">
-            <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center space-y-6">
+            <div className="max-w-2xl mx-auto px-4 sm:px-6 store-section text-center space-y-5 sm:space-y-6">
               <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-neutral-400">
                 {lang === 'ar' ? 'النشرة البريدية' : 'NEWSLETTER'}
               </p>
               <h2
                 className={`font-display text-[#111111] text-balance ${
                   lang === 'ar'
-                    ? 'text-2xl sm:text-3xl font-bold'
-                    : 'text-2xl sm:text-4xl font-normal tracking-[-0.02em]'
+                    ? 'fluid-section-ar font-bold'
+                    : 'fluid-section-en font-normal'
                 }`}
               >
                 {localized.title}
@@ -1094,10 +1137,10 @@ export function HomePage() {
                 </p>
               )}
 
-              {/* Iconic Zara Bottom-Border Email Input */}
+              {/* Bottom-Border Email Input (16px on mobile to prevent iOS auto-zoom) */}
               <form
                 onSubmit={handleNewsletter}
-                className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-end gap-4 max-w-lg mx-auto"
+                className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-end gap-3.5 sm:gap-4 max-w-lg mx-auto"
               >
                 <input
                   type="email"
@@ -1105,12 +1148,12 @@ export function HomePage() {
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder={String(content.placeholder || t('emailPlaceholder'))}
-                  className="flex-1 h-12 px-1 bg-transparent border-0 border-b border-[#111111] rounded-none text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[var(--brand-accent)] transition-colors"
+                  className="flex-1 min-h-[48px] px-1 bg-transparent border-0 border-b border-[#111111] rounded-none text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[var(--brand-accent)] transition-colors"
                 />
                 <button
                   type="submit"
                   disabled={subscribing}
-                  className={`h-12 px-8 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-studio ${
+                  className={`min-h-[48px] px-8 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-studio ${
                     lang === 'ar'
                       ? 'text-xs font-semibold'
                       : 'text-[11px] uppercase tracking-[0.18em] font-medium'

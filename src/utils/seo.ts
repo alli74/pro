@@ -211,8 +211,8 @@ export function applyRouteSeo({
         ? settings.general.description
         : lang === 'ar'
         ? settings?.general?.description ||
-          'استوديو 2b SAYS لمجسمات الشخصيات المصرية المرسومة يدويًا على قواعد خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.'
-        : 'Hand-painted Egyptian comedy figurines on wooden speaker bases and 3D superhero keychains crafted to order by 2b SAYS — Toys & Games.',
+          'استوديو 2b SAYS لمجسمات الشخصيات المصرية المرسومة يدويًا على قواعد بلاستيكية صوتية وميداليات الأبطال ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.'
+        : 'Hand-painted Egyptian comedy figurines on plastic audio speaker bases and 3D superhero keychains crafted to order by 2b SAYS — Toys & Games.',
     priceRange: 'EGP 165 - EGP 1890',
     currenciesAccepted: 'EGP',
     paymentAccepted: 'InstaPay, WhatsApp Order Confirmation',
@@ -256,8 +256,8 @@ export function applyRouteSeo({
     ? settings!.seo.metaDescription
     : lang === 'ar'
     ? settings?.seo?.metaDescription ||
-      'تسوق مجسمات الشخصيات المصرية المرسومة يدويًا على قواعد خشبية صوتية وميداليات الأبطال ثلاثية الأبعاد من 2b SAYS، مع توصيل إلى جميع محافظات مصر.'
-    : 'Shop hand-painted Egyptian comedy figurines on wooden speaker bases and 3D superhero keychains from 2b SAYS — Toys & Games, delivered across Egypt.';
+      'تسوق مجسمات الشخصيات المصرية المرسومة يدويًا على قواعد بلاستيكية صوتية وميداليات الأبطال ثلاثية الأبعاد من 2b SAYS، مع توصيل إلى جميع محافظات مصر.'
+    : 'Shop hand-painted Egyptian comedy figurines on plastic audio speaker bases and 3D superhero keychains from 2b SAYS — Toys & Games, delivered across Egypt.';
   let canonicalUrl = `${origin}/`;
   let ogType: 'website' | 'product' | 'article' = 'website';
   let ogImage = defaultOgImg;

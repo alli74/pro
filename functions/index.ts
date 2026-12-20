@@ -35,7 +35,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next, wai
     : '2b SAYS — Toys & Games | Trending Egyptian Comedy Figures & 3D Keychains';
   const description = isAr
     ? settings.seo.metaDescription || DEFAULT_STORE_SETTINGS.seo.metaDescription
-    : 'Shop hand-painted Egyptian comedy figurines on wooden audio speaker bases and 3D superhero keychains from 2b SAYS Studio with nationwide Egypt delivery.';
+    : 'Shop hand-painted Egyptian comedy figurines on plastic audio speaker bases and 3D superhero keychains from 2b SAYS Studio with nationwide Egypt delivery.';
 
   const canonicalUrl = `${origin}/`;
   const [orgSchema, siteSchema] = buildOrganizationAndWebSiteJsonLd(origin, settings);

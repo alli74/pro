@@ -79,6 +79,8 @@ export function SearchOverlay({
 
   useEffect(() => {
     if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -86,7 +88,10 @@ export function SearchOverlay({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   const keywordSuggestions = useMemo(
@@ -174,26 +179,26 @@ export function SearchOverlay({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] bg-black/35 backdrop-blur-[2px] flex items-start justify-center pt-4 sm:pt-14 px-3 sm:px-6 overflow-y-auto"
+      className="fixed inset-0 z-[120] bg-black/35 backdrop-blur-[2px] flex items-start justify-center pt-3 sm:pt-12 px-2.5 sm:px-6 overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={t('searchBtn')}
     >
       <div
-        className="w-full max-w-4xl rounded-none bg-white border border-neutral-200 shadow-ui-elevated overflow-hidden mb-10"
+        className="w-full max-w-4xl rounded-none bg-white border border-neutral-200 shadow-ui-elevated overflow-hidden mb-6 flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-5rem)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Search Input Row (Zara Minimal Bottom-Border Style) */}
+        {/* Top Search Input Row (Zero squeezing on 320px + 16px mobile font to prevent iOS zoom) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             commitSearch(query);
           }}
-          className="px-5 py-4 sm:px-6 sm:py-5 border-b border-neutral-200 bg-white flex items-center gap-3"
+          className="px-3.5 py-3 sm:px-6 sm:py-4 border-b border-neutral-200 bg-white flex items-center gap-2 sm:gap-3 shrink-0"
         >
-          <Search className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.5} />
-          <div className="relative flex-1 flex items-center min-w-0 border-b border-[#111111] pb-1">
+          <Search className="hidden min-[400px]:block w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.5} />
+          <div className="relative flex-1 flex items-center min-w-0 border-b border-[#111111] pb-0.5">
             <input
               ref={inputRef}
               type="text"
@@ -202,7 +207,7 @@ export function SearchOverlay({
               onKeyDown={handleInputKeyDown}
               placeholder={t('searchPlaceholder')}
               autoComplete="off"
-              className="w-full h-9 px-1 text-sm sm:text-base text-[#111111] placeholder:text-neutral-400 bg-transparent focus:outline-none"
+              className="w-full h-11 px-1 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 bg-transparent focus:outline-none min-w-0"
             />
             {inlineCompletion && inlineCompletion.toLowerCase() !== query.toLowerCase() && (
               <button
@@ -215,43 +220,44 @@ export function SearchOverlay({
                 <span className="text-[10px] font-mono text-neutral-500 border border-neutral-300 bg-white px-1">Tab</span>
               </button>
             )}
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  inputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                className="w-9 h-9 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
-
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                inputRef.current?.focus();
-              }}
-              aria-label="Clear search"
-              className="w-8 h-8 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
 
           <button
             type="submit"
-            className="h-10 px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-white text-[11px] uppercase tracking-[0.16em] font-medium shrink-0 cursor-pointer transition-colors"
+            aria-label={t('searchBtn')}
+            className="h-11 px-3.5 min-[420px]:px-5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-white text-[11px] uppercase tracking-[0.14em] font-medium shrink-0 cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5"
           >
-            {t('searchBtn')}
+            <Search className="w-4 h-4 min-[420px]:hidden" strokeWidth={1.6} />
+            <span className="hidden min-[420px]:inline">{t('searchBtn')}</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="w-10 h-10 border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-[#111111] hover:border-[#111111] cursor-pointer shrink-0 transition-colors"
+            className="w-11 h-11 border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-[#111111] hover:border-[#111111] cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </form>
 
         {/* Main Results Body */}
-        <div className="grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x rtl:lg:divide-x-reverse divide-neutral-200 max-h-[72vh] overflow-y-auto">
+        <div className="flex-1 min-h-0 grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x rtl:lg:divide-x-reverse divide-neutral-200 overflow-y-auto">
           {/* Left Column: Suggestions, Recent & Collections */}
-          <div className="lg:col-span-5 p-5 sm:p-6 bg-[#F7F8FA] space-y-6">
+          <div className="lg:col-span-5 p-4 sm:p-6 bg-[#F7F8FA] space-y-5 sm:space-y-6">
             <div className="space-y-3">
               <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400 flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-[#111111]" />
@@ -265,14 +271,14 @@ export function SearchOverlay({
                     return (
                       <div
                         key={item.term}
-                        className={`flex items-center justify-between gap-2 px-2 py-2.5 transition-colors ${
+                        className={`flex items-center justify-between gap-2 px-2 py-2 transition-colors ${
                           isFocused ? 'bg-white text-[#111111]' : 'hover:bg-white text-neutral-800'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => commitSearch(item.term)}
-                          className="flex-1 flex items-center gap-2.5 text-start min-w-0 cursor-pointer"
+                          className="flex-1 min-h-[38px] flex items-center gap-2.5 text-start min-w-0 cursor-pointer"
                         >
                           <Search
                             className={`w-3.5 h-3.5 shrink-0 ${
@@ -291,7 +297,7 @@ export function SearchOverlay({
                           </div>
                         </button>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
                           <span
                             className={`text-[11px] font-mono tabular-nums ${
                               isFocused ? 'text-[#EC4858]' : 'text-neutral-400'
@@ -306,7 +312,7 @@ export function SearchOverlay({
                               inputRef.current?.focus();
                             }}
                             aria-label={`Fill ${item.term}`}
-                            className="w-7 h-7 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer"
+                            className="w-9 h-9 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer"
                           >
                             <ArrowUpRight className="w-3.5 h-3.5" />
                           </button>
@@ -330,7 +336,7 @@ export function SearchOverlay({
                   <button
                     type="button"
                     onClick={clearRecent}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-[#EC4858] cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[32px] text-[11px] font-medium text-neutral-500 hover:text-[#EC4858] cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>{t('searchClearRecent')}</span>
@@ -342,7 +348,7 @@ export function SearchOverlay({
                       key={term}
                       type="button"
                       onClick={() => setQuery(term)}
-                      className="px-3 py-1.5 rounded-none bg-white border border-neutral-300 text-xs text-neutral-700 hover:border-[#111111] hover:text-[#111111] cursor-pointer transition-colors"
+                      className="min-h-[36px] px-3 py-1.5 rounded-none bg-white border border-neutral-300 text-xs text-neutral-700 hover:border-[#111111] hover:text-[#111111] cursor-pointer transition-colors"
                     >
                       {term}
                     </button>
@@ -368,7 +374,7 @@ export function SearchOverlay({
                           onClose();
                           navigate(`/shop?category=${encodeURIComponent(cat.slug)}`);
                         }}
-                        className="px-3 py-1.5 rounded-none bg-white border border-neutral-300 text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white hover:border-[#111111] cursor-pointer transition-colors"
+                        className="min-h-[36px] px-3 py-1.5 rounded-none bg-white border border-neutral-300 text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white hover:border-[#111111] cursor-pointer transition-colors"
                       >
                         {localizedCat.name}
                       </button>
@@ -380,7 +386,7 @@ export function SearchOverlay({
           </div>
 
           {/* Right Column: Live Product Suggestions */}
-          <div className="lg:col-span-7 p-5 sm:p-6 space-y-3.5 bg-white">
+          <div className="lg:col-span-7 p-4 sm:p-6 space-y-3.5 bg-white">
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400">
                 {t('searchProductsTitle')}
@@ -408,25 +414,25 @@ export function SearchOverlay({
                     <div
                       key={product.id}
                       onClick={() => openProduct(product)}
-                      className={`group py-3 px-2 transition-colors flex items-center gap-4 cursor-pointer ${
+                      className={`group py-3 px-1.5 sm:px-2 transition-colors flex items-center gap-3 sm:gap-4 cursor-pointer ${
                         isFocused ? 'bg-[#F7F8FA]' : 'hover:bg-[#F7F8FA]'
                       }`}
                     >
                       <MatchedProductThumb
                         src={product.main_image}
                         alt={localized.name}
-                        className="w-16 h-16 p-1.5 rounded-none border border-black/[0.06] overflow-hidden shrink-0"
+                        className="w-14 h-14 sm:w-16 sm:h-16 p-1 sm:p-1.5 rounded-none border border-black/[0.06] overflow-hidden shrink-0"
                       />
 
                       <div className="flex-1 min-w-0 space-y-1">
                         <p className="text-[11px] text-neutral-500 truncate">
                           {localizedCat} · <span className="font-mono">{product.sku}</span>
                         </p>
-                        <h3 className="text-sm font-medium text-[#111111] truncate">
+                        <h3 className="text-xs sm:text-sm font-medium text-[#111111] truncate">
                           <HighlightText text={localized.name} query={query} />
                         </h3>
-                        <div className="flex items-baseline gap-2 tabular-nums">
-                          <span className="text-sm font-semibold text-[#111111]">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
+                          <span className="text-xs sm:text-sm font-semibold text-[#111111]">
                             {finalPrice.toLocaleString()} {t('currency')}
                           </span>
                           {hasDiscount && (
@@ -444,9 +450,10 @@ export function SearchOverlay({
                           e.stopPropagation();
                           addToCart(localized, 1);
                         }}
-                        className="h-9 px-3.5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-white text-[11px] uppercase tracking-[0.14em] font-medium disabled:opacity-40 inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                        aria-label={t('searchQuickAdd')}
+                        className="min-h-[42px] px-3 sm:px-3.5 rounded-none bg-[#111111] hover:bg-[#EC4858] text-white text-[11px] uppercase tracking-[0.14em] font-medium disabled:opacity-40 inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                       >
-                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                         <span className="hidden sm:inline">{t('searchQuickAdd')}</span>
                       </button>
                     </div>
@@ -463,8 +470,8 @@ export function SearchOverlay({
         </div>
 
         {/* Footer Action Strip */}
-        <div className="px-5 py-3.5 bg-[#F7F8FA] border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="text-neutral-500 inline-flex items-center gap-1.5">
+        <div className="px-4 sm:px-5 py-3 bg-[#F7F8FA] border-t border-neutral-200 flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0 pb-safe">
+          <span className="hidden sm:inline-flex text-neutral-500 items-center gap-1.5">
             <CornerDownLeft className="w-3.5 h-3.5" />
             <span>{t('searchShortcutHint')}</span>
           </span>
@@ -472,7 +479,7 @@ export function SearchOverlay({
           <button
             type="button"
             onClick={() => commitSearch(query)}
-            className="text-[11px] uppercase tracking-[0.16em] font-medium text-[#111111] hover:text-[#EC4858] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className="min-h-[36px] text-[11px] uppercase tracking-[0.16em] font-medium text-[#111111] hover:text-[#EC4858] inline-flex items-center gap-1 cursor-pointer transition-colors ms-auto"
           >
             <span>{t('searchViewAllResults')}</span>
             <ArrowUpRight className="w-3.5 h-3.5" />

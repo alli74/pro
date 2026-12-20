@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Heart, MessageCircle, Mic, Minus, Plus, ShoppingBag, Truck, ZoomIn, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Heart, MessageCircle, Mic, Minus, Plus, ShoppingBag, Truck, ZoomIn, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
@@ -42,10 +42,14 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const [zoomOpen, setZoomOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
   const [reviewSummary, setReviewSummary] = useState<{ averageRating: number; totalReviews: number }>({
     averageRating: 0,
     totalReviews: 0,
   });
+
+  const primaryCtaRef = useRef<HTMLDivElement>(null);
+  const touchStartXRef = useRef<number | null>(null);
 
   const handleReviewSummaryChange = useCallback(
     (summary: { averageRating: number; totalReviews: number }) => {
@@ -97,13 +101,32 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     };
   }, [slug, cachedMatch]);
 
+  // Show mobile sticky purchase bar ONLY after primary CTA scrolls out of viewport (zero duplicate CTAs on load)
+  useEffect(() => {
+    const el = primaryCtaRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowMobileStickyBar(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [product?.id]);
+
   useEffect(() => {
     if (!zoomOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setZoomOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [zoomOpen]);
 
   const { handleSampled: handleActiveImageSampled, stageStyle: activeImageStageStyle } =
@@ -111,7 +134,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
   if (loading) {
     return (
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 animate-pulse grid lg:grid-cols-12 gap-10">
+      <div className="store-container py-8 sm:py-10 animate-pulse grid lg:grid-cols-12 gap-8 lg:gap-10">
         <div className="lg:col-span-7 aspect-square bg-[#F4F5F7]" />
         <div className="lg:col-span-5 space-y-5">
           <div className="h-3 w-1/3 bg-neutral-200" />
@@ -131,7 +154,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         <button
           type="button"
           onClick={() => navigate('/shop')}
-          className="mt-6 min-h-[44px] px-7 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
+          className="mt-6 min-h-[46px] px-7 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-[11px] uppercase tracking-[0.16em] font-medium cursor-pointer transition-colors"
         >
           {t('backToCatalog')}
         </button>
@@ -150,6 +173,28 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       : t('collectibleFallback');
 
   const gallery = product.images.length > 0 ? product.images.map((im) => im.image_url) : [product.main_image].filter(Boolean);
+  const activeGalleryIdx = Math.max(0, gallery.indexOf(activeImage));
+  const stepGallery = (dir: -1 | 1) => {
+    if (gallery.length <= 1) return;
+    const nextIdx = (activeGalleryIdx + dir + gallery.length) % gallery.length;
+    setActiveImage(gallery[nextIdx]);
+  };
+
+  const handleGalleryTouchStart = (e: React.TouchEvent) => {
+    if (gallery.length <= 1) return;
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleGalleryTouchEnd = (e: React.TouchEvent) => {
+    if (gallery.length <= 1 || touchStartXRef.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const dx = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(dx) < 42) return;
+    const swipeNext = lang === 'ar' ? dx > 0 : dx < 0;
+    stepGallery(swipeNext ? 1 : -1);
+  };
+
   const localizedVariants = localizedProduct.variants || [];
   const selectedVariant = localizedVariants[selectedVariantIdx];
   const variantDelta = selectedVariant ? selectedVariant.price_delta : 0;
@@ -224,36 +269,38 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       : '';
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-10 pb-24 lg:pb-16">
+    <div className="store-container py-5 sm:py-9 lg:py-10 pb-24 lg:pb-16">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[11px] text-neutral-500 mb-6 sm:mb-8">
-        <a href="/shop" onClick={spaLink('/shop')} className="inline-flex items-center gap-1.5 hover:text-[#111111] py-1 transition-colors">
-          <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 sm:gap-2 text-[11px] text-neutral-500 mb-5 sm:mb-8 overflow-x-auto no-scrollbar">
+        <a href="/shop" onClick={spaLink('/shop')} className="inline-flex items-center gap-1.5 hover:text-[#111111] min-h-[36px] shrink-0 transition-colors">
+          <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
           <span>{t('catalogCrumb')}</span>
         </a>
-        <span aria-hidden="true" className="text-neutral-300">/</span>
+        <span aria-hidden="true" className="text-neutral-300 shrink-0">/</span>
         {product.category_name && (
           <>
             <a
               href={`/shop?category=${encodeURIComponent(product.category_slug || '')}`}
               onClick={spaLink(`/shop?category=${encodeURIComponent(product.category_slug || '')}`)}
-              className="hover:text-[#111111] py-1 shrink-0 transition-colors"
+              className="hover:text-[#111111] min-h-[36px] inline-flex items-center shrink-0 transition-colors"
             >
               {localizedCatName}
             </a>
-            <span aria-hidden="true" className="text-neutral-300">/</span>
+            <span aria-hidden="true" className="text-neutral-300 shrink-0">/</span>
           </>
         )}
         <span className="text-[#111111] font-medium truncate">{localizedProduct.name}</span>
       </nav>
 
-      {/* Main Split: Museum Gallery + Minimalist Purchase Panel */}
-      <div className="grid lg:grid-cols-12 gap-8 lg:gap-14 items-start">
+      {/* Main Split: Touch-Swipe Museum Gallery + Minimalist Purchase Panel */}
+      <div className="grid lg:grid-cols-12 gap-7 sm:gap-9 lg:gap-14 items-start">
         {/* Left Gallery */}
-        <div className="lg:col-span-7 space-y-3 lg:sticky lg:top-24">
+        <div className="lg:col-span-7 space-y-3 lg:sticky lg:top-24 min-w-0">
           <div
             className="relative aspect-square rounded-none border border-black/[0.06] overflow-hidden group"
             style={activeImageStageStyle}
+            onTouchStart={handleGalleryTouchStart}
+            onTouchEnd={handleGalleryTouchEnd}
           >
             <button
               type="button"
@@ -272,18 +319,43 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 className="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
               />
             </button>
+
+            {gallery.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => stepGallery(-1)}
+                  aria-label={lang === 'ar' ? 'الصورة السابقة' : 'Previous image'}
+                  className="absolute top-1/2 -translate-y-1/2 start-2.5 sm:start-4 w-10 h-10 sm:w-11 sm:h-11 bg-white/90 border border-neutral-300 text-[#111111] hover:border-[#111111] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepGallery(1)}
+                  aria-label={lang === 'ar' ? 'الصورة التالية' : 'Next image'}
+                  className="absolute top-1/2 -translate-y-1/2 end-2.5 sm:end-4 w-10 h-10 sm:w-11 sm:h-11 bg-white/90 border border-neutral-300 text-[#111111] hover:border-[#111111] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+                </button>
+                <span className="absolute bottom-3 start-3 sm:bottom-4 sm:start-4 px-2.5 py-1 bg-white/90 border border-neutral-200 text-[10px] font-mono tabular-nums text-[#111111]">
+                  {activeGalleryIdx + 1} / {gallery.length}
+                </span>
+              </>
+            )}
+
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
               aria-label="Zoom image"
-              className="absolute bottom-4 end-4 w-10 h-10 rounded-none bg-white/95 border border-neutral-300 flex items-center justify-center text-[#111111] hover:border-[#111111] cursor-pointer transition-colors"
+              className="absolute bottom-3 end-3 sm:bottom-4 sm:end-4 w-11 h-11 rounded-none bg-white/95 border border-neutral-300 flex items-center justify-center text-[#111111] hover:border-[#111111] cursor-pointer transition-colors"
             >
               <ZoomIn className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
 
           {gallery.length > 1 && (
-            <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+            <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar pb-1 snap-x">
               {gallery.map((imgUrl, idx) => (
                 <MatchedProductThumb
                   key={idx}
@@ -291,7 +363,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   src={imgUrl}
                   alt={`${localizedProduct.name} ${idx + 1}`}
                   onClick={() => setActiveImage(imgUrl)}
-                  className={`w-20 sm:w-24 aspect-square p-1.5 shrink-0 rounded-none overflow-hidden border transition-colors cursor-pointer ${
+                  className={`w-16 sm:w-20 lg:w-24 aspect-square p-1.5 shrink-0 snap-start rounded-none overflow-hidden border transition-colors cursor-pointer ${
                     activeImage === imgUrl
                       ? 'border-[#111111]'
                       : 'border-black/[0.06] hover:border-neutral-300'
@@ -303,7 +375,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         </div>
 
         {/* Right Purchase Panel */}
-        <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
+        <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-24 min-w-0">
           <div className="space-y-3 border-b border-neutral-200 pb-6">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-[0.16em] text-neutral-500">
               <span className={isFlagshipCustom ? 'text-[var(--brand-accent)] font-semibold' : ''}>
@@ -314,10 +386,10 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             </div>
 
             <h1
-              className={`font-display text-[#111111] text-balance ${
+              className={`font-display text-[#111111] text-balance fluid-page-title ${
                 lang === 'ar'
-                  ? 'text-2xl sm:text-3xl font-bold leading-snug'
-                  : 'text-3xl sm:text-4xl font-normal tracking-[-0.02em] leading-[1.12]'
+                  ? 'font-bold leading-snug'
+                  : 'font-normal tracking-[-0.02em] leading-[1.12]'
               }`}
             >
               {localizedProduct.name}
@@ -329,7 +401,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 e.preventDefault();
                 document.getElementById('product-reviews')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="inline-flex items-center gap-2 text-xs text-neutral-600 hover:text-[#111111] transition-colors"
+              className="inline-flex items-center gap-2 min-h-[36px] text-xs text-neutral-600 hover:text-[#111111] transition-colors"
             >
               <StarDisplay rating={reviewSummary.averageRating} size="xs" />
               <span className="tabular-nums font-medium">
@@ -353,7 +425,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               <p className="text-sm text-neutral-600 leading-relaxed">{localizedProduct.short_description}</p>
             )}
 
-            <div className="pt-2 flex items-baseline gap-3 tabular-nums">
+            <div className="pt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
               <span className="font-editorial text-2xl sm:text-3xl font-medium text-[#111111]">
                 {finalPrice.toLocaleString()} {t('currency')}
               </span>
@@ -396,7 +468,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                     key={idx}
                     type="button"
                     onClick={() => setSelectedVariantIdx(idx)}
-                    className={`min-h-[42px] px-4 py-2 rounded-none text-xs font-medium border transition-colors cursor-pointer ${
+                    className={`min-h-[44px] px-4 py-2 rounded-none text-xs font-medium border transition-colors cursor-pointer ${
                       selectedVariantIdx === idx
                         ? 'bg-[#111111] text-white border-[#111111]'
                         : 'bg-white text-[#111111] border-neutral-300 hover:border-[#111111]'
@@ -413,7 +485,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           {/* Flagship Bespoke Sculpting Canvas Guide */}
           {isFlagshipCustom && (
             <div className="bg-[#F7F8FA] border border-neutral-200/90 p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--brand-accent)] font-semibold">
                   {lang === 'ar' ? 'قالب خاص يُنحت بشكلك' : 'BESPOKE LIKENESS CANVAS'}
                 </span>
@@ -421,10 +493,10 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </div>
               <p className="text-xs text-neutral-600 leading-relaxed">
                 {lang === 'ar'
-                  ? 'الشكل المصمت المعروض يوضح القالب الفني للمجسم؛ وعند طلبك ننحت عليه ملامحك وملابسك وتفاصيلك بدقة مع صوتك الخاص على القاعدة الخشبية.'
-                  : 'The solid sculptural form shown represents your blank studio canvas — we hand-sculpt your exact facial likeness, hair, and outfit onto this signature piece with your custom voice base.'}
+                  ? 'الشكل المصمت المعروض يوضح القالب الفني للمجسم؛ وعند طلبك ننحت عليه ملامحك وملابسك وتفاصيلك بدقة مع صوتك الخاص على القاعدة البلاستيكية الصوتية.'
+                  : 'The solid sculptural form shown represents your blank studio canvas — we hand-sculpt your exact facial likeness, hair, and outfit onto this signature piece with your custom plastic voice base.'}
               </p>
-              <div className="grid grid-cols-3 gap-3 pt-2.5 border-t border-neutral-200/90">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2.5 sm:gap-3 pt-2.5 border-t border-neutral-200/90">
                 {(lang === 'ar'
                   ? [
                       { n: '01', label: 'أرسل صورتك على واتساب' },
@@ -437,8 +509,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                       { n: '03', label: 'Hand-Sculpted in 8–10d' },
                     ]
                 ).map((step) => (
-                  <div key={step.n} className="min-w-0">
-                    <span className="block text-[10px] font-mono font-semibold text-[var(--brand-accent)]">
+                  <div key={step.n} className="min-w-0 flex min-[400px]:block items-baseline gap-2">
+                    <span className="block text-[10px] font-mono font-semibold text-[var(--brand-accent)] shrink-0">
                       {step.n}
                     </span>
                     <span className="mt-0.5 block text-[11px] font-medium text-[#111111] leading-snug">
@@ -450,15 +522,15 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             </div>
           )}
 
-          {/* Quantity & Actions */}
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-2.5">
-              <div className="inline-flex items-center border border-neutral-300 h-12 bg-white">
+          {/* Quantity & Actions (Responsive wrap on <400px so Add to Cart is never crushed) */}
+          <div ref={primaryCtaRef} className="space-y-2.5">
+            <div className="flex flex-wrap min-[400px]:flex-nowrap items-center gap-2.5">
+              <div className="inline-flex items-center border border-neutral-300 h-12 bg-white shrink-0">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   aria-label="Decrease quantity"
-                  className="w-10 h-full flex items-center justify-center text-[#111111] hover:bg-neutral-100 cursor-pointer"
+                  className="w-11 h-full flex items-center justify-center text-[#111111] hover:bg-neutral-100 cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -468,7 +540,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   onClick={() => setQuantity((q) => Math.min(Math.max(1, product.stock_quantity), q + 1))}
                   disabled={quantity >= product.stock_quantity}
                   aria-label="Increase quantity"
-                  className="w-10 h-full flex items-center justify-center text-[#111111] hover:bg-neutral-100 disabled:opacity-40 cursor-pointer"
+                  className="w-11 h-full flex items-center justify-center text-[#111111] hover:bg-neutral-100 disabled:opacity-40 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -476,9 +548,22 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
               <button
                 type="button"
+                onClick={() => toggleWishlist(product.id)}
+                aria-label={t('navWishlist')}
+                className={`min-[400px]:order-3 w-12 h-12 rounded-none border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                  wishlisted
+                    ? 'bg-[#111111] border-[#111111] text-white'
+                    : 'bg-white border-neutral-300 text-[#111111] hover:border-[#111111]'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} strokeWidth={1.5} />
+              </button>
+
+              <button
+                type="button"
                 disabled={product.stock_quantity <= 0}
                 onClick={() => addToCart(localizedProduct, quantity, selectedVariant?.option_value, variantDelta)}
-                className={`flex-1 h-12 px-5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white disabled:opacity-40 cursor-pointer inline-flex items-center justify-center gap-2 transition-studio ${
+                className={`basis-full min-[400px]:basis-auto min-[400px]:flex-1 min-[400px]:order-2 min-h-[48px] px-5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white disabled:opacity-40 cursor-pointer inline-flex items-center justify-center gap-2 transition-studio ${
                   lang === 'ar'
                     ? 'text-xs font-semibold'
                     : 'text-[11px] uppercase tracking-[0.18em] font-medium'
@@ -487,26 +572,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 <ShoppingBag className="w-4 h-4 shrink-0" strokeWidth={1.6} />
                 <span>{product.stock_quantity > 0 ? t('addToCart') : t('statusOutOfStock')}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => toggleWishlist(product.id)}
-                aria-label={t('navWishlist')}
-                className={`w-12 h-12 rounded-none border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                  wishlisted
-                    ? 'bg-[#111111] border-[#111111] text-white'
-                    : 'bg-white border-neutral-300 text-[#111111] hover:border-[#111111]'
-                }`}
-              >
-                <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} strokeWidth={1.5} />
-              </button>
             </div>
 
             <button
               type="button"
               disabled={product.stock_quantity <= 0}
               onClick={handleBuyNow}
-              className={`w-full h-12 px-6 rounded-none text-white disabled:opacity-40 cursor-pointer transition-studio hover:brightness-95 ${
+              className={`w-full min-h-[48px] px-6 rounded-none text-white disabled:opacity-40 cursor-pointer transition-studio hover:brightness-95 ${
                 lang === 'ar'
                   ? 'text-xs font-semibold'
                   : 'text-[11px] uppercase tracking-[0.18em] font-medium'
@@ -532,7 +604,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   productName: localizedProduct.name,
                 });
               }}
-              className="w-full min-h-[48px] px-5 py-3 rounded-none border border-[#111111] bg-white text-sm font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[48px] px-4 sm:px-5 py-3 rounded-none border border-[#111111] bg-white text-xs sm:text-sm font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
               <span>
@@ -561,7 +633,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
       {/* Editorial Overview + Specs */}
       {(overviewText || specRows.length > 0) && (
-        <div className="mt-16 border-t border-neutral-200 pt-10 grid lg:grid-cols-12 gap-10 items-start">
+        <div className="mt-12 sm:mt-16 border-t border-neutral-200 pt-8 sm:pt-10 grid lg:grid-cols-12 gap-8 sm:gap-10 items-start">
           {overviewText && (
             <div className={`${specRows.length > 0 ? 'lg:col-span-6' : 'lg:col-span-8'} space-y-3`}>
               <h2 className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-400">
@@ -580,9 +652,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </h2>
               <div className="divide-y divide-neutral-200 border-y border-neutral-200 text-xs sm:text-sm bg-white">
                 {specRows.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-3 py-3.5 gap-4">
+                  <div key={idx} className="grid grid-cols-1 min-[400px]:grid-cols-3 py-3 sm:py-3.5 gap-1 min-[400px]:gap-4">
                     <span className="font-medium text-neutral-500">{row.label}</span>
-                    <span className="col-span-2 text-[#111111] tabular-nums">{row.value}</span>
+                    <span className="min-[400px]:col-span-2 text-[#111111] tabular-nums">{row.value}</span>
                   </div>
                 ))}
               </div>
@@ -600,12 +672,12 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
       {/* Related Products */}
       {related.length > 0 && (
-        <div className="mt-16 pt-10 border-t border-neutral-200">
+        <div className="mt-14 sm:mt-16 pt-8 sm:pt-10 border-t border-neutral-200">
           <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400 mb-1">
             {lang === 'ar' ? 'قد يعجبك أيضًا' : 'COMPLETE THE COLLECTION'}
           </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-normal text-[#111111] mb-8">{t('youMayAlsoLike')}</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 sm:gap-x-6 gap-y-10">
+          <h2 className="font-display text-2xl sm:text-3xl font-normal text-[#111111] mb-6 sm:mb-8">{t('youMayAlsoLike')}</h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-x-3 sm:gap-x-6 gap-y-6 sm:gap-y-10">
             {related.map((rel) => (
               <ProductCard key={rel.id} product={rel} />
             ))}
@@ -613,8 +685,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* Mobile Thumb-Zone Sticky Purchase Bar */}
-      <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-4 py-2.5">
+      {/* Context-Aware Mobile Thumb-Zone Sticky Purchase Bar (only appears after scrolling past primary CTA) */}
+      <div
+        aria-hidden={!showMobileStickyBar}
+        className={`lg:hidden hide-on-short-landscape fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-4 pt-2.5 pb-safe transition-transform duration-200 ease-out ${
+          showMobileStickyBar ? 'translate-y-0' : 'translate-y-full pointer-events-none'
+        }`}
+      >
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="min-w-0 tabular-nums">
             <p className="text-[11px] text-neutral-500 truncate">{localizedProduct.name}</p>
@@ -625,8 +702,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           <button
             type="button"
             disabled={product.stock_quantity <= 0}
+            tabIndex={showMobileStickyBar ? 0 : -1}
             onClick={() => addToCart(localizedProduct, quantity, selectedVariant?.option_value, variantDelta)}
-            className="min-h-[42px] px-5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-medium inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-45 transition-colors"
+            className="min-h-[44px] px-4 sm:px-5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-45 transition-colors"
           >
             <ShoppingBag className="w-4 h-4 shrink-0" strokeWidth={1.6} />
             <span>{product.stock_quantity > 0 ? t('addToCart') : t('statusOutOfStock')}</span>
@@ -637,19 +715,49 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       {/* Fullscreen Studio Zoom Modal */}
       {zoomOpen && (
         <div
-          className="fixed inset-0 z-50 bg-white/98 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
+          className="fixed inset-0 z-50 h-[100dvh] bg-white/98 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
           onClick={() => setZoomOpen(false)}
+          role="dialog"
+          aria-modal="true"
         >
           <button
             type="button"
             onClick={() => setZoomOpen(false)}
             aria-label="Close"
-            className="absolute top-4 end-4 w-11 h-11 rounded-none bg-white border border-neutral-300 text-[#111111] hover:border-[#111111] flex items-center justify-center cursor-pointer transition-colors"
+            className="absolute top-4 end-4 z-10 w-11 h-11 rounded-none bg-white border border-neutral-300 text-[#111111] hover:border-[#111111] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" strokeWidth={1.4} />
           </button>
+
+          {gallery.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepGallery(-1);
+                }}
+                aria-label={lang === 'ar' ? 'الصورة السابقة' : 'Previous image'}
+                className="absolute start-3 sm:start-6 top-1/2 -translate-y-1/2 z-10 w-11 h-11 bg-white border border-neutral-300 text-[#111111] hover:border-[#111111] flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepGallery(1);
+                }}
+                aria-label={lang === 'ar' ? 'الصورة التالية' : 'Next image'}
+                className="absolute end-3 sm:end-6 top-1/2 -translate-y-1/2 z-10 w-11 h-11 bg-white border border-neutral-300 text-[#111111] hover:border-[#111111] flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight className="w-5 h-5 rtl:rotate-180" />
+              </button>
+            </>
+          )}
+
           <div
-            className="max-w-4xl max-h-[88vh] p-6 sm:p-8 rounded-none border border-black/[0.06] flex items-center justify-center"
+            className="max-w-4xl max-h-[84dvh] p-4 sm:p-8 rounded-none border border-black/[0.06] flex items-center justify-center"
             style={activeImageStageStyle}
             onClick={(e) => e.stopPropagation()}
           >
@@ -659,7 +767,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               loading="eager"
               seamless
               onBackgroundSampled={handleActiveImageSampled}
-              className="max-w-full max-h-[78vh] object-contain"
+              className="max-w-full max-h-[76dvh] object-contain"
             />
           </div>
         </div>

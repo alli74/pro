@@ -334,7 +334,7 @@ export const TRANSLATIONS = {
     customNoticePoint1Title: 'تصنيع خاص حسب طلبك',
     customNoticePoint1Desc: 'تُجهز كل قطعة وتُلوّن يدويًا بعناية.',
     customNoticePoint2Title: 'بصوتك الشخصي',
-    customNoticePoint2Desc: 'نضيف تسجيلك الصوتي بصوت واضح داخل القاعدة الخشبية.',
+    customNoticePoint2Desc: 'نضيف تسجيلك الصوتي بصوت واضح داخل القاعدة البلاستيكية الصوتية.',
     customNoticePoint3Title: 'ديبوزيت 50% لبدء التنفيذ',
     customNoticePoint3Desc: 'نصف المبلغ عند التأكيد والباقي عند الاستلام.',
     customNoticeDepositLabel: 'المقدم لبدء الطلب (50%)',
@@ -678,7 +678,7 @@ export const TRANSLATIONS = {
     customNoticePoint1Title: 'Crafted Individually',
     customNoticePoint1Desc: 'Each piece is sculpted and hand-painted to order.',
     customNoticePoint2Title: 'Your Voice Inside',
-    customNoticePoint2Desc: 'We load your voice recording cleanly into the wooden speaker base.',
+    customNoticePoint2Desc: 'We load your voice recording cleanly into the plastic speaker base.',
     customNoticePoint3Title: '50% Deposit to Begin',
     customNoticePoint3Desc: 'Pay half to start crafting and the rest upon delivery.',
     customNoticeDepositLabel: '50% Deposit Now',
@@ -774,7 +774,7 @@ const SEEDED_EN_SECTIONS: Record<
 > = {
   hero: {
     title: 'Make Your Own Custom Voice Figurine',
-    subtitle: 'Turn your photo into a hand-painted figurine on a wooden speaker base. Send us your photo and voice note on WhatsApp, and we will craft it exclusively for you.',
+    subtitle: 'Turn your photo into a hand-painted figurine on a plastic speaker base. Send us your photo and voice note on WhatsApp, and we will craft it exclusively for you.',
     kicker: '2b SAYS CUSTOM STUDIO',
     primaryCtaLabel: 'Send Photo & Voice on WhatsApp',
     secondaryCtaLabel: 'Browse Collection',
@@ -810,7 +810,7 @@ const SEEDED_EN_SECTIONS: Record<
     subtitle: '',
     items: [
       { title: 'Hand-Painted Character', description: 'Sculpted with expressive Egyptian humor and fine studio detailing.' },
-      { title: 'Built-In Wooden Speaker', description: 'Choose classic preloaded lines or record your own personal message.' },
+      { title: 'Built-In Plastic Speaker', description: 'Choose classic preloaded lines or record your own personal message.' },
       { title: 'Made to Order', description: 'Crafted individually and delivered across Egypt in 8 to 10 business days.' },
       { title: 'Simple Confirmation', description: 'Start crafting with a 50% deposit via InstaPay or direct WhatsApp ordering.' },
     ],
@@ -847,15 +847,15 @@ const SEEDED_EN_PRODUCTS: Record<
 > = {
   'el-meallem-sultan': {
     name: 'El-Meallem Sultan',
-    short_description: 'Classic Cairo cafe boss with mint tea, mounted on a wooden speaker base.',
+    short_description: 'Classic Cairo cafe boss with mint tea, mounted on a plastic speaker base.',
     full_description:
-      'El-Meallem Sultan wears his embroidered burgundy vest and trademark mustache while holding a glass of hot mint tea. Cast in hand-painted resin on a warm wooden speaker base, ready with classic lines or your own voice recording.',
+      'El-Meallem Sultan wears his embroidered burgundy vest and trademark mustache while holding a glass of hot mint tea. Cast in hand-painted resin on a durable plastic speaker base, ready with classic lines or your own voice recording.',
     dimensions: '18 × 10 cm',
-    materials: 'Hand-painted resin and natural wood base',
+    materials: 'Hand-painted resin and durable plastic base',
     care_info: 'Wipe gently with a soft dry cloth.',
     specifications: [
       { label: 'Height', value: '18 cm including base' },
-      { label: 'Base', value: 'Natural oak with built-in speaker and button' },
+      { label: 'Base', value: 'Durable plastic with built-in speaker and button' },
     ],
     tags: ['El-Meallem Sultan', 'Comedy', 'Mint Tea', 'Gift', 'Trending'],
     variantMap: {
@@ -867,13 +867,13 @@ const SEEDED_EN_PRODUCTS: Record<
     name: 'Tante Ensherah',
     short_description: 'Lowered sunglasses, Arabic coffee cup, and an unmistakable reaction.',
     full_description:
-      'Dressed in an embroidered teal kaftan with lowered sunglasses and her morning coffee cup, Tante Ensherah captures a classic Egyptian moment. Mounted on a wooden speaker base for preloaded phrases or a custom message.',
+      'Dressed in an embroidered teal kaftan with lowered sunglasses and her morning coffee cup, Tante Ensherah captures a classic Egyptian moment. Mounted on a plastic speaker base for preloaded phrases or a custom message.',
     dimensions: '19 × 10 cm',
-    materials: 'Hand-painted resin and natural wood base',
+    materials: 'Hand-painted resin and durable plastic base',
     care_info: 'Dust gently with a soft brush or dry cloth.',
     specifications: [
       { label: 'Height', value: '19 cm including base' },
-      { label: 'Base', value: 'Natural wood with built-in speaker' },
+      { label: 'Base', value: 'Durable plastic with built-in speaker' },
     ],
     tags: ['Tante Ensherah', 'Comedy', 'Egyptian Home', 'Coffee', 'Viral'],
     variantMap: {
@@ -885,13 +885,13 @@ const SEEDED_EN_PRODUCTS: Record<
     name: 'El-Osta Reda',
     short_description: 'Aviator shades, prayer beads, and Cairo’s most recognizable hand gesture.',
     full_description:
-      'In aviator shades, a cap, and amber beads, El-Osta Reda freezes Cairo’s favorite storytelling gesture in hand-painted resin. Set on a rechargeable wooden speaker base made for ready-made humor or your own voice clip.',
+      'In aviator shades, a cap, and amber beads, El-Osta Reda freezes Cairo’s favorite storytelling gesture in hand-painted resin. Set on a rechargeable plastic speaker base made for ready-made humor or your own voice clip.',
     dimensions: '19 × 10 cm',
-    materials: 'Durable resin and wooden audio base',
+    materials: 'Durable resin and plastic audio base',
     care_info: 'Keep away from water and direct heat.',
     specifications: [
       { label: 'Height', value: '19 cm including base' },
-      { label: 'Base', value: 'USB-C rechargeable wood speaker' },
+      { label: 'Base', value: 'USB-C rechargeable plastic speaker' },
     ],
     tags: ['El-Osta Reda', 'Trending', 'Comedy', 'Cairo'],
     variantMap: {
@@ -903,13 +903,13 @@ const SEEDED_EN_PRODUCTS: Record<
     name: 'Kimo Trend',
     short_description: 'Content creator in a black and lime hoodie with a mini ring-light phone.',
     full_description:
-      'Kimo Trend wears 2b SAYS streetwear, neck headphones, and a tiny phone ring light. Designed for desks and gaming setups, with preloaded viral audio or your own voice clip inside the wooden base.',
+      'Kimo Trend wears 2b SAYS streetwear, neck headphones, and a tiny phone ring light. Designed for desks and gaming setups, with preloaded viral audio or your own voice clip inside the plastic base.',
     dimensions: '19.5 × 10 cm',
-    materials: 'Matte-finished resin and natural wood base',
+    materials: 'Matte-finished resin and durable plastic base',
     care_info: 'Wipe with a dry lint-free cloth.',
     specifications: [
       { label: 'Height', value: '19.5 cm including base' },
-      { label: 'Base', value: 'Natural wood with built-in speaker' },
+      { label: 'Base', value: 'Durable plastic with built-in speaker' },
     ],
     tags: ['Kimo Trend', 'TikTok', 'Creator', 'Gaming', 'Comedy'],
     variantMap: {
@@ -921,13 +921,13 @@ const SEEDED_EN_PRODUCTS: Record<
     name: 'El-Hagga Soad',
     short_description: 'The iconic Egyptian mom pose with her red slipper and floral apron.',
     full_description:
-      'El-Hagga Soad brings warm Egyptian family humor to any shelf, sculpted in her floral house dress, reading glasses, and raised red slipper. Set on a wooden speaker base ready for classic lines or a personal message.',
+      'El-Hagga Soad brings warm Egyptian family humor to any shelf, sculpted in her floral house dress, reading glasses, and raised red slipper. Set on a plastic speaker base ready for classic lines or a personal message.',
     dimensions: '19 × 10 cm',
-    materials: 'Hand-painted resin and natural wood base',
+    materials: 'Hand-painted resin and durable plastic base',
     care_info: 'Wipe gently with a soft dry cloth.',
     specifications: [
       { label: 'Height', value: '19 cm including base' },
-      { label: 'Base', value: 'Natural oak with brass-ring speaker button' },
+      { label: 'Base', value: 'Durable plastic with built-in speaker button' },
     ],
     tags: ['El-Hagga Soad', 'Egyptian Mom', 'Slipper', 'Egyptian Home'],
     variantMap: {
@@ -939,13 +939,13 @@ const SEEDED_EN_PRODUCTS: Record<
     name: 'Hamada Abou El-Dahab',
     short_description: 'Shaabi wedding star in a sequined gold blazer with a golden microphone.',
     full_description:
-      'Hamada Abou El-Dahab captures festive Egyptian wedding energy in a shimmering gold blazer, statement chain, and golden microphone. Mounted on a clear-sounding wooden speaker base for festive lines or custom audio.',
+      'Hamada Abou El-Dahab captures festive Egyptian wedding energy in a shimmering gold blazer, statement chain, and golden microphone. Mounted on a clear-sounding plastic speaker base for festive lines or custom audio.',
     dimensions: '20 × 10.5 cm',
-    materials: 'Metallic-accented resin and natural wood base',
+    materials: 'Metallic-accented resin and durable plastic base',
     care_info: 'Brush gently while dry to protect the metallic finish.',
     specifications: [
       { label: 'Height', value: '20 cm including base' },
-      { label: 'Base', value: 'Natural wood with built-in speaker' },
+      { label: 'Base', value: 'Durable plastic with built-in speaker' },
     ],
     tags: ['Hamada Abou El-Dahab', 'Shaabi', 'Wedding', 'Comedy', 'Mic'],
     variantMap: {
@@ -956,16 +956,16 @@ const SEEDED_EN_PRODUCTS: Record<
   'custom-your-figurine': {
     name: 'Your Custom Figurine',
     short_description:
-      'The 2b SAYS flagship — hand-sculpted and painted in your exact likeness and outfit on a natural oak voice speaker base.',
+      'The 2b SAYS flagship — hand-sculpted and painted in your exact likeness and outfit on a durable plastic voice speaker base.',
     full_description:
-      'The smooth, featureless alabaster silhouette shown represents your bespoke studio canvas. Our sculptors hand-craft your real facial likeness, hairstyle, and outfit onto this signature collector form, mounted on a natural oak cylindrical speaker base with a brushed brass play button holding your personal voice message.\n\nOnce confirmed, simply send us a clear photo and your voice recording on WhatsApp. Every custom piece is individually sculpted, hand-painted, and reviewed before protective delivery within 8 to 10 business days.',
+      'The smooth, featureless alabaster silhouette shown represents your bespoke studio canvas. Our sculptors hand-craft your real facial likeness, hairstyle, and outfit onto this signature collector form, mounted on a sleek cylindrical plastic speaker base with a tactile play button holding your personal voice message.\n\nOnce confirmed, simply send us a clear photo and your voice recording on WhatsApp. Every custom piece is individually sculpted, hand-painted, and reviewed before protective delivery within 8 to 10 business days.',
     dimensions: '21 × 10.5 cm',
-    materials: 'Hand-sculpted fine resin and natural oak wood base',
+    materials: 'Hand-sculpted fine resin and durable plastic audio base',
     care_info: 'Wipe gently with a soft dry cloth away from moisture and direct heat.',
     specifications: [
-      { label: 'Height', value: '21 cm including oak base' },
+      { label: 'Height', value: '21 cm including base' },
       { label: 'Customization', value: 'Full hand-sculpted likeness & outfit from your photo' },
-      { label: 'Base', value: 'Natural oak with built-in speaker and brass play button' },
+      { label: 'Base', value: 'Durable plastic with built-in speaker and play button' },
       { label: 'Production Time', value: '8 to 10 business days after photo & voice confirmation' },
     ],
     tags: ['Custom Figurine', 'Your Likeness', 'Bespoke Gift', 'Custom Voice', 'Flagship'],
@@ -976,15 +976,15 @@ const SEEDED_EN_PRODUCTS: Record<
   },
   'tarab-star-edition': {
     name: 'Negmet El-Tarab',
-    short_description: 'Flagship 2b SAYS studio edition in a beaded pearl kaftan on honey oak.',
+    short_description: 'Flagship 2b SAYS studio edition in a beaded pearl kaftan on a plastic audio base.',
     full_description:
-      'Our signature studio piece pairs delicate champagne beadwork and golden jewelry with a warm honey-oak audio base. Press the button to play studio audio or your own recorded message.',
+      'Our signature studio piece pairs delicate champagne beadwork and golden jewelry with a sleek matte plastic audio base. Press the button to play studio audio or your own recorded message.',
     dimensions: '22 × 11 cm',
-    materials: 'Satin-finish resin and honey-oak wood base',
+    materials: 'Satin-finish resin and durable plastic base',
     care_info: 'Wipe gently with a soft dry cloth.',
     specifications: [
       { label: 'Height', value: '22 cm including base' },
-      { label: 'Base', value: 'Honey oak with built-in speaker and button' },
+      { label: 'Base', value: 'Durable plastic with built-in speaker and button' },
     ],
     tags: ['Negmet El-Tarab', 'Signature', 'Audio Base', 'Luxury Gift'],
     variantMap: {
@@ -1088,7 +1088,7 @@ const SEEDED_EN_CMS: Record<string, { title: string; subtitle: string; body_mark
   'about-us': {
     title: 'About 2b SAYS',
     subtitle: 'Hand-painted Egyptian voice figurines and 3D keychains, made to order.',
-    body_markdown: `2b SAYS crafts custom Egyptian comedy figurines on wooden speaker bases alongside sculpted 3D hero keychains.\n\nEvery piece is made to order and inspected by hand before protective nationwide shipping across Egypt.`,
+    body_markdown: `2b SAYS crafts custom Egyptian comedy figurines on plastic speaker bases alongside sculpted 3D hero keychains.\n\nEvery piece is made to order and inspected by hand before protective nationwide shipping across Egypt.`,
   },
   'contact-us': {
     title: 'Contact & Support',
@@ -1135,7 +1135,7 @@ const SEEDED_AR_SECTIONS: Record<
   hero: {
     title: 'اصنع مجسمك الخاص بالصوت الذي تختاره',
     subtitle:
-      'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة خشبية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
+      'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
     kicker: 'استوديو 2b SAYS للتصميم الخاص',
     primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
     secondaryCtaLabel: 'تصفح التشكيلة',
@@ -1171,7 +1171,7 @@ const SEEDED_AR_SECTIONS: Record<
     subtitle: '',
     items: [
       { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
-      { title: 'قاعدة خشبية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
+      { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
       { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
       { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
     ],
@@ -1223,15 +1223,15 @@ const SEEDED_AR_PRODUCTS: Record<
 > = {
   'el-meallem-sultan': {
     name: 'المعلم سلطان',
-    short_description: 'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة خشبية صوتية.',
+    short_description: 'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة بلاستيكية صوتية.',
     full_description:
-      'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة خشبية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
+      'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة بلاستيكية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
     dimensions: '18 × 10 سم',
-    materials: 'ريزن مرسوم يدويًا وقاعدة خشب طبيعي',
+    materials: 'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
     care_info: 'يُمسح بلطف بقطعة قماش جافة وناعمة.',
     specifications: [
       { label: 'الارتفاع', value: '18 سم شامل القاعدة' },
-      { label: 'القاعدة', value: 'خشب طبيعي بسماعة مدمجة وزر تشغيل' },
+      { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة وزر تشغيل' },
     ],
     tags: ['المعلم سلطان', 'كوميدي', 'شاي بالنعناع', 'هدية', 'تريند'],
     variantMap: {
@@ -1243,13 +1243,13 @@ const SEEDED_AR_PRODUCTS: Record<
     name: 'طنط إنشراح',
     short_description: 'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
     full_description:
-      'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة خشبية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
+      'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة بلاستيكية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
     dimensions: '19 × 10 سم',
-    materials: 'ريزن مرسوم يدويًا وقاعدة خشب طبيعي',
+    materials: 'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
     care_info: 'يُنظف بفرشاة ناعمة أو قماش جاف.',
     specifications: [
       { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
-      { label: 'القاعدة', value: 'خشب طبيعي بسماعة مدمجة' },
+      { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
     ],
     tags: ['طنط إنشراح', 'كوميدي', 'البيت المصري', 'قهوة', 'تريند'],
     variantMap: {
@@ -1261,13 +1261,13 @@ const SEEDED_AR_PRODUCTS: Record<
     name: 'الأسطى رضا',
     short_description: 'الكاب ونظارة الأفياتور والسبحة وحركة اليد المصرية الشهيرة.',
     full_description:
-      'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة خشبية صوتية قابلة لإعادة الشحن.',
+      'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة بلاستيكية صوتية قابلة لإعادة الشحن.',
     dimensions: '19 × 10 سم',
-    materials: 'ريزن متين وقاعدة خشبية صوتية',
+    materials: 'ريزن متين وقاعدة بلاستيكية صوتية',
     care_info: 'يُحفظ بعيدًا عن الماء والحرارة المباشرة.',
     specifications: [
       { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
-      { label: 'القاعدة', value: 'سماعة خشبية قابلة للشحن عبر USB-C' },
+      { label: 'القاعدة', value: 'قاعدة بلاستيكية صوتية قابلة للشحن عبر USB-C' },
     ],
     tags: ['الأسطى رضا', 'تريند', 'كوميدي', 'شارع مصري'],
     variantMap: {
@@ -1281,11 +1281,11 @@ const SEEDED_AR_PRODUCTS: Record<
     full_description:
       'يظهر كيمو تريند بهودي 2b SAYS والسماعة حول الرقبة والهاتف المزود برينج لايت. قطعة مثالية لمكاتب الجيمينج وصنّاع المحتوى، مع إمكانية اختيار أصوات التريند الجاهزة أو تسجيل صوتك.',
     dimensions: '19.5 × 10 سم',
-    materials: 'ريزن بتشطيب مطفي وقاعدة خشب طبيعي',
+    materials: 'ريزن بتشطيب مطفي وقاعدة بلاستيكية صوتية',
     care_info: 'يُمسح بقطعة قماش جافة وخالية من الوبر.',
     specifications: [
       { label: 'الارتفاع', value: '19.5 سم شامل القاعدة' },
-      { label: 'القاعدة', value: 'خشب طبيعي بسماعة مدمجة' },
+      { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
     ],
     tags: ['كيمو تريند', 'تيك توك', 'سوشيال ميديا', 'جيمينج', 'كوميدي'],
     variantMap: {
@@ -1297,13 +1297,13 @@ const SEEDED_AR_PRODUCTS: Record<
     name: 'الحاجة سعاد',
     short_description: 'ست الكل في أشهر لقطة مصرية بالمريلة المزهرة والشبشب الأحمر.',
     full_description:
-      'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة خشبية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
+      'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة بلاستيكية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
     dimensions: '19 × 10 سم',
-    materials: 'ريزن مرسوم يدويًا وقاعدة خشب طبيعي',
+    materials: 'ريزن مرسوم يدويًا وقاعدة بلاستيكية صوتية',
     care_info: 'يُمسح بلطف بقطعة قماش جافة وناعمة.',
     specifications: [
       { label: 'الارتفاع', value: '19 سم شامل القاعدة' },
-      { label: 'القاعدة', value: 'خشب طبيعي بسماعة وزر بحلقة نحاسية' },
+      { label: 'القاعدة', value: 'بلاستيك متين بسماعة وزر تشغيل' },
     ],
     tags: ['الحاجة سعاد', 'ست الكل', 'ماما', 'الشبشب', 'البيت المصري'],
     variantMap: {
@@ -1315,13 +1315,13 @@ const SEEDED_AR_PRODUCTS: Record<
     name: 'حمادة أبو الدهب',
     short_description: 'نجم الفرح الشعبي بالجاكيت الذهبي اللامع والمايكروفون.',
     full_description:
-      'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة خشبية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
+      'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة بلاستيكية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
     dimensions: '20 × 10.5 سم',
-    materials: 'ريزن بلمسة ذهبية معدنية وقاعدة خشب طبيعي',
+    materials: 'ريزن بلمسة ذهبية معدنية وقاعدة بلاستيكية صوتية',
     care_info: 'يُنظف بفرشاة جافة للحفاظ على اللمعة المعدنية.',
     specifications: [
       { label: 'الارتفاع', value: '20 سم شامل القاعدة' },
-      { label: 'القاعدة', value: 'خشب طبيعي بسماعة مدمجة' },
+      { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة' },
     ],
     tags: ['حمادة أبو الدهب', 'فرح شعبي', 'تريند', 'كوميدي', 'مايك'],
     variantMap: {
@@ -1332,16 +1332,16 @@ const SEEDED_AR_PRODUCTS: Record<
   'custom-your-figurine': {
     name: 'مجسمك الخاص بشكلك',
     short_description:
-      'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة خشب البلوط الصوتية بتسجيلك الخاص.',
+      'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
     full_description:
-      'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة أسطوانية من خشب البلوط الطبيعي بسماعة مدمجة وزر تشغيل نحاسي يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+      'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
     dimensions: '21 × 10.5 سم',
-    materials: 'ريزن فني فاخر مرسوم يدويًا وقاعدة خشب بلوط طبيعي',
+    materials: 'ريزن فني فاخر مرسوم يدويًا وقاعدة بلاستيكية صوتية متينة',
     care_info: 'يُمسح بلطف بقطعة قماش جافة وناعمة بعيدًا عن الماء والحرارة المباشرة.',
     specifications: [
-      { label: 'الارتفاع', value: '21 سم شامل القاعدة الخشبية' },
+      { label: 'الارتفاع', value: '21 سم شامل القاعدة' },
       { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
-      { label: 'القاعدة', value: 'خشب بلوط طبيعي بسماعة مدمجة وزر تشغيل نحاسي' },
+      { label: 'القاعدة', value: 'قاعدة بلاستيكية متينة بسماعة مدمجة وزر تشغيل' },
       { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
     ],
     tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
@@ -1352,15 +1352,15 @@ const SEEDED_AR_PRODUCTS: Record<
   },
   'tarab-star-edition': {
     name: 'نجمة الطرب',
-    short_description: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على خشب البلوط.',
+    short_description: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على قاعدة بلاستيكية صوتية.',
     full_description:
-      'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة أسطوانية من خشب البلوط الدافئ بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
+      'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
     dimensions: '22 × 11 سم',
-    materials: 'ريزن بتشطيب ساتان وقاعدة خشب بلوط طبيعي',
+    materials: 'ريزن بتشطيب ساتان وقاعدة بلاستيكية صوتية',
     care_info: 'يُمسح بلطف بقطعة قماش جافة وناعمة.',
     specifications: [
       { label: 'الارتفاع', value: '22 سم شامل القاعدة' },
-      { label: 'القاعدة', value: 'خشب بلوط بسماعة مدمجة وزر تشغيل' },
+      { label: 'القاعدة', value: 'بلاستيك متين بسماعة مدمجة وزر تشغيل' },
     ],
     tags: ['نجمة الطرب', 'إصدار خاص', 'قاعدة صوتية', 'هدية فاخرة'],
     variantMap: {
@@ -1464,7 +1464,7 @@ const SEEDED_AR_CMS: Record<string, { title: string; subtitle: string; body_mark
   'about-us': {
     title: 'عن 2b SAYS',
     subtitle: 'مجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.',
-    body_markdown: `نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد خشبية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.`,
+    body_markdown: `نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.`,
   },
   'contact-us': {
     title: 'تواصل معنا',

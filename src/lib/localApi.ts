@@ -561,6 +561,67 @@ function loadDb(): LocalDatabase {
             seo.ogImage = DEFAULT_STORE_SETTINGS.seo.ogImage;
             migrated = true;
           }
+          if (seo.metaDescription && /خشب|wooden/i.test(seo.metaDescription)) {
+            seo.metaDescription = DEFAULT_STORE_SETTINGS.seo.metaDescription;
+            migrated = true;
+          }
+        }
+        // Safe non-destructive upgrade: sync seeded wooden-base text to plastic audio base (never touches Safi or custom user items)
+        const seededPlasticTemplates = new Map(
+          createInitialProducts(nowIso())
+            .filter((p) => p.slug !== 'safi')
+            .map((p) => [p.slug, p])
+        );
+        const hasWoodCopy = (val?: string | null) => Boolean(val && /خشب|بلوط|زان|wood|oak/i.test(val));
+        for (const prod of parsed.products) {
+          if (prod.slug === 'safi') continue;
+          const tpl = seededPlasticTemplates.get(prod.slug);
+          if (!tpl) continue;
+          if (hasWoodCopy(prod.short_description)) {
+            prod.short_description = tpl.short_description;
+            migrated = true;
+          }
+          if (hasWoodCopy(prod.full_description)) {
+            prod.full_description = tpl.full_description;
+            migrated = true;
+          }
+          if (hasWoodCopy(prod.materials)) {
+            prod.materials = tpl.materials;
+            migrated = true;
+          }
+          if (
+            Array.isArray(prod.specifications) &&
+            prod.specifications.some((s) => hasWoodCopy(s?.value) || hasWoodCopy(s?.label))
+          ) {
+            prod.specifications = tpl.specifications;
+            migrated = true;
+          }
+        }
+        if (Array.isArray(parsed.homepageSections)) {
+          for (const sec of parsed.homepageSections) {
+            if (sec.section_key === 'hero' && hasWoodCopy(sec.subtitle)) {
+              sec.subtitle =
+                'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.';
+              migrated = true;
+            }
+            if (sec.section_key === 'why_13playx' && Array.isArray(sec.content?.items)) {
+              for (const item of sec.content.items as Array<{ title?: string; description?: string }>) {
+                if (item.title && /خشبية/.test(item.title)) {
+                  item.title = 'قاعدة بلاستيكية بالصوت';
+                  migrated = true;
+                }
+              }
+            }
+          }
+        }
+        if (Array.isArray(parsed.cmsPages)) {
+          for (const page of parsed.cmsPages) {
+            if (page.slug === 'about-us' && hasWoodCopy(page.body_markdown)) {
+              page.body_markdown =
+                'نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.';
+              migrated = true;
+            }
+          }
         }
         if (migrated) {
           saveDb(parsed);

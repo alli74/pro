@@ -71,20 +71,20 @@ export function Header() {
   return (
     <>
       <header
-        className={`${isHome ? 'fixed inset-x-0 top-0' : 'sticky top-0'} z-40 transition-studio ${
+        className={`${isHome ? 'fixed inset-x-0 top-0' : 'sticky top-0'} z-40 pt-safe transition-studio ${
           scrolled || !isHome
             ? 'bg-white/95 backdrop-blur-md border-b border-neutral-200/90'
-            : 'bg-transparent border-b border-transparent'
+            : 'bg-[#F7F8FA]/85 backdrop-blur-xs border-b border-transparent'
         }`}
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 sm:h-[72px] flex items-center justify-between gap-4 lg:gap-8">
-          {/* Zone 1: Signature Zara Menu Trigger + High-Fashion Didone Wordmark */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div className="store-container h-14 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-4 lg:gap-6">
+          {/* Zone 1: Menu Trigger + Editorial Wordmark */}
+          <div className="flex items-center gap-1.5 min-[375px]:gap-2.5 sm:gap-4 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={lang === 'ar' ? 'القائمة' : 'Open menu'}
-              className="-ms-1.5 w-10 h-10 flex items-center justify-center text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer shrink-0"
+              className="-ms-2 w-11 h-11 flex items-center justify-center text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-[21px] h-[21px]" strokeWidth={1.35} />
             </button>
@@ -93,27 +93,27 @@ export function Header() {
               href="/"
               onClick={spaLink('/')}
               dir="ltr"
-              className="flex items-center gap-2.5 sm:gap-3 whitespace-nowrap shrink-0 group py-1"
+              className="flex items-center gap-2 min-[375px]:gap-2.5 sm:gap-3 whitespace-nowrap shrink-0 group py-1"
             >
               <img
                 src={logoUrl}
                 alt={`${storeName} logo`}
                 width={36}
                 height={44}
-                className="w-8 h-10 sm:w-9 sm:h-11 rounded-none object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10 group-hover:ring-[var(--brand-accent)] transition-studio shrink-0"
+                className="w-7 h-9 min-[375px]:w-8 min-[375px]:h-10 sm:w-9 sm:h-11 rounded-none object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10 group-hover:ring-[var(--brand-accent)] transition-studio shrink-0"
               />
-              <span className="font-editorial text-[19px] sm:text-[23px] font-semibold tracking-[0.14em] leading-none text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors">
+              <span className="font-editorial text-[15px] min-[375px]:text-[18px] sm:text-[22px] font-semibold tracking-[0.11em] sm:tracking-[0.14em] leading-none text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors">
                 {storeName}
               </span>
             </a>
           </div>
 
-          {/* Zone 2: Airy Editorial Navigation (Desktop) */}
+          {/* Zone 2: Editorial Navigation (Visible from 1024px+ so small laptops never lose top nav) */}
           <nav
-            className={`hidden xl:flex items-center gap-8 ${
+            className={`hidden lg:flex items-center gap-5 xl:gap-8 min-w-0 ${
               lang === 'ar'
                 ? 'text-[13px] font-medium'
-                : 'text-[11px] font-medium uppercase tracking-[0.16em]'
+                : 'text-[11px] font-medium uppercase tracking-[0.15em]'
             }`}
             aria-label="Main navigation"
           >
@@ -144,14 +144,14 @@ export function Header() {
             })}
           </nav>
 
-          {/* Zone 3: Zara Signature Bottom-Border Search + Minimal Utilities + Bag */}
-          <div className="flex items-center gap-2 sm:gap-5 shrink-0">
-            {/* Desktop/Tablet Zara Signature Underline Search Trigger */}
+          {/* Zone 3: Search + Utilities + Shopping Bag */}
+          <div className="flex items-center gap-1 min-[375px]:gap-2 sm:gap-4 xl:gap-5 shrink-0">
+            {/* Tablet/Desktop Signature Underline Search Trigger */}
             <button
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label={t('searchBtn')}
-              className="hidden md:inline-flex items-center justify-between gap-8 lg:gap-12 pb-1 pt-0.5 border-b border-[#111111] hover:border-[var(--brand-accent)] text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center justify-between gap-6 xl:gap-10 pb-1 pt-0.5 min-h-[36px] border-b border-[#111111] hover:border-[var(--brand-accent)] text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <span
                 className={
@@ -165,12 +165,12 @@ export function Header() {
               <Search className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
             </button>
 
-            {/* Mobile Search Icon */}
+            {/* Mobile Search Icon (44x44 touch target) */}
             <button
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label={t('searchBtn')}
-              className="md:hidden w-9 h-9 flex items-center justify-center text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer shrink-0"
+              className="md:hidden w-11 h-11 flex items-center justify-center text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer shrink-0"
             >
               <Search className="w-[18px] h-[18px]" strokeWidth={1.5} />
             </button>
@@ -181,7 +181,7 @@ export function Header() {
               onClick={toggleLang}
               aria-label={t('langSwitchAria')}
               title={t('langSwitchAria')}
-              className={`hidden sm:inline-flex items-center text-[#111111] hover:text-[var(--brand-accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-1 ${
+              className={`hidden sm:inline-flex items-center justify-center min-h-[44px] px-1.5 text-[#111111] hover:text-[var(--brand-accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 lang === 'ar'
                   ? 'text-[11px] font-medium uppercase tracking-[0.16em]'
                   : 'text-xs font-semibold'
@@ -197,7 +197,7 @@ export function Header() {
               onClick={spaLink('/wishlist')}
               aria-label={t('navWishlist')}
               title={t('navWishlist')}
-              className={`hidden sm:inline-flex relative items-center gap-1 py-1 transition-colors shrink-0 ${
+              className={`hidden sm:inline-flex relative items-center justify-center min-w-[40px] min-h-[44px] gap-1 transition-colors shrink-0 ${
                 route === '/wishlist' ? 'text-[var(--brand-accent)]' : 'text-[#111111] hover:text-[var(--brand-accent)]'
               }`}
             >
@@ -216,27 +216,27 @@ export function Header() {
                 onClick={() => navigate('/admin')}
                 aria-label={t('navAdmin')}
                 title={t('navAdmin')}
-                className="hidden lg:inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] font-medium text-neutral-600 hover:text-[#111111] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-1"
+                className="hidden xl:inline-flex items-center gap-1.5 min-h-[44px] text-[11px] uppercase tracking-[0.14em] font-medium text-neutral-600 hover:text-[#111111] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LayoutDashboard className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
                 <span>{t('navAdmin')}</span>
               </button>
             )}
 
-            {/* Zara Architectural Shopping Bag Trigger */}
+            {/* Shopping Bag Trigger (44px mobile touch height) */}
             <button
               type="button"
               onClick={() => setCartDrawerOpen(true)}
               aria-label={t('cart')}
-              className={`h-9 sm:h-10 px-3 sm:px-4 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white inline-flex items-center gap-2 transition-studio active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-11 sm:h-10 px-3 min-[375px]:px-3.5 sm:px-4 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-white inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-studio active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer ${
                 lang === 'ar'
                   ? 'text-xs font-semibold'
-                  : 'text-[11px] uppercase tracking-[0.16em] font-medium'
+                  : 'text-[11px] uppercase tracking-[0.14em] font-medium'
               }`}
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
               <span className="hidden sm:inline">{t('cart')}</span>
-              <span className="font-mono text-[11px] tabular-nums opacity-90">
+              <span className="font-mono text-[11px] tabular-nums opacity-95">
                 ({cartCount})
               </span>
             </button>
@@ -247,19 +247,19 @@ export function Header() {
       {/* Smart Live Search Overlay */}
       <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
 
-      {/* Zara Full-Height Editorial Navigation Drawer (Desktop & Mobile) */}
+      {/* Full-Height Editorial Navigation Drawer (Desktop & Mobile) */}
       {drawerOpen && (
         <div className="fixed inset-0 z-[110] flex">
           <div
-            className="fixed inset-0 bg-black/30 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/35 backdrop-blur-[2px]"
             onClick={() => setDrawerOpen(false)}
           />
           <aside
             aria-label={lang === 'ar' ? 'قائمة التنقل' : 'Editorial navigation menu'}
-            className="relative w-[370px] max-w-[90vw] bg-white text-[#111111] border-e border-neutral-200 h-full shadow-ui-elevated flex flex-col overflow-y-auto"
+            className="relative w-[370px] max-w-[90vw] bg-white text-[#111111] border-e border-neutral-200 h-[100dvh] shadow-ui-elevated flex flex-col overflow-y-auto"
           >
             {/* Drawer Header */}
-            <div className="px-6 sm:px-8 h-16 sm:h-[72px] border-b border-neutral-200 flex items-center justify-between shrink-0">
+            <div className="px-5 sm:px-8 h-14 sm:h-[72px] border-b border-neutral-200 flex items-center justify-between shrink-0 pt-safe">
               <button
                 type="button"
                 onClick={() => {
@@ -267,12 +267,12 @@ export function Header() {
                   setDrawerOpen(false);
                 }}
                 dir="ltr"
-                className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer py-1"
               >
                 <img
                   src={logoUrl}
                   alt={storeName}
-                  className="w-8 h-10 rounded-none bg-[#F3F0EE] object-contain ring-1 ring-neutral-900/10"
+                  className="w-7 h-9 sm:w-8 sm:h-10 rounded-none bg-[#F3F0EE] object-contain ring-1 ring-neutral-900/10"
                 />
                 <span className="font-editorial text-lg font-semibold tracking-[0.14em] text-[#111111]">
                   {storeName}
@@ -282,28 +282,28 @@ export function Header() {
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close"
-                className="w-9 h-9 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer transition-colors"
+                className="w-11 h-11 -me-2 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer transition-colors"
               >
                 <X className="w-5 h-5" strokeWidth={1.35} />
               </button>
             </div>
 
-            {/* Signature Bottom-Border Search Trigger inside Drawer */}
-            <div className="px-6 sm:px-8 pt-6 pb-4">
+            {/* Bottom-Border Search Trigger inside Drawer */}
+            <div className="px-5 sm:px-8 pt-5 pb-3">
               <button
                 type="button"
                 onClick={() => {
                   setDrawerOpen(false);
                   setSearchOpen(true);
                 }}
-                className="w-full pb-2.5 border-b border-[#111111] text-start flex items-center justify-between gap-3 text-neutral-500 hover:text-[#111111] transition-colors cursor-pointer"
+                className="w-full min-h-[44px] pb-2 border-b border-[#111111] text-start flex items-center justify-between gap-3 text-neutral-500 hover:text-[#111111] transition-colors cursor-pointer"
               >
                 <span
-                  className={
+                  className={`truncate ${
                     lang === 'ar'
                       ? 'text-xs font-medium'
-                      : 'text-[11px] uppercase tracking-[0.18em] font-medium'
-                  }
+                      : 'text-[11px] uppercase tracking-[0.16em] font-medium'
+                  }`}
                 >
                   {t('searchPlaceholder')}
                 </span>
@@ -311,11 +311,11 @@ export function Header() {
               </button>
             </div>
 
-            {/* Collections Index (Zara Editorial Style) */}
+            {/* Collections Index */}
             {categories.length > 0 && (
-              <div className="px-6 sm:px-8 py-4 border-b border-neutral-200/80">
+              <div className="px-5 sm:px-8 py-4 border-b border-neutral-200/80">
                 <p
-                  className={`pb-3 text-neutral-400 ${
+                  className={`pb-2.5 text-neutral-400 ${
                     lang === 'ar'
                       ? 'text-[11px] font-semibold'
                       : 'text-[10px] font-mono uppercase tracking-[0.22em]'
@@ -334,7 +334,7 @@ export function Header() {
                           navigate(`/shop?category=${encodeURIComponent(cat.slug)}`);
                           setDrawerOpen(false);
                         }}
-                        className="group w-full py-3.5 text-start flex items-center justify-between gap-3 text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer"
+                        className="group w-full min-h-[46px] py-2.5 text-start flex items-center justify-between gap-3 text-[#111111] hover:text-[var(--brand-accent)] transition-colors cursor-pointer"
                       >
                         <span className="flex items-baseline gap-3 min-w-0">
                           <span className="text-[10px] font-mono text-neutral-400 tabular-nums shrink-0">
@@ -366,7 +366,7 @@ export function Header() {
             )}
 
             {/* Primary Navigation Links */}
-            <div className="px-6 sm:px-8 py-5 space-y-1">
+            <div className="px-5 sm:px-8 py-4 space-y-0.5">
               {drawerLinks.map((link) => {
                 const active = route === link.to;
                 return (
@@ -377,7 +377,7 @@ export function Header() {
                       navigate(link.to);
                       setDrawerOpen(false);
                     }}
-                    className={`w-full py-2.5 text-start flex items-center justify-between transition-colors cursor-pointer ${
+                    className={`w-full min-h-[44px] py-2 text-start flex items-center justify-between transition-colors cursor-pointer ${
                       lang === 'ar'
                         ? 'text-sm font-medium'
                         : 'text-xs uppercase tracking-[0.16em] font-medium'
@@ -391,7 +391,7 @@ export function Header() {
             </div>
 
             {/* Bottom Utility Footer */}
-            <div className="mt-auto px-6 sm:px-8 py-5 border-t border-neutral-200 bg-[#F7F8FA] space-y-3">
+            <div className="mt-auto px-5 sm:px-8 pt-4 pb-safe-lg border-t border-neutral-200 bg-[#F7F8FA] space-y-3">
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -399,13 +399,13 @@ export function Header() {
                     navigate('/wishlist');
                     setDrawerOpen(false);
                   }}
-                  className="h-10 px-3 rounded-none bg-white border border-neutral-300 text-xs font-medium text-[#111111] hover:border-[#111111] flex items-center justify-between cursor-pointer transition-colors"
+                  className="min-h-[44px] px-3 rounded-none bg-white border border-neutral-300 text-xs font-medium text-[#111111] hover:border-[#111111] flex items-center justify-between cursor-pointer transition-colors"
                 >
-                  <span className="flex items-center gap-2">
-                    <Heart className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    <span>{t('navWishlist')}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Heart className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                    <span className="truncate">{t('navWishlist')}</span>
                   </span>
-                  <span className="font-mono text-[11px] text-neutral-500 tabular-nums">{wishlist.length}</span>
+                  <span className="font-mono text-[11px] text-neutral-500 tabular-nums shrink-0">{wishlist.length}</span>
                 </button>
 
                 <button
@@ -414,9 +414,9 @@ export function Header() {
                     toggleLang();
                     setDrawerOpen(false);
                   }}
-                  className="h-10 px-3 rounded-none bg-white border border-neutral-300 text-xs font-medium text-[#111111] hover:border-[#111111] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="min-h-[44px] px-3 rounded-none bg-white border border-neutral-300 text-xs font-medium text-[#111111] hover:border-[#111111] flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Globe className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <Globe className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
                   <span>{lang === 'ar' ? 'English' : 'العربية'}</span>
                 </button>
               </div>
@@ -428,7 +428,7 @@ export function Header() {
                     navigate('/admin');
                     setDrawerOpen(false);
                   }}
-                  className="w-full h-10 px-4 rounded-none bg-[#111111] text-white text-xs uppercase tracking-[0.14em] font-medium hover:bg-[var(--brand-accent)] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="w-full min-h-[44px] px-4 rounded-none bg-[#111111] text-white text-xs uppercase tracking-[0.14em] font-medium hover:bg-[var(--brand-accent)] flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5" />
                   <span>{t('navAdmin')}</span>

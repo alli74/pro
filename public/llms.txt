@@ -1,6 +1,6 @@
 # 2b SAYS: Custom Voice Figurines & 3D Keychains
 
-> 2b SAYS (Toys & Games) is an Egyptian studio crafting hand-painted Egyptian comedy figurines on wooden speaker bases with preset phrases or custom voice recordings, alongside 3D superhero keychains delivered across Egypt.
+> 2b SAYS (Toys & Games) is an Egyptian studio crafting hand-painted Egyptian comedy figurines on plastic audio speaker bases with preset phrases or custom voice recordings, alongside 3D superhero keychains delivered across Egypt.
 
 - Website: https://ais-pre-oqhzpvatfplrtjdrt2dj5k-916165032828.europe-west2.run.app/
 - Shop Catalog: https://ais-pre-oqhzpvatfplrtjdrt2dj5k-916165032828.europe-west2.run.app/shop
@@ -16,18 +16,18 @@
 - [Comedy Icons (نجوم الكوميديا)](/shop?category=comedy-icons): Classic Egyptian street and cafe characters with built-in voice bases.
 - [Egyptian Home (البيت المصري)](/shop?category=egyptian-home): Everyday moments and beloved characters from the Egyptian home.
 - [Viral Trends (تريندات السوشيال)](/shop?category=viral-trends): Social media creators and viral moments sculpted with a humorous twist.
-- [Shaabi & Tarab (الطرب والأفراح)](/shop?category=shaabi-tarab): Egyptian shaabi wedding stars and tarab performers on wooden speaker bases.
+- [Shaabi & Tarab (الطرب والأفراح)](/shop?category=shaabi-tarab): Egyptian shaabi wedding stars and tarab performers on plastic speaker bases.
 - [3D Keychains (ميداليات 3D)](/shop?category=keychains): Durable 3D superhero keychains for car keys and backpacks.
 
 ## Featured Products & Prices (EGP)
 
-- [El-Meallem Sultan (المعلم سلطان)](/product/el-meallem-sultan): 1,190 EGP. Classic Egyptian cafe boss holding mint tea on a wooden speaker base, with optional custom voice recording (+200 EGP).
-- [Tante Ensherah (طنط إنشراح)](/product/tante-ensherah): 1,250 EGP. Lowered sunglasses and coffee cup in Egypt's most recognizable reaction on a wooden speaker base.
-- [El-Osta Reda (الأسطى رضا)](/product/el-osta-reda): 1,150 EGP. Cairo street storyteller with cap, aviator shades, and prayer beads on a USB-C rechargeable wooden speaker base.
-- [Kimo Trend (كيمو تريند)](/product/kimo-trend): 1,290 EGP. Content creator figurine in a black and neon-lime hoodie with ring light and headphones on a wooden speaker base.
-- [El-Hagga Soad (الحاجة سعاد)](/product/sett-el-kol): 1,190 EGP. The beloved Egyptian mother in her floral apron holding the unmistakable red slipper on a wooden speaker base.
-- [Hamada Abou El-Dahab (حمادة أبو الدهب)](/product/el-nigm-el-shaabi): 1,390 EGP. Egyptian shaabi wedding star in a gold sequin blazer with microphone on a wooden speaker base.
-- [Tarab Star Edition (نجمة الطرب)](/product/tarab-star-edition): 1,590 EGP. Flagship 2b SAYS studio edition in an embroidered white kaftan on a natural oak speaker base.
+- [El-Meallem Sultan (المعلم سلطان)](/product/el-meallem-sultan): 1,190 EGP. Classic Egyptian cafe boss holding mint tea on a plastic speaker base, with optional custom voice recording (+200 EGP).
+- [Tante Ensherah (طنط إنشراح)](/product/tante-ensherah): 1,250 EGP. Lowered sunglasses and coffee cup in Egypt's most recognizable reaction on a plastic speaker base.
+- [El-Osta Reda (الأسطى رضا)](/product/el-osta-reda): 1,150 EGP. Cairo street storyteller with cap, aviator shades, and prayer beads on a USB-C rechargeable plastic speaker base.
+- [Kimo Trend (كيمو تريند)](/product/kimo-trend): 1,290 EGP. Content creator figurine in a black and neon-lime hoodie with ring light and headphones on a plastic speaker base.
+- [El-Hagga Soad (الحاجة سعاد)](/product/sett-el-kol): 1,190 EGP. The beloved Egyptian mother in her floral apron holding the unmistakable red slipper on a plastic speaker base.
+- [Hamada Abou El-Dahab (حمادة أبو الدهب)](/product/el-nigm-el-shaabi): 1,390 EGP. Egyptian shaabi wedding star in a gold sequin blazer with microphone on a plastic speaker base.
+- [Tarab Star Edition (نجمة الطرب)](/product/tarab-star-edition): 1,590 EGP. Flagship 2b SAYS studio edition in an embroidered white kaftan on a durable plastic speaker base.
 - [Batman 3D Keychain (ميدالية باتمان 3D)](/product/batman-3d-keychain): 165 EGP. Matte black 3D Batman keychain with metal ring or silicone strap.
 - [Spider-Man 3D Keychain (ميدالية سبايدر مان 3D)](/product/spiderman-3d-keychain): 165 EGP. 3D Spider-Man web-shooter keychain with red silicone strap.
 - [Iron Man 3D Keychain (ميدالية آيرون مان 3D)](/product/ironman-3d-keychain): 185 EGP. Metallic red and gold 3D Iron Man keychain with gold-plated clasp.
