@@ -12,7 +12,7 @@ import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
 import type { Product } from '../types';
 
 export function ProductDetailPage({ slug }: { slug: string }) {
-  const { products: allProducts, navigate, addToCart, toggleWishlist, isWishlisted, settings, lang, t, openWhatsappNotice } =
+  const { products: allProducts, navigate, addToCart, toggleWishlist, isWishlisted, settings, lang, t, openWhatsappNotice, storeVersion } =
     useStore();
 
   const cachedMatch = useMemo(
@@ -76,7 +76,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       setLoading(true);
       setNotFound(false);
       try {
-        const res = await apiFetch(`/api/store/products/${encodeURIComponent(slug)}`);
+        const cacheBust = storeVersion > 1 ? `?_ts=${storeVersion}` : '';
+        const res = await apiFetch(`/api/store/products/${encodeURIComponent(slug)}${cacheBust}`);
         if (!res.ok) {
           if (active) setNotFound(true);
           return;
@@ -99,7 +100,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug, cachedMatch]);
+  }, [slug, cachedMatch, storeVersion]);
 
   // Show mobile sticky purchase bar ONLY after primary CTA scrolls out of viewport (zero duplicate CTAs on load)
   useEffect(() => {

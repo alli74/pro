@@ -820,6 +820,23 @@ export function AdminUsers() {
   const handleSubmitUser = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userDraft) return;
+    if (!userDraft.name.trim()) {
+      showToast(isAr ? 'يرجى إدخال الاسم الكامل.' : 'Full name is required.', 'error');
+      return;
+    }
+    const trimmedEmail = userDraft.email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      showToast(isAr ? 'يرجى إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.', 'error');
+      return;
+    }
+    if (!userDraft.id && userDraft.password.length < 6) {
+      showToast(isAr ? 'كلمة المرور يجب أن لا تقل عن 6 أحرف.' : 'Password must be at least 6 characters.', 'error');
+      return;
+    }
+    if (userDraft.id && userDraft.password.length > 0 && userDraft.password.length < 6) {
+      showToast(isAr ? 'كلمة المرور الجديدة يجب أن لا تقل عن 6 أحرف.' : 'New password must be at least 6 characters.', 'error');
+      return;
+    }
 
     const diff = diffPermissions(userDraft.initialEffective, userDraftEffective);
     const newlyGrantedSensitive = diff.sensitiveAdded;
@@ -949,6 +966,10 @@ export function AdminUsers() {
   const handleSubmitRole = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleDraft) return;
+    if (!roleDraft.name.trim()) {
+      showToast(isAr ? 'يرجى إدخال اسم الدور المخصص.' : 'Role name is required.', 'error');
+      return;
+    }
     const diff = diffPermissions(roleDraft.initialPermissions, roleDraft.permissions);
     if (diff.sensitiveAdded.length > 0) {
       setSensitiveConfirm({
@@ -1766,6 +1787,7 @@ export function AdminUsers() {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSubmitUser}
+            noValidate
             className="w-full max-w-4xl max-h-[94dvh] flex flex-col bg-white border border-neutral-200 rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-2xl"
           >
             {/* Sticky Header */}
@@ -1970,6 +1992,7 @@ export function AdminUsers() {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSubmitRole}
+            noValidate
             className="w-full max-w-4xl max-h-[94dvh] flex flex-col bg-white border border-neutral-200 rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-2xl"
           >
             <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between gap-3 bg-white shrink-0">

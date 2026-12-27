@@ -623,7 +623,7 @@ export function AdminOrders() {
       syncDraftsFromOrder(updated);
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       showToast(isAr ? 'تم حفظ جميع تعديلات الطلب بنجاح.' : 'Order changes saved.');
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Update failed';
       showToast(msg, 'error');
@@ -672,7 +672,7 @@ export function AdminOrders() {
       setDeleteTargetOrder(null);
       showToast(t('orderDeletedToast'));
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
     } finally {
@@ -1499,6 +1499,7 @@ export function AdminOrders() {
                         <input
                           type="number"
                           min={0}
+                          step="any"
                           value={it.unit_price}
                           onChange={(e) =>
                             setDraftItems((prev) =>
@@ -1538,6 +1539,7 @@ export function AdminOrders() {
                       <input
                         type="number"
                         min={0}
+                        step="any"
                         value={draftShippingCost}
                         onChange={(e) => setDraftShippingCost(Math.max(0, Number(e.target.value) || 0))}
                         className="w-full h-9 px-3 rounded-lg border border-neutral-300 bg-white tabular-nums"
@@ -1548,6 +1550,7 @@ export function AdminOrders() {
                       <input
                         type="number"
                         min={0}
+                        step="any"
                         value={draftDiscountAmount}
                         onChange={(e) => setDraftDiscountAmount(Math.max(0, Number(e.target.value) || 0))}
                         className="w-full h-9 px-3 rounded-lg border border-neutral-300 bg-white tabular-nums"
@@ -1576,6 +1579,7 @@ export function AdminOrders() {
                         type="number"
                         min={0}
                         max={editedTotal}
+                        step="any"
                         value={draftAmountDueNow}
                         onChange={(e) => setDraftAmountDueNow(e.target.value)}
                         className="w-full h-9 px-3 rounded-lg border border-neutral-300 bg-white tabular-nums"
@@ -2239,7 +2243,7 @@ export function AdminOrders() {
         onCreated={(created) => {
           setOrders((prev) => [created, ...prev]);
           void load(true);
-          void refreshStore();
+          void refreshStore(true);
           openOrder(created);
         }}
       />

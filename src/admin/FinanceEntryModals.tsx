@@ -124,6 +124,10 @@ export function ExpenseModal({
       showToast(isAr ? 'أدخل وصف المصروف ومبلغاً صحيحاً أكبر من صفر.' : 'Enter a description and valid positive amount.', 'error');
       return;
     }
+    if (!expenseDate.trim()) {
+      showToast(isAr ? 'يرجى تحديد تاريخ المصروف.' : 'Please select an expense date.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -185,7 +189,7 @@ export function ExpenseModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 pb-safe-lg sm:pb-5 space-y-4 overflow-y-auto overscroll-contain">
+        <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-5 pb-safe-lg sm:pb-5 space-y-4 overflow-y-auto overscroll-contain">
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
               {isAr ? 'الوصف / اسم المصروف *' : 'Description *'}
@@ -455,6 +459,10 @@ export function IncomeModal({
       showToast(isAr ? 'أدخل وصف الإيراد ومبلغاً صحيحاً أكبر من صفر.' : 'Enter a description and valid positive amount.', 'error');
       return;
     }
+    if (!incomeDate.trim()) {
+      showToast(isAr ? 'يرجى تحديد تاريخ الإيراد.' : 'Please select an income date.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -516,7 +524,7 @@ export function IncomeModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 pb-safe-lg sm:pb-5 space-y-4 overflow-y-auto overscroll-contain">
+        <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-5 pb-safe-lg sm:pb-5 space-y-4 overflow-y-auto overscroll-contain">
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
               {isAr ? 'الوصف *' : 'Description *'}

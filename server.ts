@@ -451,8 +451,12 @@ function safeDecodeParam(raw: string): string | null {
   }
 }
 
+function toAsciiDigits(raw: string): string {
+  return String(raw ?? '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 function normalizePhoneDigits(phone: string): string {
-  return phone.replace(/\D/g, '');
+  return toAsciiDigits(phone).replace(/\D/g, '');
 }
 
 const INVISIBLE_URL_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
@@ -517,15 +521,32 @@ const PROTECTED_CMS_SLUGS = new Set([
   'return-policy',
 ]);
 
+function normalizeCtaLink(raw: string): { url: string; valid: boolean } {
+  const val = String(raw ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+  if (!val) return { url: '', valid: true };
+  if (val.toLowerCase() === 'whatsapp') return { url: 'whatsapp', valid: true };
+  if (DANGEROUS_SCHEME_RE.test(val)) return { url: '', valid: false };
+  if (val.startsWith('/') && !val.startsWith('//') && !val.includes('..')) {
+    return { url: val, valid: true };
+  }
+  const candidate =
+    /^https?:\/\//i.test(val)
+      ? val
+      : /^[a-z0-9.-]+\.[a-z]{2,}(\/|\?|#|$)/i.test(val)
+      ? `https://${val}`
+      : '';
+  if (candidate && isSafeHttpUrl(candidate)) {
+    return { url: candidate, valid: true };
+  }
+  return { url: '', valid: false };
+}
+
 function isSafeCtaLink(raw: string): boolean {
-  const val = raw.trim();
-  if (!val || val === 'whatsapp') return true;
-  if (val.startsWith('/') && !val.startsWith('//') && !val.includes('..')) return true;
-  return isSafeHttpUrl(val);
+  return normalizeCtaLink(raw).valid;
 }
 
 function isSafeImageUrl(raw: string): boolean {
-  const val = raw.trim();
+  const val = raw.replace(INVISIBLE_URL_CHARS_RE, '').trim();
   if (!val) return true;
   if (val.startsWith('/') && !val.startsWith('//') && !val.includes('..')) {
     return true;
@@ -3185,8 +3206,10 @@ async function startServer() {
       return;
     }
 
-    const imagesInput: string[] = Array.isArray(b.images) ? (b.images as string[]).filter(Boolean) : [];
-    const mainImage = String(b.main_image || imagesInput[0] || '').trim();
+    const imagesInput: string[] = Array.isArray(b.images)
+      ? (b.images as string[]).map((u) => String(u).replace(INVISIBLE_URL_CHARS_RE, '').trim()).filter(Boolean)
+      : [];
+    const mainImage = String(b.main_image || imagesInput[0] || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
     const allImages = mainImage ? [mainImage, ...imagesInput.filter((u) => u !== mainImage)] : imagesInput;
     if (allImages.some((u) => !isSafeImageUrl(String(u)))) {
       res.status(400).json({ error: 'One or more product image URLs are invalid.' });
@@ -3374,7 +3397,8 @@ async function startServer() {
       res.status(400).json({ error: 'Product name and SKU are required.' });
       return;
     }
-    const slug = slugify(String(b.slug ?? existing.slug));
+    const rawSlugInput = typeof b.slug === 'string' ? b.slug.trim() : '';
+    const slug = slugify(rawSlugInput || existing.slug || name);
     if (db.products.some((p) => p.id !== id && p.sku.toLowerCase() === sku.toLowerCase())) {
       res.status(400).json({ error: 'A product with this SKU already exists.' });
       return;
@@ -3405,8 +3429,10 @@ async function startServer() {
     }
     const stockQty = Math.max(0, Math.floor(Number(b.stock_quantity ?? existing.stock_quantity)));
     const prevStock = existing.stock_quantity;
-    const mainImage = String(b.main_image ?? existing.main_image).trim();
-    const imagesInput: string[] | null = Array.isArray(b.images) ? (b.images as string[]).filter(Boolean) : null;
+    const mainImage = String(b.main_image ?? existing.main_image).replace(INVISIBLE_URL_CHARS_RE, '').trim();
+    const imagesInput: string[] | null = Array.isArray(b.images)
+      ? (b.images as string[]).map((u) => String(u).replace(INVISIBLE_URL_CHARS_RE, '').trim()).filter(Boolean)
+      : null;
     if ((mainImage && !isSafeImageUrl(mainImage)) || (imagesInput && imagesInput.some((u) => !isSafeImageUrl(String(u))))) {
       res.status(400).json({ error: 'One or more product image URLs are invalid.' });
       return;
@@ -3538,7 +3564,7 @@ async function startServer() {
       ? `${baseSlug}-${Date.now().toString().slice(-4)}`
       : baseSlug;
     const isVisible = b.is_visible === false || b.is_visible === 0 || b.is_visible === '0' ? 0 : 1;
-    const imageUrl = String(b.image_url || '').trim();
+    const imageUrl = String(b.image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
     if (imageUrl && !isSafeImageUrl(imageUrl)) {
       res.status(400).json({ error: 'Invalid category image URL.' });
       return;
@@ -3575,7 +3601,8 @@ async function startServer() {
       res.status(400).json({ error: 'Category name is required.' });
       return;
     }
-    const slug = slugify(String(b.slug ?? existing.slug));
+    const rawSlugInput = typeof b.slug === 'string' ? b.slug.trim() : '';
+    const slug = slugify(rawSlugInput || existing.slug || name);
     if (db.categories.some((c) => c.slug === slug && c.id !== id)) {
       res.status(400).json({ error: 'Another category already uses this URL slug.' });
       return;
@@ -3587,7 +3614,7 @@ async function startServer() {
           : 1
         : existing.is_visible;
 
-    const nextCategoryImage = String(b.image_url ?? existing.image_url).trim();
+    const nextCategoryImage = String(b.image_url ?? existing.image_url).replace(INVISIBLE_URL_CHARS_RE, '').trim();
     if (nextCategoryImage && !isSafeImageUrl(nextCategoryImage)) {
       res.status(400).json({ error: 'Invalid category image URL.' });
       return;
@@ -5408,15 +5435,23 @@ async function startServer() {
     const sections = Array.isArray(b.sections) ? (b.sections as Array<Record<string, unknown>>) : [];
     for (const sec of sections) {
       const content = (sec.content && typeof sec.content === 'object' ? sec.content : {}) as Record<string, unknown>;
-      if (typeof content.imageUrl === 'string' && content.imageUrl.trim() && !isSafeImageUrl(content.imageUrl)) {
-        res.status(400).json({ error: 'Invalid homepage section image URL.' });
-        return;
+      if (typeof content.imageUrl === 'string') {
+        const cleanImg = content.imageUrl.replace(INVISIBLE_URL_CHARS_RE, '').trim();
+        if (cleanImg && !isSafeImageUrl(cleanImg)) {
+          res.status(400).json({ error: 'Invalid homepage section image URL.' });
+          return;
+        }
+        content.imageUrl = cleanImg;
       }
       for (const linkField of ['primaryCtaLink', 'secondaryCtaLink', 'ctaLink'] as const) {
         const val = content[linkField];
-        if (typeof val === 'string' && val.trim() && !isSafeCtaLink(val)) {
-          res.status(400).json({ error: `Invalid URL in ${linkField}. Use a relative /path, "whatsapp", or https:// URL.` });
-          return;
+        if (typeof val === 'string' && val.trim()) {
+          const normalized = normalizeCtaLink(val);
+          if (!normalized.valid) {
+            res.status(400).json({ error: `Invalid URL in ${linkField}. Use a relative /path, "whatsapp", or https:// URL.` });
+            return;
+          }
+          content[linkField] = normalized.url;
         }
       }
     }
@@ -5462,7 +5497,7 @@ async function startServer() {
     }
     const subtitle = String(b.subtitle || '').trim();
     const body_markdown = String(b.body_markdown || '');
-    const hero_image_url = String(b.hero_image_url || '').trim();
+    const hero_image_url = String(b.hero_image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
     if (hero_image_url && !isSafeImageUrl(hero_image_url)) {
       res.status(400).json({ error: 'Invalid hero image URL.' });
       return;
@@ -5829,6 +5864,9 @@ async function startServer() {
       mergedGeneral.facebook = fb.url;
       mergedGeneral.tiktok = tt.url;
     }
+    if (typeof mergedGeneral.logoUrl === 'string') {
+      mergedGeneral.logoUrl = mergedGeneral.logoUrl.replace(INVISIBLE_URL_CHARS_RE, '').trim();
+    }
     if (mergedGeneral.logoUrl && !isSafeImageUrl(mergedGeneral.logoUrl)) {
       res.status(400).json({ error: 'Invalid store logo image URL.' });
       return;
@@ -5836,6 +5874,9 @@ async function startServer() {
     const mergedSeo = canEditGeneral
       ? { ...current.seo, ...(incoming.seo || {}) }
       : { ...current.seo };
+    if (typeof mergedSeo.ogImage === 'string') {
+      mergedSeo.ogImage = mergedSeo.ogImage.replace(INVISIBLE_URL_CHARS_RE, '').trim();
+    }
     if (mergedSeo.ogImage && !isSafeImageUrl(mergedSeo.ogImage)) {
       res.status(400).json({ error: 'Invalid SEO social image URL.' });
       return;

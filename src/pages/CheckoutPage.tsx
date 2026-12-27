@@ -124,7 +124,9 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const amountDueNow = paymentPlan === 'full_100' ? grandTotal : depositAmount;
   const remainingAmount = Math.max(0, grandTotal - amountDueNow);
 
-  const whatsappNumber = (settings?.payment.whatsappNumber || settings?.general.whatsapp || '201554941515').replace(/\D/g, '');
+  const toAsciiDigits = (v: string) =>
+    v.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  const whatsappNumber = toAsciiDigits(settings?.payment.whatsappNumber || settings?.general.whatsapp || '201554941515').replace(/\D/g, '');
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;
@@ -198,7 +200,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
         // ignore
       }
       clearCart();
-      await refreshStore();
+      await refreshStore(true);
       onOrderCreated(createdOrder, waUrl);
       showToast(t('whatsappOpenHint'), 'info');
       navigate(`/order-confirmation/${encodeURIComponent(createdOrder.order_number)}`);
@@ -216,6 +218,24 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
         lang === 'ar'
           ? 'استقبال الطلبات عبر واتساب متوقف مؤقتًا. يرجى التواصل مع خدمة العملاء.'
           : 'WhatsApp ordering is temporarily unavailable.',
+        'error'
+      );
+      return;
+    }
+    if (!customerName.trim()) {
+      showToast(lang === 'ar' ? 'يرجى إدخال الاسم بالكامل.' : 'Please enter your full name.', 'error');
+      return;
+    }
+    const normalizedPhoneDigits = toAsciiDigits(phone).replace(/\D/g, '');
+    if (normalizedPhoneDigits.length < 8) {
+      showToast(lang === 'ar' ? 'يرجى إدخال رقم هاتف صحيح.' : 'Please enter a valid phone number.', 'error');
+      return;
+    }
+    if (!governorate.trim() || !city.trim() || !address.trim()) {
+      showToast(
+        lang === 'ar'
+          ? 'يرجى إدخال المحافظة والمدينة والعنوان التفصيلي.'
+          : 'Please complete governorate, city, and street address.',
         'error'
       );
       return;
@@ -317,7 +337,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="grid lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-start">
+      <form onSubmit={handleSubmit} noValidate className="grid lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-start">
         {/* Left: Customer & Payment */}
         <div className="lg:col-span-7 space-y-6 sm:space-y-8 min-w-0">
           {/* Customer Details */}

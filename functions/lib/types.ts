@@ -45,7 +45,16 @@ export type PaymentMethod =
   | 'other';
 export type PaymentPlan = 'deposit_50' | 'full_100';
 export type VoiceStatus = 'awaiting_audio' | 'audio_received' | 'audio_embedded' | 'not_required';
-export type OrderSource = 'storefront' | 'whatsapp' | 'instagram' | 'facebook' | 'phone' | 'walk_in';
+export type OrderSource =
+  | 'website'
+  | 'storefront'
+  | 'whatsapp'
+  | 'instagram'
+  | 'facebook'
+  | 'tiktok'
+  | 'phone'
+  | 'manual'
+  | 'walk_in';
 export type CustomerSegment = 'normal' | 'vip' | 'blacklist';
 export type ExpenseCategory =
   | 'ads'

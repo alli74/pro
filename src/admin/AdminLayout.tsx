@@ -533,7 +533,7 @@ export function AdminLayout() {
         <button
           type="button"
           onClick={() => {
-            void refreshStore();
+            void refreshStore(true);
             navigate('/');
           }}
           className="w-full min-h-[44px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-neutral-600 hover:bg-neutral-100 hover:text-[#111111] cursor-pointer"

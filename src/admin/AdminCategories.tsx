@@ -3,6 +3,7 @@ import { Edit2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
+import { stripInvisibleUrlChars } from '../utils/urlSafety';
 import type { Category } from '../types';
 
 export function AdminCategories() {
@@ -57,24 +58,36 @@ export function AdminCategories() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || saving || uploading) return;
+    const cleanName = String(editing.name || '').trim();
+    if (!cleanName) {
+      showToast('Category name is required.', 'error');
+      return;
+    }
+    const payload = {
+      ...editing,
+      name: cleanName,
+      slug: String(editing.slug || '').trim(),
+      description: String(editing.description || '').trim(),
+      image_url: stripInvisibleUrlChars(editing.image_url),
+    };
     setSaving(true);
     try {
       if (editing.id) {
         await adminFetch(`/api/admin/categories/${editing.id}`, {
           method: 'PUT',
-          body: JSON.stringify(editing),
+          body: JSON.stringify(payload),
         });
         showToast('Category updated.');
       } else {
         await adminFetch('/api/admin/categories', {
           method: 'POST',
-          body: JSON.stringify(editing),
+          body: JSON.stringify(payload),
         });
         showToast('Category created.');
       }
       setEditing(null);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Save failed', 'error');
     } finally {
@@ -90,7 +103,7 @@ export function AdminCategories() {
       showToast(`Category "${deleteTarget.name}" deleted.`);
       setDeleteTarget(null);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
     } finally {
@@ -207,6 +220,7 @@ export function AdminCategories() {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSave}
+            noValidate
             className="w-full max-w-md max-h-[92dvh] bg-white border border-zinc-200 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 pb-safe-lg space-y-4 overflow-y-auto overscroll-contain"
           >
             <div className="flex items-center justify-between gap-2">

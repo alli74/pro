@@ -517,6 +517,7 @@ export function AdminSettings() {
                   <input
                     type="number"
                     min={0}
+                    step="any"
                     value={settings.shipping.defaultCost}
                     onChange={(e) =>
                       setSettings({ ...settings, shipping: { ...settings.shipping, defaultCost: Number(e.target.value) } })
@@ -529,6 +530,7 @@ export function AdminSettings() {
                   <input
                     type="number"
                     min={0}
+                    step="any"
                     value={settings.shipping.freeShippingThreshold}
                     onChange={(e) =>
                       setSettings({
@@ -620,6 +622,7 @@ export function AdminSettings() {
                     <input
                       type="number"
                       min={0}
+                      step="any"
                       value={newGovRate}
                       onChange={(e) => setNewGovRate(e.target.value)}
                       className="col-span-3 sm:w-20 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 tabular-nums text-zinc-950 dark:text-white"
@@ -655,6 +658,7 @@ export function AdminSettings() {
                       <input
                         type="number"
                         min={0}
+                        step="any"
                         value={rate}
                         onChange={(e) =>
                           setSettings({

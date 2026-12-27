@@ -3,6 +3,7 @@ import { ChevronDown, Copy, Edit2, Eye, EyeOff, Plus, Search, Trash2, Upload, X 
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
+import { stripInvisibleUrlChars } from '../utils/urlSafety';
 import type { Category, Product, ProductSpec } from '../types';
 
 export function AdminProducts() {
@@ -172,10 +173,11 @@ export function AdminProducts() {
     }
     setSaving(true);
     try {
-      const cleanMainImage = String(editing.main_image || '').trim();
+      const cleanMainImage = stripInvisibleUrlChars(editing.main_image);
+      const cleanGallery = galleryUrls.map((u) => stripInvisibleUrlChars(u)).filter(Boolean);
       const syncedImages = cleanMainImage
-        ? [cleanMainImage, ...galleryUrls.filter((u) => u && u !== cleanMainImage)]
-        : galleryUrls.filter(Boolean);
+        ? [cleanMainImage, ...cleanGallery.filter((u) => u && u !== cleanMainImage)]
+        : cleanGallery;
       const payload: Record<string, unknown> = {
         ...editing,
         name: trimmedName,
@@ -193,7 +195,7 @@ export function AdminProducts() {
             sku_suffix: v.sku_suffix.trim(),
           })),
         tags: tagsInput
-          .split(',')
+          .split(/[,،]/)
           .map((t) => t.trim())
           .filter(Boolean),
       };
@@ -216,7 +218,7 @@ export function AdminProducts() {
       }
       setEditing(null);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Save failed', 'error');
     } finally {
@@ -231,7 +233,7 @@ export function AdminProducts() {
       await adminFetch(`/api/admin/products/${p.id}/duplicate`, { method: 'POST' });
       showToast(`Duplicated "${p.name}".`);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Duplicate failed', 'error');
     } finally {
@@ -250,7 +252,7 @@ export function AdminProducts() {
       });
       showToast(`Product ${nextStatus === 'published' ? 'published' : 'hidden'}.`);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Update failed', 'error');
     } finally {
@@ -266,7 +268,7 @@ export function AdminProducts() {
       showToast('Product deleted.');
       setDeleteTarget(null);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
     } finally {
@@ -286,7 +288,7 @@ export function AdminProducts() {
       setSelectedIds([]);
       setConfirmBulk(null);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Bulk action failed', 'error');
     } finally {
@@ -733,6 +735,7 @@ export function AdminProducts() {
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSave}
+            noValidate
             className="w-full max-w-2xl max-h-[94dvh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
           >
             <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
@@ -777,6 +780,7 @@ export function AdminProducts() {
                     type="number"
                     required
                     min={0}
+                    step="any"
                     value={editing.regular_price ?? 0}
                     onChange={(e) => setEditing({ ...editing, regular_price: Number(e.target.value) })}
                     className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 tabular-nums text-zinc-950 dark:text-white"
@@ -789,6 +793,7 @@ export function AdminProducts() {
                   <input
                     type="number"
                     min={0}
+                    step="any"
                     value={editing.sale_price ?? ''}
                     onChange={(e) =>
                       setEditing({ ...editing, sale_price: e.target.value === '' ? null : Number(e.target.value) })
@@ -804,6 +809,7 @@ export function AdminProducts() {
                     <input
                       type="number"
                       min={0}
+                      step="any"
                       disabled={!canEditCost}
                       value={editing.cost_price ?? 0}
                       onChange={(e) => setEditing({ ...editing, cost_price: Math.max(0, Number(e.target.value) || 0) })}
@@ -981,11 +987,13 @@ export function AdminProducts() {
                         <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                           {isAr ? 'صور المعرض الإضافية' : 'Gallery Images'}
                         </span>
-                        <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer">
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>{isAr ? 'إضافة صورة' : 'Add Gallery Image'}</span>
-                          <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, false)} />
-                        </label>
+                        {canUploadMedia && (
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer">
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'إضافة صورة' : 'Add Gallery Image'}</span>
+                            <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, false)} />
+                          </label>
+                        )}
                       </div>
                       {galleryUrls.length > 0 && (
                         <div className="flex flex-wrap gap-2">

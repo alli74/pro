@@ -3,6 +3,7 @@ import { ExternalLink, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { clearCmsPageCache } from '../pages/SecondaryPages';
+import { stripInvisibleUrlChars } from '../utils/urlSafety';
 import type { CmsPage } from '../types';
 
 const CORE_CMS_SLUGS = new Set([
@@ -77,15 +78,24 @@ export function AdminCmsPages() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!current || saving || uploading) return;
+    const cleanTitle = String(current.title || '').trim();
+    if (!cleanTitle) {
+      showToast('Page title is required.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       const saved = await adminFetch<CmsPage>(`/api/admin/cms/${encodeURIComponent(current.slug)}`, {
         method: 'PUT',
-        body: JSON.stringify(current),
+        body: JSON.stringify({
+          ...current,
+          title: cleanTitle,
+          hero_image_url: stripInvisibleUrlChars(current.hero_image_url),
+        }),
       });
       setPages((prev) => prev.map((p) => (p.slug === current.slug ? saved : p)));
       clearCmsPageCache(saved.slug);
-      await refreshStore();
+      await refreshStore(true);
       showToast(`Saved "${saved.title}".`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Save failed', 'error');
@@ -106,7 +116,7 @@ export function AdminCmsPages() {
         setActiveSlug(remaining[0]?.slug || 'about-us');
       }
       setDeleteTarget(null);
-      await refreshStore();
+      await refreshStore(true);
       showToast(`Deleted "${deleteTarget.title}".`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to delete page.', 'error');
@@ -147,7 +157,7 @@ export function AdminCmsPages() {
       setNewSlug('');
       setNewTitle('');
       clearCmsPageCache(created.slug);
-      await refreshStore();
+      await refreshStore(true);
       showToast(`Page "${created.title}" created.`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to create page.', 'error');
@@ -207,6 +217,7 @@ export function AdminCmsPages() {
           {current && (
             <form
               onSubmit={handleSave}
+              noValidate
               className="xl:col-span-9 p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 space-y-4 text-xs min-w-0"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
@@ -309,6 +320,7 @@ export function AdminCmsPages() {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleCreatePage}
+            noValidate
             className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white border border-zinc-200 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 pb-safe-lg space-y-4 text-xs"
           >
             <div className="flex items-center justify-between gap-2">

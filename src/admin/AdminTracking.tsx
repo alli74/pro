@@ -229,7 +229,7 @@ export function AdminTracking() {
       setTrackingCode(savedCode);
       setIncludeTrackingCode(Boolean(savedCode.trim()));
       setTrackingNote(updated.tracking_note || '');
-      await refreshStore();
+      await refreshStore(true);
       showToast(
         isAr
           ? `تم تحديث مرحلة التتبع إلى: ${getOrderStatusLabel(updated.order_status, lang)}`

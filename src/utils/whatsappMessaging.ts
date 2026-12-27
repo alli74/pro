@@ -123,7 +123,10 @@ export function parseCustomerName(rawName?: string | null): ParsedCustomerName {
  * Formats a clean Egyptian/international WhatsApp number (digits only, no leading +).
  */
 export function normalizeWhatsAppPhone(rawPhone?: string | null): string {
-  const digits = String(rawPhone || '').replace(/\D/g, '');
+  const ascii = String(rawPhone || '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  const digits = ascii.replace(/\D/g, '');
   if (!digits) return '';
   if (digits.startsWith('00')) return digits.slice(2);
   if (digits.startsWith('0') && digits.length === 11) return `2${digits}`;

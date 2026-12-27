@@ -89,7 +89,7 @@ export function AdminHomepageBuilder() {
         body: JSON.stringify({ sections }),
       });
       setSections(updated);
-      await refreshStore();
+      await refreshStore(true);
       showToast('Homepage layout published to live store.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Save failed', 'error');

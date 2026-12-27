@@ -206,7 +206,10 @@ export function TrackOrderPage() {
     }
   };
 
-  const whatsappClean = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
+  const whatsappClean = (settings?.payment.whatsappNumber || '201554941515')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '');
   const stepIndex = order ? getStudioTrackerStep(order.order_status) : -1;
   const isCancelled = Boolean(order && ['cancelled', 'refunded'].includes(order.order_status));
   const isHandedOverToCarrier = Boolean(
@@ -833,7 +836,8 @@ export function CmsPageView({ slug }: { slug: string }) {
     const load = async () => {
       if (!cached) setLoading(true);
       try {
-        const res = await apiFetch(`/api/store/pages/${encodeURIComponent(slug)}`);
+        const cacheBust = storeVersion > 1 ? `?_ts=${storeVersion}` : '';
+        const res = await apiFetch(`/api/store/pages/${encodeURIComponent(slug)}${cacheBust}`);
         if (res.ok && active) {
           const data: CmsPage = await res.json();
           cmsPageCache.set(slug, data);

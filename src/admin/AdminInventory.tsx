@@ -73,21 +73,33 @@ export function AdminInventory() {
   const handleAdjust = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjusting || saving) return;
+    if (!Number.isFinite(newStock) || newStock < 0) {
+      showToast(isAr ? 'أدخل كمية مخزون صحيحة (0 فأكثر).' : 'Enter a valid stock quantity (0 or more).', 'error');
+      return;
+    }
+    if (!Number.isFinite(lowStockThreshold) || lowStockThreshold < 0) {
+      showToast(isAr ? 'أدخل حد تنبيه صحيح (0 فأكثر).' : 'Enter a valid alert threshold (0 or more).', 'error');
+      return;
+    }
+    if (!reason.trim()) {
+      showToast(isAr ? 'يرجى كتابة سبب تعديل المخزون.' : 'Please enter a reason for the stock adjustment.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       await adminFetch('/api/admin/inventory/adjust', {
         method: 'POST',
         body: JSON.stringify({
           productId: adjusting.id,
-          newStock,
-          lowStockThreshold,
-          reason,
+          newStock: Math.floor(newStock),
+          lowStockThreshold: Math.floor(lowStockThreshold),
+          reason: reason.trim(),
         }),
       });
       showToast(isAr ? `تم تحديث مخزون ${adjusting.sku}.` : `Stock updated for ${adjusting.sku}.`);
       setAdjusting(null);
       await load(true);
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : isAr ? 'تعذر تعديل المخزون.' : 'Failed to adjust stock.',
@@ -375,6 +387,7 @@ export function AdminInventory() {
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleAdjust}
+            noValidate
             className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-white border border-zinc-200 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 pb-safe-lg space-y-4"
           >
             <div className="flex items-center justify-between gap-2">

@@ -226,6 +226,12 @@ function nowIso(): string {
   return new Date().toISOString().replace('T', ' ').slice(0, 19);
 }
 
+function toAsciiDigitsLocal(input: string): string {
+  return input
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 function slugify(input: string): string {
   return (
     input
@@ -1835,8 +1841,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     if (!orderNumber || !phone) {
       return jsonRes({ error: 'Order number and phone number are required.' }, 400);
     }
+    const qDigits = toAsciiDigitsLocal(phone).replace(/\D/g, '');
     const row = db.orders.find(
-      (o) => o.order_number.toUpperCase() === orderNumber.toUpperCase() && o.phone === phone
+      (o) =>
+        o.order_number.toUpperCase() === orderNumber.toUpperCase() &&
+        (o.phone === phone || (qDigits.length >= 8 && toAsciiDigitsLocal(o.phone).replace(/\D/g, '') === qDigits))
     );
     if (!row) {
       return jsonRes({ error: 'No matching order found. Verify your order number and phone.' }, 404);
@@ -1866,11 +1875,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       return jsonRes({ error: 'Invalid payment proof file.' }, 400);
     }
 
-    const qDigits = phone.replace(/\D/g, '');
+    const qDigits = toAsciiDigitsLocal(phone).replace(/\D/g, '');
     const existing = db.orders.find(
       (o) =>
         o.order_number.toUpperCase() === orderNumber.toUpperCase() &&
-        (o.phone === phone || (qDigits.length >= 8 && o.phone.replace(/\D/g, '') === qDigits))
+        (o.phone === phone || (qDigits.length >= 8 && toAsciiDigitsLocal(o.phone).replace(/\D/g, '') === qDigits))
     );
     if (!existing) {
       return jsonRes({ error: 'No matching order found. Verify your order number and phone.' }, 404);
@@ -2441,7 +2450,8 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       const b = await readJsonBody(init);
       const name = String(b.name ?? existing.name).trim();
       const sku = String(b.sku ?? existing.sku).trim();
-      const slug = slugify(String(b.slug ?? existing.slug));
+      const rawSlugInput = typeof b.slug === 'string' ? b.slug.trim() : '';
+      const slug = slugify(rawSlugInput || existing.slug || name);
       if (db.products.some((p) => p.id !== id && p.sku.toLowerCase() === sku.toLowerCase())) {
         return jsonRes({ error: 'A product with this SKU already exists.' }, 400);
       }
@@ -2612,7 +2622,8 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       const b = await readJsonBody(init);
       const name = String(b.name ?? existing.name).trim();
       if (!name) return jsonRes({ error: 'Category name is required.' }, 400);
-      const slug = slugify(String(b.slug ?? existing.slug));
+      const rawSlugInput = typeof b.slug === 'string' ? b.slug.trim() : '';
+      const slug = slugify(rawSlugInput || existing.slug || name);
       if (db.categories.some((c) => c.slug === slug && c.id !== id)) {
         return jsonRes({ error: 'Another category already uses this URL slug.' }, 400);
       }

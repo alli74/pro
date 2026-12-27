@@ -132,11 +132,14 @@ const ALLOWED_VOICE_STATUSES: VoiceStatus[] = [
 ];
 
 const ALLOWED_ORDER_SOURCES: OrderSource[] = [
+  'website',
   'storefront',
   'whatsapp',
   'instagram',
   'facebook',
+  'tiktok',
   'phone',
+  'manual',
   'walk_in',
 ];
 
@@ -282,8 +285,40 @@ function parsePagination(urlObj: URL, defaultLimit = 500, maxLimit = 1000): { li
   return { limit, offset };
 }
 
+function toAsciiDigitsD1(raw: string): string {
+  return String(raw ?? '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 function normalizePhoneDigits(phone: string): string {
-  return phone.replace(/\D/g, '');
+  return toAsciiDigitsD1(phone).replace(/\D/g, '');
+}
+
+function normalizeCtaLinkD1(raw: string): { url: string; valid: boolean } {
+  const val = String(raw ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+  if (!val) return { url: '', valid: true };
+  if (val.toLowerCase() === 'whatsapp') return { url: 'whatsapp', valid: true };
+  if (DANGEROUS_SCHEME_RE.test(val)) return { url: '', valid: false };
+  if (val.startsWith('/') && !val.startsWith('//') && !val.includes('..')) {
+    return { url: val, valid: true };
+  }
+  const candidate = /^https?:\/\//i.test(val)
+    ? val
+    : /^[a-z0-9.-]+\.[a-z]{2,}(\/|\?|#|$)/i.test(val)
+    ? `https://${val}`
+    : '';
+  if (candidate) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return { url: candidate, valid: true };
+      }
+    } catch {
+      return { url: '', valid: false };
+    }
+  }
+  return { url: '', valid: false };
 }
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
@@ -888,9 +923,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           related,
         },
         200,
-        PUBLIC_API_CACHE_HEADERS
+        bypassEdgeCache ? { 'Cache-Control': 'no-store' } : PUBLIC_API_CACHE_HEADERS
       );
-      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      if (!bypassEdgeCache) putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
       return response;
     }
 
@@ -900,8 +935,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (!page) {
         return jsonResponse({ error: 'Page not found' }, 404);
       }
-      const response = jsonResponse(page, 200, PUBLIC_API_CACHE_HEADERS);
-      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      const response = jsonResponse(
+        page,
+        200,
+        bypassEdgeCache ? { 'Cache-Control': 'no-store' } : PUBLIC_API_CACHE_HEADERS
+      );
+      if (!bypassEdgeCache) putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
       return response;
     }
 
@@ -1453,9 +1492,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       await db.batch(batchStmts);
 
       // Invalidate edge cache for catalog & purchased product pages so live stock reflects immediately
-      purgeStorefrontEdgeCache(
+      await purgeStorefrontEdgeCache(
         urlObj.origin,
-        resolvedItems.map((i) => `/api/store/products/${encodeURIComponent(i.slug)}`),
+        resolvedItems.flatMap((i) => [
+          `/api/store/products/${encodeURIComponent(i.slug)}`,
+          `/product/${encodeURIComponent(i.slug)}`,
+        ]),
         waitUntil
       );
 
@@ -2237,7 +2279,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         await deleteNotificationsForProductsD1(db, deletedProductsMeta);
       }
 
-      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+      await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, `bulk_${action}`, 'product', ids.join(','), `${ids.length} products`);
       return jsonResponse({ success: true });
     }
@@ -2271,9 +2313,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (salePrice !== null && (Number.isNaN(salePrice) || salePrice < 0)) {
         return jsonResponse({ error: 'Invalid sale price.' }, 400);
       }
+      if (salePrice !== null && salePrice > regularPrice) {
+        return jsonResponse({ error: 'Sale price cannot exceed regular price.' }, 400);
+      }
 
-      const imagesInput: string[] = Array.isArray(b.images) ? (b.images as string[]).filter(Boolean) : [];
-      const mainImage = String(b.main_image || imagesInput[0] || '');
+      const imagesInput: string[] = Array.isArray(b.images)
+        ? (b.images as string[]).map((u) => String(u).replace(INVISIBLE_URL_CHARS_RE, '').trim()).filter(Boolean)
+        : [];
+      const mainImage = String(b.main_image || imagesInput[0] || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
       const status = ['published', 'draft', 'hidden'].includes(String(b.status))
         ? (String(b.status) as Product['status'])
         : 'published';
@@ -2353,7 +2400,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         await db.batch(subStmts);
       }
 
-      purgeStorefrontEdgeCache(urlObj.origin, [`/api/store/products/${encodeURIComponent(slug)}`], waitUntil);
+      await purgeStorefrontEdgeCache(
+        urlObj.origin,
+        [`/api/store/products/${encodeURIComponent(slug)}`, `/product/${encodeURIComponent(slug)}`],
+        waitUntil
+      );
       await logActivity(db, auth.user.id, auth.user.name, 'product_created', 'product', String(productId), `${name} (${sku})`);
       const createdRow = await db
         .prepare(
@@ -2527,7 +2578,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
         const name = String(b.name ?? existing.name).trim();
         const sku = String(b.sku ?? existing.sku).trim();
-        const slug = slugify(String(b.slug ?? existing.slug));
+        if (!name || !sku) {
+          return jsonResponse({ error: 'Product name and SKU are required.' }, 400);
+        }
+        const rawSlugInput = typeof b.slug === 'string' ? b.slug.trim() : '';
+        const slug = slugify(rawSlugInput || String(existing.slug || name));
 
         const dupSku = await db.prepare('SELECT id FROM products WHERE LOWER(sku) = LOWER(?) AND id != ?').bind(sku, id).first();
         if (dupSku) return jsonResponse({ error: 'A product with this SKU already exists.' }, 400);
@@ -2557,8 +2612,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         const stockQty = Math.max(0, Math.floor(Number(b.stock_quantity ?? existing.stock_quantity)));
         const prevStock = Number(existing.stock_quantity);
         const lowThreshold = Math.max(0, Math.floor(Number(b.low_stock_threshold ?? existing.low_stock_threshold)));
-        const mainImage = String(b.main_image ?? existing.main_image ?? '');
-        const imagesInput: string[] | null = Array.isArray(b.images) ? (b.images as string[]).filter(Boolean) : null;
+        const mainImage = String(b.main_image ?? existing.main_image ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+        const imagesInput: string[] | null = Array.isArray(b.images)
+          ? (b.images as string[]).map((u) => String(u).replace(INVISIBLE_URL_CHARS_RE, '').trim()).filter(Boolean)
+          : null;
         const categoryId =
           b.category_id !== undefined
             ? b.category_id
@@ -2669,11 +2726,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           .bind(id)
           .first<Record<string, unknown>>();
         if (!row) return jsonResponse({ error: 'Product not found after update.' }, 404);
-        purgeStorefrontEdgeCache(
+        await purgeStorefrontEdgeCache(
           urlObj.origin,
           [
             `/api/store/products/${encodeURIComponent(String(existing.slug || ''))}`,
+            `/product/${encodeURIComponent(String(existing.slug || ''))}`,
             `/api/store/products/${encodeURIComponent(slug)}`,
+            `/product/${encodeURIComponent(slug)}`,
           ],
           waitUntil
         );
@@ -2687,7 +2746,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         if (!existing) return jsonResponse({ error: 'Product not found.' }, 404);
         await db.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
         await deleteNotificationsForProductsD1(db, [{ sku: existing.sku, name: existing.name }]);
-        purgeStorefrontEdgeCache(urlObj.origin, [`/api/store/products/${encodeURIComponent(existing.slug)}`], waitUntil);
+        await purgeStorefrontEdgeCache(
+          urlObj.origin,
+          [
+            `/api/store/products/${encodeURIComponent(existing.slug)}`,
+            `/product/${encodeURIComponent(existing.slug)}`,
+          ],
+          waitUntil
+        );
         await logActivity(db, auth.user.id, auth.user.name, 'product_deleted', 'product', String(id), `${existing.name} (${existing.sku})`);
         return jsonResponse({ success: true });
       }
@@ -2728,11 +2794,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
       const res = await db
         .prepare('INSERT INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(name, slug, String(b.description || ''), String(b.image_url || ''), sortOrder, isVisible)
+        .bind(name, slug, String(b.description || ''), String(b.image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim(), sortOrder, isVisible)
         .run();
 
       const catId = Number(res.meta.last_row_id);
-      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+      await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, 'category_created', 'category', String(catId), name);
       const created = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(catId).first();
       return jsonResponse(created, 201);
@@ -2752,7 +2818,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         const b = await readJsonBody(request);
         const name = String(b.name ?? existing.name).trim();
         if (!name) return jsonResponse({ error: 'Category name is required.' }, 400);
-        const slug = slugify(String(b.slug ?? existing.slug));
+        const rawSlugInput = typeof b.slug === 'string' ? b.slug.trim() : '';
+        const slug = slugify(rawSlugInput || String(existing.slug || name));
 
         const dup = await db.prepare('SELECT id FROM categories WHERE slug = ? AND id != ?').bind(slug, id).first();
         if (dup) return jsonResponse({ error: 'Another category already uses this URL slug.' }, 400);
@@ -2773,14 +2840,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             name,
             slug,
             String(b.description ?? existing.description ?? ''),
-            String(b.image_url ?? existing.image_url ?? ''),
+            String(b.image_url ?? existing.image_url ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim(),
             sortOrder,
             isVisible,
             id
           )
           .run();
 
-        purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+        await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
         await logActivity(db, auth.user.id, auth.user.name, 'category_updated', 'category', String(id), name);
         return jsonResponse(await db.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first());
       }
@@ -2792,7 +2859,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           db.prepare('UPDATE products SET category_id = NULL WHERE category_id = ?').bind(id),
           db.prepare('DELETE FROM categories WHERE id = ?').bind(id),
         ]);
-        purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+        await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
         await logActivity(db, auth.user.id, auth.user.name, 'category_deleted', 'category', String(id), existing.name);
         return jsonResponse({ success: true });
       }
@@ -3134,7 +3201,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
       await db.batch(stmts);
       await recalculateCustomerStatsD1(db, customerId);
-      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+      await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, 'order_created_manual', 'order', orderNumber, `Manual order (${orderSource}) - ${totalAmount} EGP`);
 
       const proofSecret = await getHmacSecret(env, db);
@@ -3977,7 +4044,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           await recalculateCustomerStatsD1(db, Number(existing.customer_id));
         }
         if (stockDeductedFlag !== Number(existing.stock_deducted || 0) || Array.isArray(b.items)) {
-          purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+          await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
         }
 
         await logActivity(
@@ -4066,7 +4133,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         if (existing.customer_id) {
           await recalculateCustomerStatsD1(db, Number(existing.customer_id));
         }
-        purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+        await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
 
         const safeOrderNumber = orderNumber.replace(/[^A-Za-z0-9-_]/g, '');
         await deleteMediaFromD1(db, `reports/2b-SAYS-Order-${safeOrderNumber}.pdf`);
@@ -4633,7 +4700,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         );
       }
       await db.batch(stmts);
-      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+      await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
 
       await logActivity(
         db,
@@ -4664,6 +4731,25 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
       const b = await readJsonBody(request);
       const sections = Array.isArray(b.sections) ? (b.sections as Array<Record<string, unknown>>) : [];
+      for (const sec of sections) {
+        const content = (sec.content && typeof sec.content === 'object' ? sec.content : {}) as Record<string, unknown>;
+        if (typeof content.imageUrl === 'string') {
+          content.imageUrl = content.imageUrl.replace(INVISIBLE_URL_CHARS_RE, '').trim();
+        }
+        for (const linkField of ['primaryCtaLink', 'secondaryCtaLink', 'ctaLink'] as const) {
+          const val = content[linkField];
+          if (typeof val === 'string' && val.trim()) {
+            const normalized = normalizeCtaLinkD1(val);
+            if (!normalized.valid) {
+              return jsonResponse(
+                { error: `Invalid URL in ${linkField}. Use a relative /path, "whatsapp", or https:// URL.` },
+                400
+              );
+            }
+            content[linkField] = normalized.url;
+          }
+        }
+      }
       const stmts = sections.map((sec, index) =>
         db
           .prepare(`
@@ -4684,7 +4770,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         await db.batch(stmts);
       }
 
-      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+      await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(db, auth.user.id, auth.user.name, 'homepage_updated', 'homepage', 'layout', 'Updated homepage sections');
       const rows = await db.prepare('SELECT * FROM homepage_sections ORDER BY sort_order ASC, id ASC').all<Record<string, unknown>>();
       return jsonResponse((rows.results || []).map(hydrateHomepageSection));
@@ -4704,6 +4790,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const b = await readJsonBody(request);
       const title = String(b.title || '').trim();
       if (!title) return jsonResponse({ error: 'Page title is required.' }, 400);
+      const heroImageUrl = String(b.hero_image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
 
       await db
         .prepare(`
@@ -4716,10 +4803,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             hero_image_url = excluded.hero_image_url,
             updated_at = datetime('now')
         `)
-        .bind(slug, title, String(b.subtitle || '').trim(), String(b.body_markdown || ''), String(b.hero_image_url || ''))
+        .bind(slug, title, String(b.subtitle || '').trim(), String(b.body_markdown || ''), heroImageUrl)
         .run();
 
-      purgeStorefrontEdgeCache(
+      await purgeStorefrontEdgeCache(
         urlObj.origin,
         [`/api/store/pages/${encodeURIComponent(slug)}`, `/page/${encodeURIComponent(slug)}`],
         waitUntil
@@ -4741,7 +4828,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         return jsonResponse({ error: 'CMS page not found.' }, 404);
       }
       await db.prepare('DELETE FROM cms_pages WHERE slug = ?').bind(slug).run();
-      purgeStorefrontEdgeCache(
+      await purgeStorefrontEdgeCache(
         urlObj.origin,
         [`/api/store/pages/${encodeURIComponent(slug)}`, `/page/${encodeURIComponent(slug)}`],
         waitUntil
@@ -4974,9 +5061,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
         const slug = String(existing.product_slug || '');
         if (slug) {
-          purgeStorefrontEdgeCache(
+          await purgeStorefrontEdgeCache(
             urlObj.origin,
-            [`/api/store/products/${encodeURIComponent(slug)}`, `/api/store/products/${encodeURIComponent(slug)}/reviews`],
+            [
+              `/api/store/products/${encodeURIComponent(slug)}`,
+              `/product/${encodeURIComponent(slug)}`,
+              `/api/store/products/${encodeURIComponent(slug)}/reviews`,
+            ],
             waitUntil
           );
         }
@@ -5045,9 +5136,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
         const slug = String(existing.product_slug || '');
         if (slug) {
-          purgeStorefrontEdgeCache(
+          await purgeStorefrontEdgeCache(
             urlObj.origin,
-            [`/api/store/products/${encodeURIComponent(slug)}`, `/api/store/products/${encodeURIComponent(slug)}/reviews`],
+            [
+              `/api/store/products/${encodeURIComponent(slug)}`,
+              `/product/${encodeURIComponent(slug)}`,
+              `/api/store/products/${encodeURIComponent(slug)}/reviews`,
+            ],
             waitUntil
           );
         }

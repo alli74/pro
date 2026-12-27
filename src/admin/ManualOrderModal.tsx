@@ -297,6 +297,7 @@ export function ManualOrderModal({
     >
       <form
         onSubmit={handleSubmit}
+        noValidate
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-3xl max-h-[94dvh] bg-white border border-neutral-200 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
       >
@@ -492,6 +493,7 @@ export function ManualOrderModal({
                   <input
                     type="number"
                     min={0}
+                    step="any"
                     value={item.unit_price}
                     onChange={(e) =>
                       setItems((prev) =>
@@ -537,6 +539,7 @@ export function ManualOrderModal({
               <input
                 type="number"
                 min={0}
+                step="any"
                 value={shippingCost}
                 onChange={(e) => setShippingCost(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full h-9 px-3 rounded-lg border border-neutral-300 tabular-nums"
@@ -547,6 +550,7 @@ export function ManualOrderModal({
               <input
                 type="number"
                 min={0}
+                step="any"
                 value={discountAmount}
                 onChange={(e) => setDiscountAmount(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full h-9 px-3 rounded-lg border border-neutral-300 tabular-nums"
@@ -574,6 +578,7 @@ export function ManualOrderModal({
                 type="number"
                 min={0}
                 max={totalAmount}
+                step="any"
                 value={customPaidNow}
                 onChange={(e) => setCustomPaidNow(e.target.value)}
                 placeholder={`${computedPaidNow}`}

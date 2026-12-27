@@ -180,7 +180,7 @@ export function AdminCoupons() {
       }
       setEditing(null);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save coupon.', 'error');
     } finally {
@@ -199,7 +199,7 @@ export function AdminCoupons() {
       });
       showToast(`Coupon ${c.code} ${nextActive ? 'enabled' : 'disabled'}.`);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update coupon status.', 'error');
     } finally {
@@ -215,7 +215,7 @@ export function AdminCoupons() {
       showToast(`Coupon ${deleteTarget.code} deleted.`);
       setDeleteTarget(null);
       await load();
-      await refreshStore();
+      await refreshStore(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to delete coupon.', 'error');
     } finally {
@@ -488,6 +488,7 @@ export function AdminCoupons() {
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSave}
+            noValidate
             className="w-full max-w-lg max-h-[94dvh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden text-xs"
           >
             <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
