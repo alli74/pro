@@ -196,9 +196,9 @@ export function purgeStorefrontEdgeCache(
   origin: string,
   extraPaths: string[] = [],
   waitUntil?: (p: Promise<unknown>) => void
-): void {
+): Promise<void> {
   const cache = getCloudflareDefaultCache();
-  if (!cache) return;
+  if (!cache) return Promise.resolve();
   const urls = Array.from(
     new Set([
       `${origin}/api/store/bootstrap`,
@@ -211,10 +211,11 @@ export function purgeStorefrontEdgeCache(
   );
   const purgePromise = Promise.all(
     urls.map((u) => cache.delete(buildEdgeCacheKey(u)).catch(() => false))
-  );
+  ).then(() => undefined);
   if (waitUntil) {
     waitUntil(purgePromise);
   }
+  return purgePromise;
 }
 
 export async function recalculateCustomerStatsD1(db: D1Database, customerId: number | null): Promise<void> {

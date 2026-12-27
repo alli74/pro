@@ -455,8 +455,11 @@ function normalizePhoneDigits(phone: string): string {
   return phone.replace(/\D/g, '');
 }
 
+const INVISIBLE_URL_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const DANGEROUS_SCHEME_RE = /^(javascript|data|vbscript|file|blob):/i;
+
 function isSafeHttpUrl(raw: string): boolean {
-  const val = raw.trim();
+  const val = raw.replace(INVISIBLE_URL_CHARS_RE, '').trim();
   if (!val) return true;
   if (!/^https?:\/\//i.test(val)) return false;
   try {
@@ -464,6 +467,44 @@ function isSafeHttpUrl(raw: string): boolean {
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
+  }
+}
+
+function normalizeSocialUrl(
+  raw: string | undefined,
+  platform: 'instagram' | 'facebook' | 'tiktok'
+): { url: string; error?: string } {
+  const cleaned = String(raw ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+  if (!cleaned) return { url: '' };
+  if (DANGEROUS_SCHEME_RE.test(cleaned)) {
+    return { url: '', error: `Invalid ${platform} link protocol.` };
+  }
+  let candidate = cleaned;
+  if (candidate.startsWith('@')) {
+    const handle = candidate.slice(1).trim().replace(/^\/+/, '');
+    if (!handle || /\s/.test(handle)) {
+      return { url: '', error: `Invalid ${platform} handle.` };
+    }
+    candidate = platform === 'tiktok' ? `https://tiktok.com/@${handle}` : `https://${platform}.com/${handle}`;
+  } else if (!/^https?:\/\//i.test(candidate)) {
+    if (candidate.startsWith('//')) {
+      candidate = `https:${candidate}`;
+    } else if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|\?|#|$)/i.test(candidate)) {
+      candidate = `https://${candidate}`;
+    } else if (!/[\s:/]/.test(candidate)) {
+      candidate = platform === 'tiktok' ? `https://tiktok.com/@${candidate}` : `https://${platform}.com/${candidate}`;
+    } else {
+      return { url: '', error: `Invalid ${platform} link. Use https://... or @username.` };
+    }
+  }
+  try {
+    const parsed = new URL(candidate);
+    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !parsed.hostname.includes('.')) {
+      return { url: '', error: `Social links must be valid http:// or https:// web addresses.` };
+    }
+    return { url: candidate };
+  } catch {
+    return { url: '', error: `Invalid ${platform} link format.` };
   }
 }
 
@@ -5700,6 +5741,7 @@ async function startServer() {
     const db = loadDb();
     const session = requireAdmin(req, res, db, ['settings.view', 'settings.edit', 'settings.payment_config']);
     if (!session) return;
+    res.setHeader('Cache-Control', 'no-store');
     res.json(getMergedSettings(db));
   });
 
@@ -5748,24 +5790,44 @@ async function startServer() {
     const rawPayment = canEditPaymentConfig
       ? { ...current.payment, ...(incoming.payment || {}) }
       : { ...current.payment };
-    if (rawPayment.instapayLink && !isSafeHttpUrl(rawPayment.instapayLink)) {
+    const incomingChangedInstapayLink =
+      canEditPaymentConfig &&
+      incoming.payment?.instapayLink !== undefined &&
+      incoming.payment.instapayLink !== current.payment.instapayLink;
+    const incomingChangedInstapayQr =
+      canEditPaymentConfig &&
+      incoming.payment?.instapayQrUrl !== undefined &&
+      incoming.payment.instapayQrUrl !== current.payment.instapayQrUrl;
+    if ((rawPayment.instapayEnabled || incomingChangedInstapayLink) && rawPayment.instapayLink && !isSafeHttpUrl(rawPayment.instapayLink)) {
       res.status(400).json({ error: 'InstaPay payment link must start with https:// or http://' });
       return;
     }
-    if (rawPayment.instapayQrUrl && !isSafeImageUrl(rawPayment.instapayQrUrl)) {
+    if ((rawPayment.instapayEnabled || incomingChangedInstapayQr) && rawPayment.instapayQrUrl && !isSafeImageUrl(rawPayment.instapayQrUrl)) {
       res.status(400).json({ error: 'Invalid InstaPay QR image path or URL.' });
       return;
     }
     const mergedGeneral = canEditGeneral
       ? { ...current.general, ...(incoming.general || {}) }
       : { ...current.general };
-    if (
-      (mergedGeneral.instagram && !isSafeHttpUrl(mergedGeneral.instagram)) ||
-      (mergedGeneral.facebook && !isSafeHttpUrl(mergedGeneral.facebook)) ||
-      (mergedGeneral.tiktok && !isSafeHttpUrl(mergedGeneral.tiktok))
-    ) {
-      res.status(400).json({ error: 'Social links must start with https:// or http://' });
-      return;
+    if (canEditGeneral) {
+      const ig = normalizeSocialUrl(mergedGeneral.instagram, 'instagram');
+      if (ig.error) {
+        res.status(400).json({ error: ig.error });
+        return;
+      }
+      const fb = normalizeSocialUrl(mergedGeneral.facebook, 'facebook');
+      if (fb.error) {
+        res.status(400).json({ error: fb.error });
+        return;
+      }
+      const tt = normalizeSocialUrl(mergedGeneral.tiktok, 'tiktok');
+      if (tt.error) {
+        res.status(400).json({ error: tt.error });
+        return;
+      }
+      mergedGeneral.instagram = ig.url;
+      mergedGeneral.facebook = fb.url;
+      mergedGeneral.tiktok = tt.url;
     }
     if (mergedGeneral.logoUrl && !isSafeImageUrl(mergedGeneral.logoUrl)) {
       res.status(400).json({ error: 'Invalid store logo image URL.' });

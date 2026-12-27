@@ -223,9 +223,50 @@ function checkEdgeRateLimit(request: Request, bucket: string, maxRequests: numbe
 }
 
 const PUBLIC_API_CACHE_HEADERS: Record<string, string> = {
-  'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+  'Cache-Control': 'public, max-age=0, s-maxage=60, must-revalidate',
   'X-Cache-Status': 'MISS',
 };
+
+const INVISIBLE_URL_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const DANGEROUS_SCHEME_RE = /^(javascript|data|vbscript|file|blob):/i;
+
+function normalizeSocialUrlD1(
+  raw: string | undefined,
+  platform: 'instagram' | 'facebook' | 'tiktok'
+): { url: string; error?: string } {
+  const cleaned = String(raw ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+  if (!cleaned) return { url: '' };
+  if (DANGEROUS_SCHEME_RE.test(cleaned)) {
+    return { url: '', error: `Invalid ${platform} link protocol.` };
+  }
+  let candidate = cleaned;
+  if (candidate.startsWith('@')) {
+    const handle = candidate.slice(1).trim().replace(/^\/+/, '');
+    if (!handle || /\s/.test(handle)) {
+      return { url: '', error: `Invalid ${platform} handle.` };
+    }
+    candidate = platform === 'tiktok' ? `https://tiktok.com/@${handle}` : `https://${platform}.com/${handle}`;
+  } else if (!/^https?:\/\//i.test(candidate)) {
+    if (candidate.startsWith('//')) {
+      candidate = `https:${candidate}`;
+    } else if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|\?|#|$)/i.test(candidate)) {
+      candidate = `https://${candidate}`;
+    } else if (!/[\s:/]/.test(candidate)) {
+      candidate = platform === 'tiktok' ? `https://tiktok.com/@${candidate}` : `https://${platform}.com/${candidate}`;
+    } else {
+      return { url: '', error: `Invalid ${platform} link. Use https://... or @username.` };
+    }
+  }
+  try {
+    const parsed = new URL(candidate);
+    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !parsed.hostname.includes('.')) {
+      return { url: '', error: 'Social links must be valid http:// or https:// web addresses.' };
+    }
+    return { url: candidate };
+  } catch {
+    return { url: '', error: `Invalid ${platform} link format.` };
+  }
+}
 
 function parsePagination(urlObj: URL, defaultLimit = 500, maxLimit = 1000): { limit: number; offset: number } {
   const rawLimit = urlObj.searchParams.get('limit');
@@ -506,8 +547,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
     }
 
     // Edge-cache short-circuit for public read-only storefront endpoints (0 D1 reads on HIT!)
+    const bypassEdgeCache = urlObj.searchParams.has('_ts');
     const isCacheablePublicGet =
       method === 'GET' &&
+      !bypassEdgeCache &&
       !pathname.endsWith('/reviews') &&
       (pathname === '/api/store/bootstrap' ||
         pathname === '/api/store/products' ||
@@ -570,9 +613,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           cmsPages: cmsRes.results || [],
         },
         200,
-        PUBLIC_API_CACHE_HEADERS
+        bypassEdgeCache ? { 'Cache-Control': 'no-store' } : PUBLIC_API_CACHE_HEADERS
       );
-      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      if (!bypassEdgeCache) {
+        putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
+      }
       return response;
     }
 
@@ -5081,19 +5126,58 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         ? { ...current.payment, ...(incoming.payment || {}) }
         : { ...current.payment };
 
-      if (rawPayment.instapayLink && !/^https?:\/\//i.test(rawPayment.instapayLink.trim())) {
+      const incomingChangedInstapayLink =
+        canEditPaymentConfig &&
+        incoming.payment?.instapayLink !== undefined &&
+        incoming.payment.instapayLink !== current.payment.instapayLink;
+      const incomingChangedInstapayQr =
+        canEditPaymentConfig &&
+        incoming.payment?.instapayQrUrl !== undefined &&
+        incoming.payment.instapayQrUrl !== current.payment.instapayQrUrl;
+
+      if ((rawPayment.instapayEnabled || incomingChangedInstapayLink) && rawPayment.instapayLink && !/^https?:\/\//i.test(rawPayment.instapayLink.trim())) {
         return jsonResponse({ error: 'InstaPay payment link must start with https:// or http://' }, 400);
       }
       if (
+        (rawPayment.instapayEnabled || incomingChangedInstapayQr) &&
         rawPayment.instapayQrUrl &&
-        !/^(https?:\/\/|\/uploads\/|\/assets\/)/i.test(rawPayment.instapayQrUrl.trim()) &&
+        !/^(https?:\/\/|\/uploads\/|\/assets\/|\/src\/assets\/)/i.test(rawPayment.instapayQrUrl.trim()) &&
         !SAFE_RASTER_DATA_IMAGE_RE.test(rawPayment.instapayQrUrl.trim())
       ) {
         return jsonResponse({ error: 'Invalid InstaPay QR image path or URL.' }, 400);
       }
 
+      const mergedGeneral = canEditGeneral
+        ? { ...current.general, ...(incoming.general || {}) }
+        : { ...current.general };
+      if (canEditGeneral) {
+        const ig = normalizeSocialUrlD1(mergedGeneral.instagram, 'instagram');
+        if (ig.error) return jsonResponse({ error: ig.error }, 400);
+        const fb = normalizeSocialUrlD1(mergedGeneral.facebook, 'facebook');
+        if (fb.error) return jsonResponse({ error: fb.error }, 400);
+        const tt = normalizeSocialUrlD1(mergedGeneral.tiktok, 'tiktok');
+        if (tt.error) return jsonResponse({ error: tt.error }, 400);
+        mergedGeneral.instagram = ig.url;
+        mergedGeneral.facebook = fb.url;
+        mergedGeneral.tiktok = tt.url;
+      }
+
+      const generalWaChanged =
+        canEditGeneral &&
+        incoming.general?.whatsapp !== undefined &&
+        incoming.general.whatsapp !== current.general.whatsapp;
+      const paymentWaChanged =
+        canEditPaymentConfig &&
+        incoming.payment?.whatsappNumber !== undefined &&
+        incoming.payment.whatsappNumber !== current.payment.whatsappNumber;
+      if (generalWaChanged && !paymentWaChanged && canEditPaymentConfig) {
+        rawPayment.whatsappNumber = mergedGeneral.whatsapp;
+      } else if (paymentWaChanged && !generalWaChanged) {
+        mergedGeneral.whatsapp = rawPayment.whatsappNumber;
+      }
+
       const merged: StoreSettings = {
-        general: canEditGeneral ? { ...current.general, ...(incoming.general || {}) } : { ...current.general },
+        general: mergedGeneral,
         payment: rawPayment,
         shipping: canEditGeneral
           ? {
@@ -5111,7 +5195,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         .bind(JSON.stringify(merged))
         .run();
 
-      purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
+      await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
       await logActivity(
         db,
         auth.user.id,

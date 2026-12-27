@@ -57,6 +57,7 @@ import {
 } from './notificationUtils';
 import { getLocalizedProductText } from '../i18n';
 import { isValidReviewAvatarId } from './reviewAvatars';
+import { normalizeSocialUrl } from '../utils/urlSafety';
 
 export const DB_STORAGE_KEY = '13playx_local_db_v1';
 export const STORE_SYNC_CHANNEL = 'bimmypo_store_sync_v1';
@@ -4095,18 +4096,28 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const current = getMergedSettings(db);
     const incoming = (await readJsonBody(init)) as Partial<StoreSettings>;
     const rawPayment = { ...current.payment, ...(incoming.payment || {}) };
-    if (rawPayment.instapayLink && !/^https?:\/\//i.test(rawPayment.instapayLink.trim())) {
+    if (rawPayment.instapayEnabled && rawPayment.instapayLink && !/^https?:\/\//i.test(rawPayment.instapayLink.trim())) {
       return jsonRes({ error: 'InstaPay payment link must start with https:// or http://' }, 400);
     }
     if (
+      rawPayment.instapayEnabled &&
       rawPayment.instapayQrUrl &&
-      !/^(https?:\/\/|\/uploads\/|\/assets\/|data:image\/(?:jpeg|jpg|png|webp);base64,)/i.test(
+      !/^(https?:\/\/|\/uploads\/|\/assets\/|\/src\/assets\/|data:image\/(?:jpeg|jpg|png|webp);base64,)/i.test(
         rawPayment.instapayQrUrl.trim()
       )
     ) {
       return jsonRes({ error: 'Invalid InstaPay QR image path or URL.' }, 400);
     }
     const mergedGeneral = { ...current.general, ...(incoming.general || {}) };
+    const ig = normalizeSocialUrl(mergedGeneral.instagram, 'instagram');
+    if (ig.error) return jsonRes({ error: ig.error }, 400);
+    const fb = normalizeSocialUrl(mergedGeneral.facebook, 'facebook');
+    if (fb.error) return jsonRes({ error: fb.error }, 400);
+    const tt = normalizeSocialUrl(mergedGeneral.tiktok, 'tiktok');
+    if (tt.error) return jsonRes({ error: tt.error }, 400);
+    mergedGeneral.instagram = ig.url;
+    mergedGeneral.facebook = fb.url;
+    mergedGeneral.tiktok = tt.url;
     // Keep general.whatsapp and payment.whatsappNumber synchronized if one was edited
     const generalWaChanged =
       incoming.general?.whatsapp !== undefined && incoming.general.whatsapp !== current.general.whatsapp;

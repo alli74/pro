@@ -65,7 +65,7 @@ interface StoreContextValue {
   loading: boolean;
   error: string | null;
   storeVersion: number;
-  refreshStore: () => Promise<void>;
+  refreshStore: (forceFresh?: boolean) => Promise<void>;
 
   // SPA Router
   route: string;
@@ -218,10 +218,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, 3400);
   }, []);
 
-  const refreshStore = useCallback(async () => {
+  const refreshStore = useCallback(async (forceFresh = false) => {
     try {
       setError(null);
-      const res = await apiFetch('/api/store/bootstrap');
+      const bootstrapUrl = forceFresh
+        ? `/api/store/bootstrap?_ts=${Date.now()}`
+        : '/api/store/bootstrap';
+      const res = await apiFetch(bootstrapUrl);
       if (!res.ok) throw new Error('Failed to load storefront data.');
       const data = await res.json();
       const freshProducts: Product[] = data.products || [];
@@ -317,20 +320,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Live sync storefront whenever admin writes in this tab or another browser tab
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const scheduleRefresh = () => {
+    const scheduleRefresh = (forceFresh = false) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        void refreshStore();
+        void refreshStore(forceFresh);
       }, 60);
     };
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === DB_STORAGE_KEY) {
-        scheduleRefresh();
+        scheduleRefresh(true);
       }
     };
     const onDbUpdated = () => {
-      scheduleRefresh();
+      scheduleRefresh(true);
     };
 
     window.addEventListener('storage', onStorage);

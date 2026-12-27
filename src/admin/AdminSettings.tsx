@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Save, Trash2, Upload } from 'lucide-react';
+import { ExternalLink, Lock, Save, Trash2, Upload } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import type { StoreSettings } from '../types';
-import { safeImageSrc } from '../utils/urlSafety';
+import { normalizeSocialUrl, safeExternalHref, safeImageSrc, type SocialPlatform } from '../utils/urlSafety';
 
 type SettingsTab = 'general' | 'payment' | 'shipping' | 'appearance' | 'seo' | 'newsletter';
 
@@ -62,33 +62,76 @@ export function AdminSettings() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settings || !canSaveActiveTab || saving || uploading) return;
+
+    const payload: Partial<StoreSettings> = {};
+    if (canEditSettings) {
+      const ig = normalizeSocialUrl(settings.general.instagram, 'instagram');
+      if (ig.error) {
+        showToast(`Instagram URL: ${ig.error}`, 'error');
+        return;
+      }
+      const fb = normalizeSocialUrl(settings.general.facebook, 'facebook');
+      if (fb.error) {
+        showToast(`Facebook URL: ${fb.error}`, 'error');
+        return;
+      }
+      const tt = normalizeSocialUrl(settings.general.tiktok, 'tiktok');
+      if (tt.error) {
+        showToast(`TikTok URL: ${tt.error}`, 'error');
+        return;
+      }
+
+      const normalizedGeneral = {
+        ...settings.general,
+        email: settings.general.email.trim(),
+        phone: settings.general.phone.trim(),
+        whatsapp: settings.general.whatsapp.trim(),
+        logoUrl: settings.general.logoUrl.trim(),
+        instagram: ig.url,
+        facebook: fb.url,
+        tiktok: tt.url,
+      };
+
+      payload.general = normalizedGeneral;
+      payload.shipping = settings.shipping;
+      payload.appearance = settings.appearance;
+      payload.seo = {
+        ...settings.seo,
+        ogImage: settings.seo.ogImage.trim(),
+      };
+    }
+    if (canPaymentConfig) {
+      payload.payment = {
+        whatsappEnabled: settings.payment.whatsappEnabled,
+        whatsappNumber: settings.payment.whatsappNumber.trim(),
+        instapayEnabled: false,
+      } as StoreSettings['payment'];
+    }
+
     setSaving(true);
     try {
-      const payload: Partial<StoreSettings> = {};
-      if (canEditSettings) {
-        payload.general = settings.general;
-        payload.shipping = settings.shipping;
-        payload.appearance = settings.appearance;
-        payload.seo = settings.seo;
-      }
-      if (canPaymentConfig) {
-        payload.payment = {
-          ...settings.payment,
-          instapayEnabled: false,
-        };
-      }
       const updated = await adminFetch<StoreSettings>('/api/admin/settings', {
         method: 'PUT',
         body: JSON.stringify(payload),
       });
       setSettings(updated);
-      await refreshStore();
+      await refreshStore(true);
       showToast('Store settings saved & applied live.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Save failed', 'error');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSocialBlur = (platform: SocialPlatform) => {
+    setSettings((prev) => {
+      if (!prev) return prev;
+      const result = normalizeSocialUrl(prev.general[platform], platform);
+      if (result.error) return prev;
+      if (result.url === prev.general[platform]) return prev;
+      return { ...prev, general: { ...prev.general, [platform]: result.url } };
+    });
   };
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'logo' | 'og' | 'instapayQr') => {
@@ -239,6 +282,7 @@ export function AdminSettings() {
       ) : settings ? (
         <form
           onSubmit={handleSave}
+          noValidate
           className="p-4 sm:p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5 text-xs"
         >
           {tab === 'general' && (
@@ -331,31 +375,85 @@ export function AdminSettings() {
                 />
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Instagram URL</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">Instagram URL</label>
+                  {safeExternalHref(settings.general.instagram) && (
+                    <a
+                      href={safeExternalHref(settings.general.instagram) || undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                    >
+                      <span>Open</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  dir="ltr"
+                  placeholder="https://instagram.com/2bsays"
                   value={settings.general.instagram}
                   onChange={(e) => setSettings({ ...settings, general: { ...settings.general, instagram: e.target.value } })}
+                  onBlur={() => handleSocialBlur('instagram')}
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Facebook URL</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">Facebook URL</label>
+                  {safeExternalHref(settings.general.facebook) && (
+                    <a
+                      href={safeExternalHref(settings.general.facebook) || undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                    >
+                      <span>Open</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  dir="ltr"
+                  placeholder="https://facebook.com/2bsays"
                   value={settings.general.facebook}
                   onChange={(e) => setSettings({ ...settings, general: { ...settings.general, facebook: e.target.value } })}
+                  onBlur={() => handleSocialBlur('facebook')}
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                 />
               </div>
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">TikTok URL</label>
+              <div className="sm:col-span-2">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">TikTok URL</label>
+                  {safeExternalHref(settings.general.tiktok) && (
+                    <a
+                      href={safeExternalHref(settings.general.tiktok) || undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                    >
+                      <span>Open</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  dir="ltr"
+                  placeholder="https://tiktok.com/@2bsays"
                   value={settings.general.tiktok}
                   onChange={(e) => setSettings({ ...settings, general: { ...settings.general, tiktok: e.target.value } })}
+                  onBlur={() => handleSocialBlur('tiktok')}
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                 />
+                <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Accepts full links, links without https:// (e.g. facebook.com/yourpage), or @username. Leave blank to hide a platform from the footer.
+                </p>
               </div>
             </fieldset>
           )}

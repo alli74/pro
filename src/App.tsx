@@ -134,7 +134,7 @@ function AppRouter() {
           <p className="text-sm text-neutral-500">{error}</p>
           <button
             type="button"
-            onClick={refreshStore}
+            onClick={() => void refreshStore(true)}
             className="px-6 py-3 rounded-none bg-[#111111] text-white text-xs uppercase tracking-[0.16em] font-medium hover:bg-[var(--brand-accent)] transition-colors cursor-pointer"
           >
             {t('retry')}
