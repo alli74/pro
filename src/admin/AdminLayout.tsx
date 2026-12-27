@@ -82,6 +82,7 @@ export function AdminLayout() {
     toggleLang,
     lang,
     t,
+    showToast,
   } = useStore();
   const { adminFetch } = useAdminApi();
   const { can, canAccessModule } = useAdminPermissions();
@@ -265,7 +266,7 @@ export function AdminLayout() {
   };
 
   const handleMarkAllRead = async (category?: 'all' | 'orders' | 'inventory' | 'reviews') => {
-    if (!canViewNotifications) return;
+    if (!canViewNotifications || notifBusy) return;
     setNotifBusy(true);
     try {
       const res = await adminFetch<AdminNotificationsResponse>('/api/admin/notifications/read', {
@@ -273,15 +274,15 @@ export function AdminLayout() {
         body: JSON.stringify({ category: category || 'all', isRead: true }),
       });
       applyNotifResponse(res);
-    } catch {
-      // ignore transient network failure
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : isAr ? 'تعذر تحديث الإشعارات.' : 'Failed to update notifications.', 'error');
     } finally {
       setNotifBusy(false);
     }
   };
 
   const handleToggleSingleRead = async (n: NotificationItem) => {
-    if (!canViewNotifications) return;
+    if (!canViewNotifications || notifBusy) return;
     setNotifBusy(true);
     try {
       const res = await adminFetch<AdminNotificationsResponse>('/api/admin/notifications/read', {
@@ -289,30 +290,30 @@ export function AdminLayout() {
         body: JSON.stringify({ id: n.id, isRead: !n.is_read }),
       });
       applyNotifResponse(res);
-    } catch {
-      // ignore transient network failure
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : isAr ? 'تعذر تحديث حالة الإشعار.' : 'Failed to update notification.', 'error');
     } finally {
       setNotifBusy(false);
     }
   };
 
   const handleDeleteNotification = async (id: number) => {
-    if (!canViewNotifications) return;
+    if (!canViewNotifications || notifBusy) return;
     setNotifBusy(true);
     try {
       const res = await adminFetch<AdminNotificationsResponse>(`/api/admin/notifications/${id}`, {
         method: 'DELETE',
       });
       applyNotifResponse(res);
-    } catch {
-      // ignore transient network failure
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : isAr ? 'تعذر حذف الإشعار.' : 'Failed to delete notification.', 'error');
     } finally {
       setNotifBusy(false);
     }
   };
 
   const handleClearNotifications = async (scope: 'read' | 'all') => {
-    if (!canViewNotifications) return;
+    if (!canViewNotifications || notifBusy) return;
     setNotifBusy(true);
     try {
       const res = await adminFetch<AdminNotificationsResponse>(
@@ -320,8 +321,8 @@ export function AdminLayout() {
         { method: 'DELETE' }
       );
       applyNotifResponse(res);
-    } catch {
-      // ignore transient network failure
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : isAr ? 'تعذر مسح الإشعارات.' : 'Failed to clear notifications.', 'error');
     } finally {
       setNotifBusy(false);
     }

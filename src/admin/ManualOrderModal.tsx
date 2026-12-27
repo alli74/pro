@@ -104,7 +104,7 @@ export function ManualOrderModal({
 
   const [shippingCost, setShippingCost] = useState<number>(() => getGovShipping(governorates[0] || 'Cairo'));
   const [discountAmount, setDiscountAmount] = useState<number>(0);
-  const [paymentMethod, setPaymentMethod] = useState<string>('instapay');
+  const [paymentMethod, setPaymentMethod] = useState<string>('whatsapp');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('paid');
   const [orderStatus, setOrderStatus] = useState<OrderStatus>('processing');
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>('deposit_50');
@@ -132,7 +132,7 @@ export function ManualOrderModal({
       setInternalNotes('');
       setShippingCost(getGovShipping(defaultGov));
       setDiscountAmount(0);
-      setPaymentMethod('instapay');
+      setPaymentMethod('whatsapp');
       setPaymentStatus('paid');
       setOrderStatus('processing');
       setPaymentPlan('deposit_50');
@@ -234,6 +234,7 @@ export function ManualOrderModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!customerName.trim() || !phone.trim() || !address.trim()) {
       showToast(isAr ? 'يرجى إدخال اسم العميل والهاتف والعنوان.' : 'Customer name, phone, and address are required.', 'error');
       return;
@@ -649,7 +650,7 @@ export function ManualOrderModal({
                 type="text"
                 value={voiceNote}
                 onChange={(e) => setVoiceNote(e.target.value)}
-                placeholder={isAr ? 'رسالة عيد ميلاد 15 ثانية...' : 'Birthday voice note 15s...'}
+                placeholder={isAr ? 'رسالة عيد ميلاد (10 ثواني فقط)...' : 'Birthday voice note (10s max)...'}
                 className="w-full h-9 px-3 rounded-lg border border-neutral-300"
               />
             </div>

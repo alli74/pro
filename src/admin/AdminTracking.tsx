@@ -209,12 +209,13 @@ export function AdminTracking() {
   );
 
   const applyTrackingUpdate = async () => {
-    if (!selectedOrder) return;
+    if (!selectedOrder || saving) return;
     setSaving(true);
     try {
       const updated = await adminFetch<Order>(`/api/admin/orders/${selectedOrder.id}`, {
         method: 'PUT',
         body: JSON.stringify({
+          expected_updated_at: selectedOrder.updated_at,
           order_status: draftStatus,
           shipping_carrier: carrier.trim(),
           tracking_code: effectiveTrackingCode,

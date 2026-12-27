@@ -118,6 +118,7 @@ export function ExpenseModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || uploading) return;
     const amt = Number(amount);
     if (!title.trim() || !Number.isFinite(amt) || amt <= 0) {
       showToast(isAr ? 'أدخل وصف المصروف ومبلغاً صحيحاً أكبر من صفر.' : 'Enter a description and valid positive amount.', 'error');
@@ -422,7 +423,7 @@ export function IncomeModal({
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '');
   const [category, setCategory] = useState<FinanceIncomeCategory>(initial?.category || 'other_income');
   const [incomeDate, setIncomeDate] = useState(initial?.income_date || new Date().toISOString().slice(0, 10));
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initial?.payment_method || 'instapay');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initial?.payment_method || 'whatsapp');
   const [status, setStatus] = useState<FinanceIncomeStatus>(initial?.status || 'confirmed');
   const [relatedOrderId, setRelatedOrderId] = useState(initial?.related_order_id || '');
   const [receiptUrl, setReceiptUrl] = useState(initial?.receipt_url || '');
@@ -448,6 +449,7 @@ export function IncomeModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || uploading) return;
     const amt = Number(amount);
     if (!title.trim() || !Number.isFinite(amt) || amt <= 0) {
       showToast(isAr ? 'أدخل وصف الإيراد ومبلغاً صحيحاً أكبر من صفر.' : 'Enter a description and valid positive amount.', 'error');

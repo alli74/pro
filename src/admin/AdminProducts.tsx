@@ -34,6 +34,7 @@ export function AdminProducts() {
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [galleryUrls, setGalleryUrls] = useState<string[]>([]);
   const [specs, setSpecs] = useState<ProductSpec[]>([]);
@@ -125,10 +126,10 @@ export function AdminProducts() {
       fd.append('file', file);
       const res = await adminFetch<{ url: string }>('/api/admin/upload', { method: 'POST', body: fd });
       if (asMain) {
-        setEditing({ ...editing, main_image: res.url });
-        if (!galleryUrls.includes(res.url)) setGalleryUrls((prev) => [res.url, ...prev]);
+        setEditing((prev) => (prev ? { ...prev, main_image: res.url } : prev));
+        setGalleryUrls((prev) => (prev.includes(res.url) ? prev : [res.url, ...prev]));
       } else {
-        setGalleryUrls((prev) => [...prev, res.url]);
+        setGalleryUrls((prev) => (prev.includes(res.url) ? prev : [...prev, res.url]));
       }
       showToast('Image uploaded.');
     } catch (err) {
@@ -141,12 +142,46 @@ export function AdminProducts() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || saving || uploading) return;
+    const trimmedName = String(editing.name || '').trim();
+    const trimmedSku = String(editing.sku || '').trim();
+    if (!trimmedName) {
+      showToast(isAr ? 'يرجى إدخال اسم المنتج.' : 'Product name is required.', 'error');
+      return;
+    }
+    if (!trimmedSku) {
+      setShowAdvanced(true);
+      showToast(isAr ? 'يرجى إدخال كود المنتج (SKU).' : 'Product SKU is required.', 'error');
+      return;
+    }
+    const regPrice = Number(editing.regular_price ?? 0);
+    const salePriceVal =
+      editing.sale_price !== null && editing.sale_price !== undefined && String(editing.sale_price) !== ''
+        ? Number(editing.sale_price)
+        : null;
+    if (!Number.isFinite(regPrice) || regPrice < 0) {
+      showToast(isAr ? 'يرجى إدخال سعر أساسي صحيح.' : 'Please enter a valid regular price.', 'error');
+      return;
+    }
+    if (salePriceVal !== null && (!Number.isFinite(salePriceVal) || salePriceVal < 0 || salePriceVal > regPrice)) {
+      showToast(
+        isAr ? 'سعر الخصم لا يمكن أن يكون أكبر من السعر الأساسي.' : 'Sale price cannot exceed regular price.',
+        'error'
+      );
+      return;
+    }
     setSaving(true);
     try {
+      const cleanMainImage = String(editing.main_image || '').trim();
+      const syncedImages = cleanMainImage
+        ? [cleanMainImage, ...galleryUrls.filter((u) => u && u !== cleanMainImage)]
+        : galleryUrls.filter(Boolean);
       const payload: Record<string, unknown> = {
         ...editing,
-        images: galleryUrls,
+        name: trimmedName,
+        sku: trimmedSku,
+        main_image: cleanMainImage,
+        images: syncedImages,
         specifications: specs.filter((s) => s.label.trim() && s.value.trim()),
         variants: variants
           .filter((v) => v.option_value.trim())
@@ -190,6 +225,8 @@ export function AdminProducts() {
   };
 
   const handleDuplicate = async (p: Product) => {
+    if (actionBusy) return;
+    setActionBusy(true);
     try {
       await adminFetch(`/api/admin/products/${p.id}/duplicate`, { method: 'POST' });
       showToast(`Duplicated "${p.name}".`);
@@ -197,11 +234,15 @@ export function AdminProducts() {
       await refreshStore();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Duplicate failed', 'error');
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const handleToggleVisibility = async (p: Product) => {
+    if (actionBusy) return;
     const nextStatus = p.status === 'published' ? 'hidden' : 'published';
+    setActionBusy(true);
     try {
       await adminFetch(`/api/admin/products/${p.id}`, {
         method: 'PUT',
@@ -212,11 +253,14 @@ export function AdminProducts() {
       await refreshStore();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Update failed', 'error');
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || actionBusy) return;
+    setActionBusy(true);
     try {
       await adminFetch(`/api/admin/products/${deleteTarget.id}`, { method: 'DELETE' });
       showToast('Product deleted.');
@@ -225,11 +269,14 @@ export function AdminProducts() {
       await refreshStore();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const executeBulkAction = async () => {
-    if (!confirmBulk || selectedIds.length === 0) return;
+    if (!confirmBulk || selectedIds.length === 0 || actionBusy) return;
+    setActionBusy(true);
     try {
       await adminFetch('/api/admin/products/bulk', {
         method: 'POST',
@@ -242,6 +289,8 @@ export function AdminProducts() {
       await refreshStore();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Bulk action failed', 'error');
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -1178,11 +1227,21 @@ export function AdminProducts() {
               </button>
               <button
                 type="submit"
-                disabled={saving}
-                className="px-5 py-2.5 sm:py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer"
+                disabled={saving || uploading}
+                className="px-5 py-2.5 sm:py-2 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
-                {saving ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ المنتج' : 'Save Product'}
+                {uploading
+                  ? isAr
+                    ? 'جاري رفع الصورة...'
+                    : 'Uploading...'
+                  : saving
+                  ? isAr
+                    ? 'جاري الحفظ...'
+                    : 'Saving...'
+                  : isAr
+                  ? 'حفظ المنتج'
+                  : 'Save Product'}
               </button>
             </div>
           </form>
@@ -1200,17 +1259,19 @@ export function AdminProducts() {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={actionBusy}
                 onClick={() => setDeleteTarget(null)}
-                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200"
+                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={actionBusy}
                 onClick={handleDelete}
-                className="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                Confirm Delete
+                {actionBusy ? 'Deleting...' : 'Confirm Delete'}
               </button>
             </div>
           </div>
@@ -1227,17 +1288,19 @@ export function AdminProducts() {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={actionBusy}
                 onClick={() => setConfirmBulk(null)}
-                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200"
+                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={actionBusy}
                 onClick={executeBulkAction}
-                className="px-3.5 py-2 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-xs font-semibold cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                Proceed
+                {actionBusy ? 'Processing...' : 'Proceed'}
               </button>
             </div>
           </div>

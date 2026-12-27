@@ -187,7 +187,7 @@ export function AdminOrders() {
   const [trackingCode, setTrackingCode] = useState('');
   const [trackingNote, setTrackingNote] = useState('');
   const [draftOrderStatus, setDraftOrderStatus] = useState<OrderStatus>('new');
-  const [draftPaymentMethod, setDraftPaymentMethod] = useState<string>('instapay');
+  const [draftPaymentMethod, setDraftPaymentMethod] = useState<string>('whatsapp');
   const [draftPaymentStatus, setDraftPaymentStatus] = useState<PaymentStatus>('pending');
   const [draftVoiceStatus, setDraftVoiceStatus] = useState<VoiceStatus>('not_needed');
   const [draftVoiceNote, setDraftVoiceNote] = useState('');
@@ -253,6 +253,7 @@ export function AdminOrders() {
         if (statusFilter !== 'all') qs.set('status', statusFilter);
         if (paymentStatusFilter !== 'all') qs.set('paymentStatus', paymentStatusFilter);
         if (paymentFilter !== 'all') qs.set('paymentMethod', paymentFilter);
+        if (voiceFilter !== 'all') qs.set('voiceStatus', voiceFilter);
         if (dateFrom) qs.set('dateFrom', dateFrom);
         if (dateTo) qs.set('dateTo', dateTo);
         qs.set('sort', sortBy);
@@ -282,7 +283,7 @@ export function AdminOrders() {
         if (!silent) setLoading(false);
       }
     },
-    [adminFetch, canCustomersView, dateFrom, dateTo, page, paymentFilter, paymentStatusFilter, search, showToast, sortBy, statusFilter]
+    [adminFetch, canCustomersView, dateFrom, dateTo, page, paymentFilter, paymentStatusFilter, search, showToast, sortBy, statusFilter, voiceFilter]
   );
 
   useEffect(() => {
@@ -306,7 +307,7 @@ export function AdminOrders() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, paymentStatusFilter, paymentFilter, dateFrom, dateTo, sortBy]);
+  }, [search, statusFilter, paymentStatusFilter, paymentFilter, voiceFilter, dateFrom, dateTo, sortBy]);
 
   useEffect(() => {
     void load(false);
@@ -333,7 +334,7 @@ export function AdminOrders() {
 
   const filteredOrders = useMemo(() => {
     if (voiceFilter === 'all') return orders;
-    return orders.filter((o) => (o.voice_status || 'not_needed') === voiceFilter);
+    return orders.filter((o) => (o.voice_status || 'awaiting_audio') === voiceFilter);
   }, [orders, voiceFilter]);
 
   const selectedOrdersList = useMemo(
@@ -556,7 +557,7 @@ export function AdminOrders() {
   );
 
   const updateOrder = async (extraPayload: Record<string, unknown> = {}) => {
-    if (!selectedOrder) return;
+    if (!selectedOrder || updating) return;
     if (editingOrderBody && draftItems.length === 0) {
       showToast(isAr ? 'يجب أن يحتوي الطلب على منتج واحد على الأقل.' : 'Order must have at least one item.', 'error');
       return;
@@ -656,7 +657,7 @@ export function AdminOrders() {
   };
 
   const handleConfirmDeleteOrder = async () => {
-    if (!deleteTargetOrder || !canDelete) return;
+    if (!deleteTargetOrder || !canDelete || deleting) return;
     const incomplete = isOrderIncomplete(deleteTargetOrder);
     if (!incomplete && !confirmTestDelete) return;
     setDeleting(true);
@@ -1968,7 +1969,7 @@ export function AdminOrders() {
                       type="text"
                       value={draftVoiceNote}
                       onChange={(e) => setDraftVoiceNote(e.target.value)}
-                      placeholder={isAr ? 'ملاحظة الصوت (مثال: مقطع 20 ثانية بصوت الأب)...' : 'Voice clip details...'}
+                      placeholder={isAr ? 'ملاحظة الصوت (بحد أقصى 10 ثواني — مثال: تهنئة بصوت الأب)...' : 'Voice clip details (10 seconds max)...'}
                       className="h-9 px-3 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950"
                     />
                   </div>

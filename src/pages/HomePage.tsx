@@ -269,12 +269,12 @@ export function HomePage() {
           lang === 'ar'
             ? [
                 { num: '01', label: 'أرسل صورتك على واتساب' },
-                { num: '02', label: 'أرسل الصوت الذي تختاره' },
+                { num: '02', label: 'أرسل تسجيلك الصوتي (10 ثواني)' },
                 { num: '03', label: 'استلمه خلال 8 إلى 10 أيام' },
               ]
             : [
                 { num: '01', label: 'Send Your Photo' },
-                { num: '02', label: 'Send Your Voice Note' },
+                { num: '02', label: 'Send Voice Note (10 sec max)' },
                 { num: '03', label: 'Delivered in 8 to 10 Days' },
               ];
 

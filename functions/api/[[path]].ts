@@ -965,8 +965,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const city = String(body.city || '').trim().slice(0, 100);
       const address = String(body.address || '').trim().slice(0, 400);
       const notes = String(body.notes || '').trim().slice(0, 1000);
-      const paymentMethod =
-        body.paymentMethod === 'instapay' ? 'instapay' : body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
+      const paymentMethod = body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
       const paymentPlan = body.paymentPlan === 'full_100' ? 'full_100' : 'deposit_50';
       const transactionRef = body.transactionRef ? String(body.transactionRef).trim().slice(0, 120) : null;
       const rawPaymentProofUrl = body.paymentProofUrl ? String(body.paymentProofUrl).trim() : null;
@@ -983,9 +982,6 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       }
       if (itemsInput.length === 0 || itemsInput.length > 50) {
         return jsonResponse({ error: itemsInput.length === 0 ? 'Your cart is empty.' : 'Too many items in a single order.' }, 400);
-      }
-      if (paymentMethod === 'instapay' && !transactionRef && !paymentProofUrl) {
-        return jsonResponse({ error: 'Please enter the InstaPay transaction reference or upload transfer proof.' }, 400);
       }
       if (paymentProofUrl && !isSafePaymentProofValue(paymentProofUrl)) {
         return jsonResponse({ error: 'Invalid payment proof URL.' }, 400);
@@ -1043,10 +1039,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           : null;
 
       const settings = await getStoreSettings(db);
-      if (paymentMethod === 'instapay' && !settings.payment.instapayEnabled) {
-        return jsonResponse({ error: 'InstaPay payment is currently disabled.' }, 400);
-      }
-      if (paymentMethod === 'whatsapp' && !settings.payment.whatsappEnabled) {
+      if (!settings.payment.whatsappEnabled) {
         return jsonResponse({ error: 'WhatsApp ordering is currently disabled.' }, 400);
       }
 
@@ -1284,8 +1277,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
       const randSuffix = String(Math.floor(10 + Math.random() * 90));
       const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}${randSuffix}`;
-      const paymentStatus: PaymentStatus = paymentMethod === 'instapay' ? 'pending_verification' : 'pending';
-      const orderStatus: OrderStatus = paymentMethod === 'instapay' ? 'payment_pending_verification' : 'new';
+      const paymentStatus: PaymentStatus = 'pending';
+      const orderStatus: OrderStatus = 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
 
       let orderId: number;
@@ -2425,8 +2418,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
     const productIdMatch = pathname.match(/^\/api\/admin\/products\/(\d+)$/);
     if (productIdMatch) {
-      const reqPerm = method === 'DELETE' ? 'products.delete' : 'products.edit';
-      const auth = await authenticateAdminRequest(request, env, db, reqPerm);
+      const auth = await authenticateAdminRequest(
+        request,
+        env,
+        db,
+        method === 'DELETE' ? 'products.delete' : ['products.edit', 'products.edit_cost']
+      );
       if ('error' in auth) return auth.error;
       const id = Number(productIdMatch[1]);
 
@@ -2435,6 +2432,54 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         if (!existing) return jsonResponse({ error: 'Product not found.' }, 404);
 
         const b = await readJsonBody(request);
+        const canEditProduct = hasPermission(auth.user.permissions, 'products.edit');
+        const canEditCost = hasPermission(auth.user.permissions, 'products.edit_cost');
+
+        if (!canEditProduct) {
+          const nonCostChanged =
+            (b.name !== undefined && String(b.name).trim() !== String(existing.name)) ||
+            (b.sku !== undefined && String(b.sku).trim() !== String(existing.sku)) ||
+            (b.slug !== undefined && slugify(String(b.slug)) !== String(existing.slug)) ||
+            (b.category_id !== undefined && (b.category_id ? Number(b.category_id) : null) !== (existing.category_id ?? null)) ||
+            (b.short_description !== undefined && String(b.short_description) !== String(existing.short_description || '')) ||
+            (b.full_description !== undefined && String(b.full_description) !== String(existing.full_description || '')) ||
+            (b.regular_price !== undefined && Number(b.regular_price) !== Number(existing.regular_price)) ||
+            (b.sale_price !== undefined &&
+              (b.sale_price !== null && b.sale_price !== '' ? Number(b.sale_price) : null) !==
+                (existing.sale_price ?? null)) ||
+            (b.stock_quantity !== undefined && Math.max(0, Math.floor(Number(b.stock_quantity))) !== Number(existing.stock_quantity)) ||
+            (b.low_stock_threshold !== undefined &&
+              Math.max(0, Math.floor(Number(b.low_stock_threshold))) !== Number(existing.low_stock_threshold)) ||
+            (b.status !== undefined && String(b.status) !== String(existing.status)) ||
+            (b.main_image !== undefined && String(b.main_image).trim() !== String(existing.main_image || '')) ||
+            Array.isArray(b.images) ||
+            Array.isArray(b.variants);
+          if (nonCostChanged) {
+            return jsonResponse(
+              { error: 'Permission denied: products.edit is required to modify product details outside cost price.' },
+              403
+            );
+          }
+          if (canEditCost && b.cost_price !== undefined) {
+            const parsedCost = b.cost_price !== '' && b.cost_price !== null ? Number(b.cost_price) : 0;
+            if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+              return jsonResponse({ error: 'Valid non-negative cost price is required.' }, 400);
+            }
+            await db
+              .prepare("UPDATE products SET cost_price = ?, updated_at = datetime('now') WHERE id = ?")
+              .bind(parsedCost, id)
+              .run();
+            await logActivity(db, auth.user.id, auth.user.name, 'product_cost_updated', 'product', String(id), `Cost updated for ${String(existing.name)}`);
+          }
+          const updatedCostRow = await db
+            .prepare('SELECT p.*, c.name as category_name, c.slug as category_slug FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?')
+            .bind(id)
+            .first<Record<string, unknown>>();
+          return jsonResponse(
+            redactProductForPermissions((await hydrateProduct(db, updatedCostRow || existing)) as unknown as SharedProduct, auth.user.permissions)
+          );
+        }
+
         const name = String(b.name ?? existing.name).trim();
         const sku = String(b.sku ?? existing.sku).trim();
         const slug = slugify(String(b.slug ?? existing.slug));
@@ -2459,6 +2504,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             : null;
         if (salePrice !== null && (Number.isNaN(salePrice) || salePrice < 0)) {
           return jsonResponse({ error: 'Invalid sale price.' }, 400);
+        }
+        if (salePrice !== null && salePrice > regularPrice) {
+          return jsonResponse({ error: 'Sale price cannot exceed regular price.' }, 400);
         }
 
         const stockQty = Math.max(0, Math.floor(Number(b.stock_quantity ?? existing.stock_quantity)));
@@ -2719,6 +2767,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const status = q.get('status');
       const paymentStatus = q.get('paymentStatus');
       const paymentMethod = q.get('paymentMethod');
+      const voiceStatus = q.get('voiceStatus');
       const refundStatus = q.get('refundStatus');
       const codOnly = q.get('codOnly') === '1';
       const codSettledFilter = q.get('codSettled') || '';
@@ -2755,6 +2804,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (paymentMethod && paymentMethod !== 'all') {
         where.push('payment_method = ?');
         params.push(paymentMethod);
+      }
+      if (voiceStatus && voiceStatus !== 'all') {
+        where.push("COALESCE(voice_status, 'awaiting_audio') = ?");
+        params.push(voiceStatus);
       }
       if (refundStatus && refundStatus !== 'all') {
         where.push("COALESCE(refund_status, 'none') = ?");
@@ -3270,15 +3323,43 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         if (b.cod_settled !== undefined && !hasAnyPermission(auth.user.permissions, ['finance.cod_settle', 'orders.approve_payment'])) {
           return jsonResponse({ error: 'Permission finance.cod_settle is required to mark COD cash as settled.' }, 403);
         }
+        const changingOrderPii =
+          (b.customer_name !== undefined && String(b.customer_name).trim() !== String(existing.customer_name || '')) ||
+          (b.phone !== undefined && String(b.phone).trim() !== String(existing.phone || '')) ||
+          (b.whatsapp !== undefined && String(b.whatsapp).trim() !== String(existing.whatsapp || '')) ||
+          (b.address !== undefined && String(b.address).trim() !== String(existing.address || ''));
+        if (changingOrderPii && !hasPermission(auth.user.permissions, 'orders.customer_pii')) {
+          return jsonResponse({ error: 'Permission orders.customer_pii is required to edit customer contact details.' }, 403);
+        }
         const mutatingOrderCore =
-          b.order_status !== undefined ||
-          b.shipping_carrier !== undefined ||
-          b.tracking_code !== undefined ||
-          b.items !== undefined ||
-          b.shipping_cost !== undefined ||
-          b.discount_amount !== undefined;
+          (b.order_status !== undefined && String(b.order_status) !== String(existing.order_status) && String(b.order_status) !== 'refunded') ||
+          (b.shipping_carrier !== undefined && String(b.shipping_carrier).trim() !== String(existing.shipping_carrier || '')) ||
+          (b.tracking_code !== undefined && String(b.tracking_code).trim() !== String(existing.tracking_code || '')) ||
+          (b.tracking_note !== undefined && String(b.tracking_note).trim() !== String(existing.tracking_note || '')) ||
+          (b.voice_status !== undefined && String(b.voice_status) !== String(existing.voice_status || 'awaiting_audio')) ||
+          (b.voice_note !== undefined && String(b.voice_note).trim() !== String(existing.voice_note || '')) ||
+          Array.isArray(b.items) ||
+          (b.shipping_cost !== undefined && Number(b.shipping_cost) !== Number(existing.shipping_cost || 0)) ||
+          (b.discount_amount !== undefined && Number(b.discount_amount) !== Number(existing.discount_amount || 0)) ||
+          (b.payment_method !== undefined && String(b.payment_method).trim() !== String(existing.payment_method || '')) ||
+          (b.payment_method_label !== undefined && String(b.payment_method_label).trim() !== String(existing.payment_method_label || '')) ||
+          (b.payment_plan !== undefined && String(b.payment_plan) !== String(existing.payment_plan || 'deposit_50')) ||
+          (b.amount_due_now !== undefined && b.amount_due_now !== '' && Number(b.amount_due_now) !== Number(existing.amount_due_now ?? 0)) ||
+          (b.transaction_ref !== undefined && String(b.transaction_ref || '').trim() !== String(existing.transaction_ref || '')) ||
+          (b.order_source !== undefined && String(b.order_source) !== String(existing.order_source || 'website')) ||
+          (b.governorate !== undefined && String(b.governorate).trim() !== String(existing.governorate || '')) ||
+          (b.city !== undefined && String(b.city).trim() !== String(existing.city || '')) ||
+          (b.notes !== undefined && String(b.notes).trim() !== String(existing.notes || '')) ||
+          changingOrderPii;
         if (mutatingOrderCore && !reqPaymentAction && !wantsRefund && !hasPermission(auth.user.permissions, 'orders.edit')) {
-          return jsonResponse({ error: 'Permission orders.edit is required to modify order status or details.' }, 403);
+          return jsonResponse({ error: 'Permission orders.edit is required to modify order status, items, or details.' }, 403);
+        }
+        if (
+          b.internal_notes !== undefined &&
+          String(b.internal_notes) !== String(existing.internal_notes || '') &&
+          !hasAnyPermission(auth.user.permissions, ['orders.internal_notes', 'orders.edit'])
+        ) {
+          return jsonResponse({ error: 'Permission orders.internal_notes is required to edit internal notes.' }, 403);
         }
         if (b.expected_updated_at !== undefined && b.expected_updated_at !== null && String(b.expected_updated_at).trim()) {
           if (String(b.expected_updated_at).trim() !== String(existing.updated_at || '').trim()) {
@@ -4964,12 +5045,35 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
       const current = await getStoreSettings(db);
       const incoming = (await readJsonBody(request)) as Partial<StoreSettings>;
+      const canEditGeneral = hasPermission(auth.user.permissions, 'settings.edit');
       const canEditPaymentConfig = hasPermission(auth.user.permissions, 'settings.payment_config');
 
       if (incoming.payment && !canEditPaymentConfig) {
         const paymentChanged = JSON.stringify({ ...current.payment, ...incoming.payment }) !== JSON.stringify(current.payment);
         if (paymentChanged) {
           return jsonResponse({ error: 'Permission settings.payment_config is required to modify payment accounts and checkout payment settings.' }, 403);
+        }
+      }
+
+      if (!canEditGeneral) {
+        const generalChanged =
+          incoming.general !== undefined &&
+          JSON.stringify({ ...current.general, ...incoming.general }) !== JSON.stringify(current.general);
+        const shippingChanged =
+          incoming.shipping !== undefined &&
+          JSON.stringify({
+            ...current.shipping,
+            ...incoming.shipping,
+            governorateRates: incoming.shipping.governorateRates || current.shipping.governorateRates,
+          }) !== JSON.stringify(current.shipping);
+        const appearanceChanged =
+          incoming.appearance !== undefined &&
+          JSON.stringify({ ...current.appearance, ...incoming.appearance }) !== JSON.stringify(current.appearance);
+        const seoChanged =
+          incoming.seo !== undefined &&
+          JSON.stringify({ ...current.seo, ...incoming.seo }) !== JSON.stringify(current.seo);
+        if (generalChanged || shippingChanged || appearanceChanged || seoChanged) {
+          return jsonResponse({ error: 'Permission settings.edit is required to modify general, shipping, appearance, or SEO settings.' }, 403);
         }
       }
 
@@ -4989,15 +5093,17 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       }
 
       const merged: StoreSettings = {
-        general: { ...current.general, ...(incoming.general || {}) },
+        general: canEditGeneral ? { ...current.general, ...(incoming.general || {}) } : { ...current.general },
         payment: rawPayment,
-        shipping: {
-          ...current.shipping,
-          ...(incoming.shipping || {}),
-          governorateRates: incoming.shipping?.governorateRates || current.shipping.governorateRates,
-        },
-        appearance: { ...current.appearance, ...(incoming.appearance || {}) },
-        seo: { ...current.seo, ...(incoming.seo || {}) },
+        shipping: canEditGeneral
+          ? {
+              ...current.shipping,
+              ...(incoming.shipping || {}),
+              governorateRates: incoming.shipping?.governorateRates || current.shipping.governorateRates,
+            }
+          : current.shipping,
+        appearance: canEditGeneral ? { ...current.appearance, ...(incoming.appearance || {}) } : { ...current.appearance },
+        seo: canEditGeneral ? { ...current.seo, ...(incoming.seo || {}) } : { ...current.seo },
       };
 
       await db

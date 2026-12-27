@@ -778,6 +778,7 @@ export function AdminUsers() {
   };
 
   const executeSaveUser = async (draft: UserDraft) => {
+    if (saving) return;
     setSaving(true);
     try {
       const payload = {
@@ -840,7 +841,8 @@ export function AdminUsers() {
   };
 
   const confirmDeleteUser = async () => {
-    if (!deleteUserTarget) return;
+    if (!deleteUserTarget || saving) return;
+    setSaving(true);
     try {
       await adminFetch(`/api/admin/users/${deleteUserTarget.id}`, { method: 'DELETE' });
       showToast(
@@ -853,6 +855,8 @@ export function AdminUsers() {
       if (canViewAudit) void loadAuditLogs();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to delete user.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -908,6 +912,7 @@ export function AdminUsers() {
   };
 
   const executeSaveRole = async (draft: CustomRoleDraft) => {
+    if (saving) return;
     setSaving(true);
     try {
       const payload = {
@@ -961,7 +966,8 @@ export function AdminUsers() {
   };
 
   const confirmDeleteRole = async () => {
-    if (!deleteRoleTarget) return;
+    if (!deleteRoleTarget || saving) return;
+    setSaving(true);
     try {
       await adminFetch(`/api/admin/roles/${deleteRoleTarget.id}`, { method: 'DELETE' });
       showToast(isAr ? 'تم حذف الدور المخصص.' : `Deleted custom role "${deleteRoleTarget.name}".`);
@@ -970,6 +976,8 @@ export function AdminUsers() {
       if (canViewAudit) void loadAuditLogs();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Cannot delete custom role.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 

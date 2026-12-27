@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Heart, MessageCircle, Mic, Minus, Plus, ShoppingBag, Truck, ZoomIn, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Heart, MessageCircle, Mic, Minus, Plus, ShoppingBag, Truck, ZoomIn, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
@@ -163,6 +163,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   }
 
   const isFlagshipCustom = product.slug === 'custom-your-figurine';
+  const isKeychainProduct = product.category_slug === 'keychains' || /keychain/i.test(product.slug);
   const localizedProduct = getLocalizedProductText(product, lang);
   const localizedCatName = product.category_name
     ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang).name
@@ -217,7 +218,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         `• الإصدار: ${selectedVariant?.option_value || localizedProduct.name}`,
         `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
         ``,
-        `ومعايا الصورة الواضحة والتسجيل الصوتي جاهزين للإرسال دلوقتي.`,
+        `ومعايا الصورة الواضحة والتسجيل الصوتي (حتى 10 ثواني) جاهزين للإرسال دلوقتي.`,
       ].join('\n')
     : [
         `أهلاً بفريق ${storeBrand}،`,
@@ -493,19 +494,19 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </div>
               <p className="text-xs text-neutral-600 leading-relaxed">
                 {lang === 'ar'
-                  ? 'الشكل المصمت المعروض يوضح القالب الفني للمجسم؛ وعند طلبك ننحت عليه ملامحك وملابسك وتفاصيلك بدقة مع صوتك الخاص على القاعدة البلاستيكية الصوتية.'
-                  : 'The solid sculptural form shown represents your blank studio canvas — we hand-sculpt your exact facial likeness, hair, and outfit onto this signature piece with your custom plastic voice base.'}
+                  ? 'الشكل المصمت المعروض يوضح القالب الفني للمجسم؛ وعند طلبك ننحت عليه ملامحك وملابسك وتفاصيلك بدقة مع صوتك الخاص (بحد أقصى 10 ثواني) على القاعدة البلاستيكية الصوتية.'
+                  : 'The solid sculptural form shown represents your blank studio canvas — we hand-sculpt your exact facial likeness, hair, and outfit onto this signature piece with your custom voice recording (up to 10 seconds) inside the plastic audio base.'}
               </p>
               <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2.5 sm:gap-3 pt-2.5 border-t border-neutral-200/90">
                 {(lang === 'ar'
                   ? [
                       { n: '01', label: 'أرسل صورتك على واتساب' },
-                      { n: '02', label: 'أرسل تسجيلك الصوتي' },
+                      { n: '02', label: 'أرسل تسجيلك الصوتي (10 ثواني)' },
                       { n: '03', label: 'نحت يدوي خلال 8–10 أيام' },
                     ]
                   : [
                       { n: '01', label: 'Send Photo on WhatsApp' },
-                      { n: '02', label: 'Send Your Voice Note' },
+                      { n: '02', label: 'Send Voice Note (10s max)' },
                       { n: '03', label: 'Hand-Sculpted in 8–10d' },
                     ]
                 ).map((step) => (
@@ -619,8 +620,18 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
           {/* Minimalist Hairline Trust Details */}
           <div className="border-y border-neutral-200 divide-y divide-neutral-200 text-xs text-neutral-600">
+            {!isKeychainProduct && (
+              <div className="py-3.5 flex items-center gap-3">
+                <Mic className="w-4 h-4 text-[var(--brand-accent)] shrink-0" strokeWidth={1.5} />
+                <span>
+                  {lang === 'ar'
+                    ? 'مدة التسجيل الصوتي المخصص: 10 ثواني فقط.'
+                    : 'Custom voice recording duration: 10 seconds max.'}
+                </span>
+              </div>
+            )}
             <div className="py-3.5 flex items-center gap-3">
-              <Mic className="w-4 h-4 text-[var(--brand-accent)] shrink-0" strokeWidth={1.5} />
+              <Check className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.5} />
               <span>{t('customOrderHint')}</span>
             </div>
             <div className="py-3.5 flex items-center gap-3">

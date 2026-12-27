@@ -215,26 +215,50 @@ export function AdminFinance() {
         if (dateFrom) qs.set('from', dateFrom);
         if (dateTo) qs.set('to', dateTo);
 
-        const [sumRes, ordRes, expRes, incRes] = await Promise.all([
+        const [sumOutcome, ordOutcome, expOutcome, incOutcome] = await Promise.allSettled([
           canFetchSummary
-            ? adminFetch<FinanceSummary>(`/api/admin/finance/summary?${qs.toString()}`).catch(() => null)
+            ? adminFetch<FinanceSummary>(`/api/admin/finance/summary?${qs.toString()}`)
             : Promise.resolve(null),
           canViewOrders
-            ? adminFetch<PaginatedOrdersResponse | Order[]>('/api/admin/orders?limit=500').catch(() => [])
-            : Promise.resolve([]),
+            ? adminFetch<PaginatedOrdersResponse | Order[]>('/api/admin/orders?limit=500')
+            : Promise.resolve([] as Order[]),
           canViewAnyExpenses
-            ? adminFetch<Expense[]>('/api/admin/expenses').catch(() => [])
-            : Promise.resolve([]),
+            ? adminFetch<Expense[]>('/api/admin/expenses')
+            : Promise.resolve([] as Expense[]),
           canRevenue
-            ? adminFetch<FinanceIncome[]>('/api/admin/finance/incomes').catch(() => [])
-            : Promise.resolve([]),
+            ? adminFetch<FinanceIncome[]>('/api/admin/finance/incomes')
+            : Promise.resolve([] as FinanceIncome[]),
         ]);
 
-        setSummary(sumRes);
-        const orderList = Array.isArray(ordRes) ? ordRes : ordRes?.items || [];
-        setOrders(orderList);
-        setExpenses(Array.isArray(expRes) ? expRes : []);
-        setIncomes(Array.isArray(incRes) ? incRes : []);
+        const failedErrors: string[] = [];
+        if (sumOutcome.status === 'fulfilled') setSummary(sumOutcome.value);
+        else failedErrors.push(sumOutcome.reason instanceof Error ? sumOutcome.reason.message : 'Summary failed');
+
+        if (ordOutcome.status === 'fulfilled') {
+          const ordRes = ordOutcome.value;
+          setOrders(Array.isArray(ordRes) ? ordRes : ordRes?.items || []);
+        } else {
+          failedErrors.push(ordOutcome.reason instanceof Error ? ordOutcome.reason.message : 'Orders failed');
+        }
+
+        if (expOutcome.status === 'fulfilled') {
+          setExpenses(Array.isArray(expOutcome.value) ? expOutcome.value : []);
+        } else {
+          failedErrors.push(expOutcome.reason instanceof Error ? expOutcome.reason.message : 'Expenses failed');
+        }
+
+        if (incOutcome.status === 'fulfilled') {
+          setIncomes(Array.isArray(incOutcome.value) ? incOutcome.value : []);
+        } else {
+          failedErrors.push(incOutcome.reason instanceof Error ? incOutcome.reason.message : 'Incomes failed');
+        }
+
+        if (failedErrors.length > 0 && !silent) {
+          showToast(
+            failedErrors[0] || (isAr ? 'تعذر تحميل بعض البيانات المالية.' : 'Failed to load financial data.'),
+            'error'
+          );
+        }
       } catch (err) {
         if (!silent) {
           showToast(
@@ -382,6 +406,8 @@ export function AdminFinance() {
 
   // Expense quick actions
   const toggleExpensePaid = async (exp: Expense) => {
+    if (updatingOrderId !== null) return;
+    setUpdatingOrderId(-exp.id);
     const nextStatus = exp.payment_status === 'pending' ? 'paid' : 'pending';
     try {
       await adminFetch(`/api/admin/expenses/${exp.id}`, {
@@ -397,6 +423,8 @@ export function AdminFinance() {
       await loadAll(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : isAr ? 'فشل تحديث المصروف.' : 'Failed to update expense.', 'error');
+    } finally {
+      setUpdatingOrderId(null);
     }
   };
 
@@ -408,6 +436,8 @@ export function AdminFinance() {
 
   // Other income quick actions
   const markIncomeConfirmed = async (inc: FinanceIncome) => {
+    if (updatingOrderId !== null) return;
+    setUpdatingOrderId(-100000 - inc.id);
     try {
       await adminFetch(`/api/admin/finance/incomes/${inc.id}`, {
         method: 'PUT',
@@ -422,6 +452,8 @@ export function AdminFinance() {
       await loadAll(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : isAr ? 'تعذر تحديث الإيراد.' : 'Failed to update income.', 'error');
+    } finally {
+      setUpdatingOrderId(null);
     }
   };
 

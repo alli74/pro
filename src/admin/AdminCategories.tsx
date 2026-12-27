@@ -44,7 +44,7 @@ export function AdminCategories() {
       const fd = new FormData();
       fd.append('file', file);
       const res = await adminFetch<{ url: string }>('/api/admin/upload', { method: 'POST', body: fd });
-      setEditing({ ...editing, image_url: res.url });
+      setEditing((prev) => (prev ? { ...prev, image_url: res.url } : prev));
       showToast('Category image uploaded.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Image upload failed.', 'error');
@@ -56,7 +56,7 @@ export function AdminCategories() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || saving || uploading) return;
     setSaving(true);
     try {
       if (editing.id) {
@@ -83,7 +83,8 @@ export function AdminCategories() {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || saving) return;
+    setSaving(true);
     try {
       await adminFetch(`/api/admin/categories/${deleteTarget.id}`, { method: 'DELETE' });
       showToast(`Category "${deleteTarget.name}" deleted.`);
@@ -92,6 +93,8 @@ export function AdminCategories() {
       await refreshStore();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -302,11 +305,11 @@ export function AdminCategories() {
               </button>
               <button
                 type="submit"
-                disabled={saving}
-                className="flex-1 sm:flex-none px-5 min-h-[44px] sm:min-h-[40px] rounded-lg font-display font-bold text-xs text-white cursor-pointer"
+                disabled={saving || uploading}
+                className="flex-1 sm:flex-none px-5 min-h-[44px] sm:min-h-[40px] rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
-                {saving ? 'Saving...' : 'Save Category'}
+                {uploading ? 'Uploading...' : saving ? 'Saving...' : 'Save Category'}
               </button>
             </div>
           </form>
@@ -323,17 +326,19 @@ export function AdminCategories() {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setDeleteTarget(null)}
-                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={saving}
                 onClick={confirmDelete}
-                className="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                Confirm Delete
+                {saving ? 'Deleting...' : 'Confirm Delete'}
               </button>
             </div>
           </div>

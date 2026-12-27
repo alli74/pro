@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy, CreditCard, ExternalLink, Image as ImageIcon, Loader2, MessageCircle, Mic, ShieldCheck, ShoppingBag, Tag, Upload, X, ZoomIn } from 'lucide-react';
+import { ChevronDown, MessageCircle, Mic, ShieldCheck, ShoppingBag, Tag } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { MatchedProductThumb } from '../components/MatchedProductThumb';
 import { getGovernorateLabel } from '../i18n';
 import { buildCheckoutCustomerWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
-import { compressTransferProofImage, formatFileSize } from '../utils/imageCompress';
-import { safeExternalHref, safeImageSrc } from '../utils/urlSafety';
-import type { Order, PaymentMethod, PaymentPlan } from '../types';
+import { safeImageSrc } from '../utils/urlSafety';
+import type { Order, PaymentPlan } from '../types';
 
 export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order, whatsappUrl?: string) => void }) {
-  const { cart, cartSubtotal, settings, route, clearCart, refreshStore, showToast, navigate, lang, t, openWhatsappNotice } = useStore();
+  const { cart, cartSubtotal, settings, clearCart, refreshStore, showToast, navigate, lang, t, openWhatsappNotice } = useStore();
 
   const governorates = useMemo(() => {
     const rates = settings?.shipping.governorateRates || { Cairo: 97, Giza: 97, Alexandria: 102 };
@@ -29,50 +28,13 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
 
-  const requestedMethod = useMemo(() => {
-    const qs = route.split('?')[1] || '';
-    return new URLSearchParams(qs).get('method');
-  }, [route]);
-
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() => {
-    if (requestedMethod === 'whatsapp' && settings?.payment.whatsappEnabled !== false) {
-      return 'whatsapp';
-    }
-    return settings?.payment.instapayEnabled !== false ? 'instapay' : 'whatsapp';
-  });
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>('deposit_50');
-  const [transactionRef, setTransactionRef] = useState('');
-  const [proofUrl, setProofUrl] = useState('');
-  const [proofStats, setProofStats] = useState<{
-    originalBytes: number;
-    compressedBytes: number;
-    savingsPercent: number;
-  } | null>(null);
-  const [proofPreviewOpen, setProofPreviewOpen] = useState(false);
-  const [uploadingProof, setUploadingProof] = useState(false);
-  const [copiedNumber, setCopiedNumber] = useState(false);
-  const [copiedHandle, setCopiedHandle] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
 
-  const instapayEnabled = settings?.payment.instapayEnabled !== false;
   const whatsappEnabled = settings?.payment.whatsappEnabled !== false;
-  const noPaymentEnabled = !instapayEnabled && !whatsappEnabled;
-
-  useEffect(() => {
-    if (!proofPreviewOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setProofPreviewOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [proofPreviewOpen]);
+  const noPaymentEnabled = !whatsappEnabled;
 
   useEffect(() => {
     if (governorates.length > 0 && !governorates.includes(governorate)) {
@@ -135,14 +97,6 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
     lastCouponCartSigRef.current = cartSignature;
   }, [cartSignature, appliedCoupon, lang, showToast]);
 
-  useEffect(() => {
-    if (paymentMethod === 'instapay' && !instapayEnabled && whatsappEnabled) {
-      setPaymentMethod('whatsapp');
-    } else if (paymentMethod === 'whatsapp' && !whatsappEnabled && instapayEnabled) {
-      setPaymentMethod('instapay');
-    }
-  }, [instapayEnabled, whatsappEnabled, paymentMethod]);
-
   if (cart.length === 0) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 text-center">
@@ -170,16 +124,6 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const amountDueNow = paymentPlan === 'full_100' ? grandTotal : depositAmount;
   const remainingAmount = Math.max(0, grandTotal - amountDueNow);
 
-  const instapayNumber = settings?.payment.instapayNumber || '01554941515';
-  const instapayOwner = settings?.payment.instapayAccountName || 'أحمد';
-  const instapayHandle = settings?.payment.instapayHandle || 'alii27.9@instapay';
-  const rawInstapayLink = settings?.payment.instapayLink || 'https://ipn.eg/S/alii27.9/instapay/2xMzRS';
-  const safeInstapayLink =
-    safeExternalHref(rawInstapayLink) || 'https://ipn.eg/S/alii27.9/instapay/2xMzRS';
-  const rawInstapayQrUrl =
-    settings?.payment.instapayQrUrl || '/assets/aistudio/photo_2026-11-29_12-15-59_3f97bcb6.jpg';
-  const safeInstapayQrUrl =
-    safeImageSrc(rawInstapayQrUrl) || '/assets/aistudio/photo_2026-11-29_12-15-59_3f97bcb6.jpg';
   const whatsappNumber = (settings?.payment.whatsappNumber || settings?.general.whatsapp || '201554941515').replace(/\D/g, '');
 
   const handleApplyCoupon = async () => {
@@ -205,85 +149,6 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
     }
   };
 
-  const handleProofUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingProof(true);
-    try {
-      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-      const fd = new FormData();
-      let originalBytes = file.size;
-      let compressedBytes = file.size;
-      let savingsPercent = 0;
-
-      if (isPdf) {
-        if (file.size > 5 * 1024 * 1024) {
-          throw new Error(lang === 'ar' ? 'حجم ملف PDF يجب ألا يتجاوز 5 ميجابايت.' : 'PDF receipt exceeds 5MB limit.');
-        }
-        fd.append('file', file, file.name);
-      } else {
-        const compressed = await compressTransferProofImage(file, {
-          maxDimension: 1400,
-          targetMaxBytes: 220 * 1024,
-          maxInputBytes: 25 * 1024 * 1024,
-        });
-        originalBytes = compressed.originalBytes;
-        compressedBytes = compressed.compressedBytes;
-        savingsPercent = compressed.savingsPercent;
-        fd.append('file', compressed.file, compressed.file.name);
-      }
-
-      const res = await apiFetch('/api/store/upload-proof', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed.');
-      setProofUrl(data.url);
-      setProofStats({ originalBytes, compressedBytes, savingsPercent });
-      showToast(
-        isPdf
-          ? lang === 'ar'
-            ? `تم رفع إيصال التحويل (PDF) بنجاح (${formatFileSize(compressedBytes, lang)}).`
-            : `PDF receipt uploaded (${formatFileSize(compressedBytes, lang)}).`
-          : lang === 'ar'
-          ? `تم ضغط ورفع صورة التحويل بنجاح (${formatFileSize(compressedBytes, lang)}).`
-          : `Receipt compressed & uploaded (${formatFileSize(compressedBytes, lang)}).`
-      );
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : lang === 'ar'
-          ? 'تعذر رفع الإيصال، يرجى المحاولة بملف آخر.'
-          : 'Unable to upload receipt.',
-        'error'
-      );
-    } finally {
-      setUploadingProof(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleCopyNumber = async () => {
-    try {
-      await navigator.clipboard.writeText(instapayNumber);
-      setCopiedNumber(true);
-      showToast(t('numberCopiedToast'));
-      setTimeout(() => setCopiedNumber(false), 2500);
-    } catch {
-      showToast(`${t('copyManuallyToast')} ${instapayNumber}`, 'info');
-    }
-  };
-
-  const handleCopyHandle = async () => {
-    try {
-      await navigator.clipboard.writeText(instapayHandle);
-      setCopiedHandle(true);
-      showToast(t('instapayHandleCopiedToast'));
-      setTimeout(() => setCopiedHandle(false), 2500);
-    } catch {
-      showToast(`${t('copyManuallyToast')} ${instapayHandle}`, 'info');
-    }
-  };
-
   const submitOrder = async () => {
     setSubmitting(true);
     try {
@@ -299,10 +164,10 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
           address,
           notes,
           couponCode: appliedCoupon?.code || null,
-          paymentMethod,
+          paymentMethod: 'whatsapp',
           paymentPlan,
-          transactionRef: transactionRef.trim() || null,
-          paymentProofUrl: proofUrl || null,
+          transactionRef: null,
+          paymentProofUrl: null,
           idempotencyKey,
           items: cart.map((i) => ({
             productId: i.productId,
@@ -335,9 +200,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
       clearCart();
       await refreshStore();
       onOrderCreated(createdOrder, waUrl);
-      if (paymentMethod === 'whatsapp') {
-        showToast(t('whatsappOpenHint'), 'info');
-      }
+      showToast(t('whatsappOpenHint'), 'info');
       navigate(`/order-confirmation/${encodeURIComponent(createdOrder.order_number)}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Checkout failed.', 'error');
@@ -351,37 +214,21 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
     if (noPaymentEnabled) {
       showToast(
         lang === 'ar'
-          ? 'طرق الدفع غير مفعلة حاليًا. يرجى التواصل مع خدمة العملاء.'
-          : 'Checkout payment methods are temporarily unavailable.',
+          ? 'استقبال الطلبات عبر واتساب متوقف مؤقتًا. يرجى التواصل مع خدمة العملاء.'
+          : 'WhatsApp ordering is temporarily unavailable.',
         'error'
       );
       return;
     }
-    if (uploadingProof) {
-      showToast(
-        lang === 'ar' ? 'انتظر لحظة حتى يكتمل رفع صورة التحويل...' : 'Please wait for the receipt upload to finish...',
-        'info'
-      );
-      return;
-    }
-    if (paymentMethod === 'instapay' && !transactionRef.trim() && !proofUrl) {
-      showToast(t('enterInstapayRefError'), 'error');
-      return;
-    }
 
-    if (paymentMethod === 'whatsapp') {
-      openWhatsappNotice({
-        totalAmount: grandTotal,
-        paymentPlan,
-        confirmLabel: t('customNoticeConfirmOrder'),
-        onConfirm: () => {
-          void submitOrder();
-        },
-      });
-      return;
-    }
-
-    await submitOrder();
+    openWhatsappNotice({
+      totalAmount: grandTotal,
+      paymentPlan,
+      confirmLabel: t('customNoticeConfirmOrder'),
+      onConfirm: () => {
+        void submitOrder();
+      },
+    });
   };
 
   const inputClass =
@@ -571,52 +418,30 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
             </div>
           </section>
 
-          {/* Payment Method Selection */}
+          {/* WhatsApp Confirmation & Payment Plan */}
           <section className="p-4 sm:p-6 lg:p-7 rounded-none border border-neutral-200 bg-white space-y-5">
             <h2 className="text-xs uppercase tracking-[0.18em] font-semibold text-[#111111]">{t('step2Title')}</h2>
 
-            <div className="grid sm:grid-cols-2 gap-3">
-              {instapayEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('instapay')}
-                  className={`p-4 min-h-[60px] rounded-none border text-start transition-colors cursor-pointer flex items-start gap-3 ${
-                    paymentMethod === 'instapay'
-                      ? 'border-[#111111] bg-[#F7F8FA]'
-                      : 'border-neutral-200 bg-white hover:border-neutral-400'
-                  }`}
-                >
-                  <CreditCard className="w-4 h-4 text-[#111111] mt-0.5 shrink-0" strokeWidth={1.5} />
-                  <div>
-                    <p className="font-semibold text-sm text-[#111111]">{t('instapayTitle')}</p>
-                    <p className="text-xs text-neutral-500 mt-0.5">{t('instapaySub')}</p>
-                  </div>
-                </button>
-              )}
-
-              {whatsappEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('whatsapp')}
-                  className={`p-4 rounded-none border text-start transition-colors cursor-pointer flex items-start gap-3 ${
-                    paymentMethod === 'whatsapp'
-                      ? 'border-[#111111] bg-[#F7F8FA]'
-                      : 'border-neutral-200 bg-white hover:border-neutral-400'
-                  }`}
-                >
-                  <MessageCircle className="w-4 h-4 text-[#111111] mt-0.5 shrink-0" strokeWidth={1.5} />
-                  <div>
-                    <p className="font-semibold text-sm text-[#111111]">{t('whatsappOrderTitle')}</p>
-                    <p className="text-xs text-neutral-500 mt-0.5">{t('whatsappOrderSub')}</p>
-                  </div>
-                </button>
-              )}
-            </div>
-            {noPaymentEnabled && (
+            {whatsappEnabled ? (
+              <div className="p-4 sm:p-5 rounded-none bg-[#F7F8FA] border border-[#111111] flex items-start gap-3.5">
+                <div className="w-10 h-10 bg-[#111111] text-white flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-4 h-4" strokeWidth={1.6} />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold text-sm text-[#111111]">{t('whatsappMethodTitle')}</p>
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    {t('whatsappMethodDesc')}
+                  </p>
+                  <p dir="ltr" className="text-xs font-mono font-semibold text-[#111111] pt-0.5 tabular-nums inline-block">
+                    WhatsApp: {settings?.general.phone || settings?.payment.whatsappNumber || '01554941515'}
+                  </p>
+                </div>
+              </div>
+            ) : (
               <div className="p-4 border border-amber-200 bg-amber-50 text-xs text-amber-800">
                 {lang === 'ar'
-                  ? 'لا توجد وسيلة دفع مفعّلة حاليًا من إعدادات المتجر.'
-                  : 'No payment methods are currently enabled in Store Settings.'}
+                  ? 'الطلب عبر واتساب متوقف مؤقتًا من إعدادات المتجر.'
+                  : 'WhatsApp ordering is currently paused in Store Settings.'}
               </div>
             )}
 
@@ -673,231 +498,6 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
                 </button>
               </div>
             </div>
-
-            {paymentMethod === 'instapay' && instapayEnabled && (
-              <div className="p-4 sm:p-5 rounded-none bg-[#F7F8FA] text-[#111111] border border-neutral-200 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-200">
-                  <div className="space-y-1">
-                    <p className="text-xs text-neutral-500">
-                      {paymentPlan === 'full_100' ? t('paymentPlanFullTitle') : t('instapayDepositOption')}
-                    </p>
-                    <p className="font-editorial text-2xl font-medium text-[var(--brand-accent)] tabular-nums">
-                      {amountDueNow.toLocaleString()} {t('currency')}
-                    </p>
-                    <p className="text-[11px] text-neutral-500 tabular-nums">
-                      {paymentPlan === 'full_100'
-                        ? `${t('customNoticeRemainingLabel')}: ${t('remainingOnDeliveryZero')}`
-                        : `${t('instapayFullTotalOption')}: ${grandTotal.toLocaleString()} ${t('currency')}`}
-                    </p>
-                  </div>
-                  <div className="text-start sm:text-end">
-                    <p className="text-xs text-neutral-500">{t('accountHolderLabel')}</p>
-                    <p className="font-semibold text-base text-[#111111] mt-0.5">{instapayOwner}</p>
-                  </div>
-                </div>
-
-                <div className="p-3.5 sm:p-4 rounded-none bg-white border border-neutral-200 space-y-4">
-                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                    <div className="bg-[#F7F8FA] p-2.5 border border-neutral-200 shrink-0">
-                      <img
-                        src={safeInstapayQrUrl}
-                        alt="InstaPay QR Code"
-                        className="w-32 h-32 sm:w-40 sm:h-40 object-contain"
-                      />
-                    </div>
-
-                    <div className="flex-1 w-full min-w-0 space-y-3 text-center sm:text-start">
-                      <div>
-                        <p className="text-xs font-semibold text-[#111111]">{t('instapayScanOrOpen')}</p>
-                        <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">{t('instapayQrHint')}</p>
-                      </div>
-
-                      <a
-                        href={safeInstapayLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs font-medium text-white transition-colors"
-                      >
-                        <ExternalLink className="w-4 h-4 shrink-0" />
-                        <span>{t('instapayOpenLinkBtn')}</span>
-                      </a>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F7F8FA] border border-neutral-200 text-start">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[11px] text-neutral-500">{t('instapayHandleLabel')}</p>
-                          <p dir="ltr" className="font-mono text-xs sm:text-sm font-medium text-[#111111] truncate mt-0.5">
-                            {instapayHandle}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleCopyHandle}
-                          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-none bg-white border border-neutral-300 hover:border-[#111111] text-[11px] font-medium text-[#111111] cursor-pointer shrink-0 transition-colors"
-                        >
-                          {copiedHandle ? <Check className="w-3.5 h-3.5 text-[#0891B2]" /> : <Copy className="w-3.5 h-3.5 text-neutral-500" />}
-                          <span>{copiedHandle ? t('copied') : t('instapayCopyHandleBtn')}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-neutral-200">
-                    <div className="min-w-0">
-                      <p className="text-xs text-neutral-500">{t('instapayNumberLabel')}</p>
-                      <p dir="ltr" className="font-mono text-base sm:text-lg font-medium tracking-wider text-[#111111] tabular-nums mt-0.5">
-                        {instapayNumber}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleCopyNumber}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs font-medium text-white cursor-pointer shrink-0 transition-colors"
-                    >
-                      {copiedNumber ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedNumber ? t('copied') : t('copyNumber')}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <p className="text-xs text-neutral-600 leading-relaxed break-words">
-                  {paymentPlan === 'full_100' ? t('instapayFullHint') : t('instapayDepositHint')} (
-                  <strong className="text-[#111111]">
-                    {instapayHandle} / {instapayNumber} / {instapayOwner}
-                  </strong>
-                  )
-                </p>
-
-                <div className="grid sm:grid-cols-2 gap-4 pt-1">
-                  <div>
-                    <label className="block text-xs font-medium text-neutral-600 mb-1.5">
-                      {t('transactionRefLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={transactionRef}
-                      onChange={(e) => setTransactionRef(e.target.value)}
-                      placeholder="IPN-482910"
-                      className="w-full min-h-[46px] px-3 rounded-none bg-white border border-neutral-300 text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-neutral-600 mb-1.5">
-                      {t('uploadProofLabel')}
-                    </label>
-                    <label
-                      className={`min-h-[46px] px-3 rounded-none bg-white border border-dashed text-xs font-medium text-[#111111] flex items-center justify-center gap-2 transition-colors ${
-                        uploadingProof
-                          ? 'border-neutral-300 opacity-70 cursor-wait'
-                          : 'border-neutral-400 hover:border-[#111111] cursor-pointer'
-                      }`}
-                    >
-                      {uploadingProof ? (
-                        <Loader2 className="w-4 h-4 text-[var(--brand-accent)] animate-spin shrink-0" />
-                      ) : (
-                        <Upload className="w-4 h-4 text-neutral-500 shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {uploadingProof
-                          ? lang === 'ar'
-                            ? 'جاري ضغط ورفع الصورة...'
-                            : 'Compressing & uploading...'
-                          : proofUrl
-                          ? lang === 'ar'
-                            ? 'تغيير صورة التحويل'
-                            : 'Replace Receipt Image'
-                          : t('chooseImage')}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
-                        disabled={uploadingProof}
-                        className="hidden"
-                        onChange={handleProofUpload}
-                      />
-                    </label>
-                    <p className="text-[10.5px] text-neutral-500 mt-1">
-                      {lang === 'ar'
-                        ? 'يدعم صور JPG / PNG / WEBP وملفات PDF حتى 5 ميجابايت.'
-                        : 'Supports JPG, PNG, WEBP images and PDF receipts up to 5MB.'}
-                    </p>
-                  </div>
-                </div>
-
-                {proofUrl && (
-                  <div className="flex items-center gap-3 p-3 bg-white border border-emerald-200">
-                    {proofUrl.split('?')[0].toLowerCase().endsWith('.pdf') || proofUrl.startsWith('data:application/pdf') ? (
-                      <a
-                        href={proofUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-16 h-16 bg-[#F7F8FA] border border-neutral-200 flex flex-col items-center justify-center shrink-0 text-[10px] font-bold text-[#111111]"
-                      >
-                        <span>PDF</span>
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setProofPreviewOpen(true)}
-                        className="relative w-16 h-16 bg-[#F7F8FA] border border-neutral-200 overflow-hidden shrink-0 group cursor-pointer"
-                        title={lang === 'ar' ? 'اضغط للتكبير' : 'Click to zoom'}
-                      >
-                        <img src={proofUrl} alt="Transfer proof" className="w-full h-full object-contain" />
-                        <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                          <ZoomIn className="w-4 h-4" />
-                        </span>
-                      </button>
-                    )}
-                    <div className="flex-1 min-w-0 text-xs space-y-1">
-                      <p className="font-semibold text-emerald-700 flex items-center gap-1.5">
-                        <Check className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t('proofAttached')}</span>
-                      </p>
-                      {proofStats && (
-                        <p className="text-[11px] text-neutral-500 tabular-nums">
-                          {proofStats.savingsPercent > 5
-                            ? lang === 'ar'
-                              ? `تم تقليل الحجم تلقائياً: ${formatFileSize(proofStats.originalBytes, lang)} ← ${formatFileSize(proofStats.compressedBytes, lang)} (وفرنا ${proofStats.savingsPercent}%)`
-                              : `Auto-optimized: ${formatFileSize(proofStats.originalBytes, lang)} → ${formatFileSize(proofStats.compressedBytes, lang)} (-${proofStats.savingsPercent}%)`
-                            : lang === 'ar'
-                            ? `الحجم النهائي: ${formatFileSize(proofStats.compressedBytes, lang)}`
-                            : `Final size: ${formatFileSize(proofStats.compressedBytes, lang)}`}
-                        </p>
-                      )}
-                      <div className="flex items-center gap-3 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setProofPreviewOpen(true)}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#111111] hover:underline cursor-pointer"
-                        >
-                          <ImageIcon className="w-3 h-3" />
-                          <span>{lang === 'ar' ? 'معاينة الإيصال' : 'Preview'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProofUrl('');
-                            setProofStats(null);
-                          }}
-                          className="text-[11px] text-neutral-500 hover:text-[var(--brand-accent)] underline cursor-pointer"
-                        >
-                          {t('removeBtn')}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {paymentMethod === 'whatsapp' && whatsappEnabled && (
-              <div className="p-5 rounded-none bg-[#F7F8FA] border border-neutral-200 space-y-2 text-sm text-neutral-700">
-                <p className="font-semibold text-[#111111]">{t('whatsappMethodTitle')}</p>
-                <p className="text-xs text-neutral-600 leading-relaxed">
-                  {t('whatsappMethodDesc')} ({settings?.payment.whatsappNumber || settings?.general.phone || '01554941515'})
-                </p>
-              </div>
-            )}
           </section>
         </div>
 
@@ -1024,18 +624,11 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
 
           <button
             type="submit"
-            disabled={submitting || uploadingProof || noPaymentEnabled}
-            className="w-full min-h-[48px] py-3.5 px-6 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs uppercase tracking-[0.16em] font-medium text-white cursor-pointer disabled:opacity-50 transition-studio"
+            disabled={submitting || noPaymentEnabled}
+            className="w-full min-h-[48px] py-3.5 px-6 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] text-xs uppercase tracking-[0.16em] font-medium text-white cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-studio"
           >
-            {uploadingProof
-              ? lang === 'ar'
-                ? 'جاري رفع صورة التحويل...'
-                : 'Uploading receipt...'
-              : submitting
-              ? t('processingOrder')
-              : paymentMethod === 'instapay'
-              ? t('submitInstapayOrder')
-              : t('submitWhatsappOrder')}
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span>{submitting ? t('processingOrder') : t('submitWhatsappOrder')}</span>
           </button>
 
           <div className="flex items-center justify-center gap-2 text-xs text-neutral-500">
@@ -1044,38 +637,6 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
           </div>
         </aside>
       </form>
-
-      {/* In-App Full Receipt Preview Lightbox */}
-      {proofPreviewOpen && proofUrl && (
-        <div
-          className="fixed inset-0 z-[130] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setProofPreviewOpen(false)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="relative max-w-2xl w-full bg-white border border-neutral-200 p-3 sm:p-4 space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
-              <p className="text-xs font-semibold text-[#111111]">
-                {lang === 'ar' ? 'معاينة صورة تحويل InstaPay' : 'InstaPay Transfer Receipt Preview'}
-              </p>
-              <button
-                type="button"
-                onClick={() => setProofPreviewOpen(false)}
-                className="w-11 h-11 flex items-center justify-center border border-neutral-200 text-neutral-600 hover:text-[#111111] cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="max-h-[75dvh] overflow-auto bg-[#F7F8FA] flex items-center justify-center p-2">
-              <img src={proofUrl} alt="InstaPay Transfer Proof" className="max-h-[70dvh] w-auto object-contain" />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

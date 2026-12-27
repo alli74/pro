@@ -101,7 +101,7 @@ export function AdminCustomers() {
   };
 
   const handleSaveCustomerProfile = async () => {
-    if (!selected) return;
+    if (!selected || savingProfile) return;
     setSavingProfile(true);
     try {
       const updated = await adminFetch<Customer>(`/api/admin/customers/${selected.id}`, {

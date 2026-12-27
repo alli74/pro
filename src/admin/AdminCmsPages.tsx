@@ -24,6 +24,7 @@ export function AdminCmsPages() {
   const [activeSlug, setActiveSlug] = useState('about-us');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [newPageOpen, setNewPageOpen] = useState(false);
   const [newSlug, setNewSlug] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -56,23 +57,26 @@ export function AdminCmsPages() {
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || uploading) return;
+    const targetSlug = activeSlug;
+    setUploading(true);
     try {
       const fd = new FormData();
       fd.append('file', file);
       const res = await adminFetch<{ url: string }>('/api/admin/upload', { method: 'POST', body: fd });
-      updateField('hero_image_url', res.url);
+      setPages((prev) => prev.map((p) => (p.slug === targetSlug ? { ...p, hero_image_url: res.url } : p)));
       showToast('Page image uploaded.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Image upload failed.', 'error');
     } finally {
+      setUploading(false);
       e.target.value = '';
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!current) return;
+    if (!current || saving || uploading) return;
     setSaving(true);
     try {
       const saved = await adminFetch<CmsPage>(`/api/admin/cms/${encodeURIComponent(current.slug)}`, {
@@ -91,7 +95,7 @@ export function AdminCmsPages() {
   };
 
   const handleDeletePage = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || saving) return;
     setSaving(true);
     try {
       await adminFetch(`/api/admin/cms/${encodeURIComponent(deleteTarget.slug)}`, { method: 'DELETE' });
@@ -113,6 +117,7 @@ export function AdminCmsPages() {
 
   const handleCreatePage = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const cleanTitle = newTitle.trim();
     const cleanSlug = (newSlug.trim() || cleanTitle)
       .toLowerCase()
@@ -286,12 +291,12 @@ export function AdminCmsPages() {
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    disabled={saving}
-                    className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[42px]"
+                    disabled={saving || uploading}
+                    className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-50 min-h-[42px]"
                     style={{ backgroundColor: 'var(--brand-accent)' }}
                   >
                     <Save className="w-4 h-4" />
-                    <span>{saving ? 'Saving...' : 'Save Page'}</span>
+                    <span>{uploading ? 'Uploading image...' : saving ? 'Saving...' : 'Save Page'}</span>
                   </button>
                 </div>
               )}

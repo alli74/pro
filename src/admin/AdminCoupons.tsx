@@ -115,7 +115,7 @@ export function AdminCoupons() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || saving) return;
 
     const code = editing.code.trim().toUpperCase();
     if (!code) {
@@ -189,6 +189,8 @@ export function AdminCoupons() {
   };
 
   const toggleActive = async (c: Coupon) => {
+    if (saving) return;
+    setSaving(true);
     try {
       const nextActive = c.is_active ? 0 : 1;
       await adminFetch(`/api/admin/coupons/${c.id}`, {
@@ -200,11 +202,14 @@ export function AdminCoupons() {
       await refreshStore();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update coupon status.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || saving) return;
+    setSaving(true);
     try {
       await adminFetch(`/api/admin/coupons/${deleteTarget.id}`, { method: 'DELETE' });
       showToast(`Coupon ${deleteTarget.code} deleted.`);
@@ -213,6 +218,8 @@ export function AdminCoupons() {
       await refreshStore();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to delete coupon.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 

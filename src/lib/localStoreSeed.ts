@@ -54,7 +54,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     tiktok: 'https://tiktok.com',
   },
   payment: {
-    instapayEnabled: true,
+    instapayEnabled: false,
     instapayNumber: '01554941515',
     instapayAccountName: 'أحمد',
     instapayHandle: 'alii27.9@instapay',
@@ -178,7 +178,7 @@ export function createInitialProducts(now: string): Product[] {
       short_description:
         'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
       full_description:
-        'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+        'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية (بحد أقصى 10 ثواني).\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي (10 ثواني فقط) عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
       regular_price: 1950,
       sale_price: 1650,
       stock_quantity: 50,
@@ -210,7 +210,7 @@ export function createInitialProducts(now: string): Product[] {
           id: 25,
           product_id: 13,
           name: 'التخصيص',
-          option_value: 'مجسم بشكلك + صوتك الخاص',
+          option_value: 'مجسم بشكلك + صوتك الخاص (10 ثواني)',
           price_delta: 0,
           stock_quantity: 30,
           sku_suffix: '-VOX',
@@ -219,7 +219,7 @@ export function createInitialProducts(now: string): Product[] {
           id: 26,
           product_id: 13,
           name: 'التخصيص',
-          option_value: 'بشكلك وصوتك + علبة إهداء فاخرة',
+          option_value: 'بشكلك وصوتك (10 ثواني) + علبة إهداء فاخرة',
           price_delta: 250,
           stock_quantity: 20,
           sku_suffix: '-LUX',
@@ -229,6 +229,7 @@ export function createInitialProducts(now: string): Product[] {
         { label: 'الارتفاع', value: '21 سم شامل القاعدة' },
         { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
         { label: 'القاعدة', value: 'قاعدة بلاستيكية متينة بسماعة مدمجة وزر تشغيل' },
+        { label: 'مدة التسجيل الصوتي', value: '10 ثواني فقط' },
         { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
       ],
       dimensions: '21 × 10.5 سم',
@@ -1022,7 +1023,7 @@ export function createInitialHomepageSections(now: string): HomepageSection[] {
       section_key: 'hero',
       title: 'اصنع مجسمك الخاص بالصوت الذي تختاره',
       subtitle:
-        'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
+        'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي (10 ثواني فقط) على واتساب، وسنصنعه خصيصًا لك.',
       content: {
         imageUrl: FIGURINE_IMAGES.customBlankHero,
         primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
@@ -1114,15 +1115,15 @@ export function createInitialHomepageSections(now: string): HomepageSection[] {
           },
           {
             title: 'قاعدة بلاستيكية بالصوت',
-            description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.',
+            description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص (حتى 10 ثواني).',
           },
           {
             title: 'تُصنع خصيصًا لك',
             description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.',
           },
           {
-            title: 'تأكيد سهل وسريع',
-            description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.',
+            title: 'تأكيد ودفع سهل عبر واتساب',
+            description: 'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.',
           },
         ],
       },
@@ -1173,7 +1174,7 @@ export function createInitialCmsPages(now: string): CmsPage[] {
       slug: 'terms-conditions',
       title: 'الشروط والأحكام',
       subtitle: 'شروط الطلب والتصنيع والدفع.',
-      body_markdown: `جميع الأسعار بالجنيه المصري. يبدأ تصنيع القطع المخصصة بعد تأكيد ديبوزيت 50% أو سداد كامل المبلغ.`,
+      body_markdown: `جميع الأسعار بالجنيه المصري. لا يوجد دفع إلكتروني داخل الموقع؛ يبدأ تصنيع القطع المخصصة بعد تأكيد الطلب وترتيب ديبوزيت 50% أو سداد كامل المبلغ مباشرة عبر واتساب.`,
       hero_image_url: '',
       updated_at: now,
     },

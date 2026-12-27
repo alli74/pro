@@ -44,7 +44,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     tiktok: 'https://tiktok.com',
   },
   payment: {
-    instapayEnabled: true,
+    instapayEnabled: false,
     instapayNumber: '01554941515',
     instapayAccountName: 'أحمد',
     instapayHandle: 'alii27.9@instapay',
@@ -534,7 +534,7 @@ async function ensureBrandFullParityV3(db: D1Database): Promise<void> {
               { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
               { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
               { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
-              { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
+              { title: 'تأكيد ودفع سهل عبر واتساب', description: 'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.' },
             ],
           })
         ),
@@ -1132,6 +1132,22 @@ async function ensurePlasticBaseCopyV7(db: D1Database): Promise<void> {
         ),
       db
         .prepare(
+          `UPDATE homepage_sections
+           SET content_json = REPLACE(
+             REPLACE(content_json, 'تأكيد سهل وسريع', 'تأكيد ودفع سهل عبر واتساب'),
+             'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.',
+             'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.'
+           ), updated_at = datetime('now')
+           WHERE section_key = 'why_13playx' AND content_json LIKE '%إنستاباي%'`
+        ),
+      db
+        .prepare(
+          `UPDATE cms_pages
+           SET body_markdown = REPLACE(body_markdown, 'عبر إنستاباي', 'عبر واتساب'), updated_at = datetime('now')
+           WHERE slug = 'terms-conditions' AND body_markdown LIKE '%إنستاباي%'`
+        ),
+      db
+        .prepare(
           `UPDATE cms_pages
            SET body_markdown = ?, updated_at = datetime('now')
            WHERE slug = 'about-us' AND body_markdown LIKE '%خشب%'`
@@ -1181,6 +1197,82 @@ async function ensurePlasticBaseCopyV7(db: D1Database): Promise<void> {
   }
 }
 
+async function ensureWhatsappOnlyCheckoutV1(db: D1Database): Promise<void> {
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET content_json = REPLACE(
+             REPLACE(content_json, 'تأكيد سهل وسريع', 'تأكيد ودفع سهل عبر واتساب'),
+             'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.',
+             'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.'
+           ), updated_at = datetime('now')
+           WHERE section_key = 'why_13playx' AND content_json LIKE '%إنستاباي%'`
+        ),
+      db
+        .prepare(
+          `UPDATE cms_pages
+           SET body_markdown = REPLACE(body_markdown, 'عبر إنستاباي', 'عبر واتساب'), updated_at = datetime('now')
+           WHERE slug = 'terms-conditions' AND body_markdown LIKE '%إنستاباي%'`
+        ),
+    ]);
+
+    const settingsRow = await db
+      .prepare("SELECT value_json FROM store_settings WHERE key = 'store_settings'")
+      .first<{ value_json: string }>();
+    if (settingsRow?.value_json) {
+      try {
+        const parsed = JSON.parse(settingsRow.value_json) as Partial<StoreSettings>;
+        if (parsed.payment && parsed.payment.instapayEnabled !== false) {
+          parsed.payment.instapayEnabled = false;
+          await db
+            .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, datetime('now'))")
+            .bind(JSON.stringify(parsed))
+            .run();
+        }
+      } catch {
+        // Keep existing settings on parse error
+      }
+    }
+
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('whatsapp_only_checkout_v1', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal WhatsApp-only checkout migration guard
+  }
+}
+
+async function ensureVoiceDuration10sV1(db: D1Database): Promise<void> {
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET subtitle = 'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي (10 ثواني فقط) على واتساب، وسنصنعه خصيصًا لك.', updated_at = datetime('now')
+           WHERE section_key = 'hero' AND subtitle = 'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.'`
+        ),
+      db
+        .prepare(
+          `UPDATE homepage_sections
+           SET content_json = REPLACE(
+             content_json,
+             'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.',
+             'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص (حتى 10 ثواني).'
+           ), updated_at = datetime('now')
+           WHERE section_key = 'why_13playx' AND content_json LIKE '%اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.%'`
+        ),
+    ]);
+
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('voice_duration_10s_v1', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal 10-second voice copy migration guard
+  }
+}
+
 async function runSchemaAndSeed(db: D1Database): Promise<void> {
   // Fast check: if media_chunks and store_settings already exist and settings are seeded, skip DDL
   try {
@@ -1189,7 +1281,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1216,6 +1308,12 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('plastic_base_copy_v7')) {
           await ensurePlasticBaseCopyV7(db);
+        }
+        if (!keys.has('whatsapp_only_checkout_v1')) {
+          await ensureWhatsappOnlyCheckoutV1(db);
+        }
+        if (!keys.has('voice_duration_10s_v1')) {
+          await ensureVoiceDuration10sV1(db);
         }
         if (!keys.has('reviews_schema_v2')) {
           await ensureReviewsSchemaUpgrade(db);
@@ -1778,7 +1876,7 @@ async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
            WHERE slug = 'terms-conditions' AND body_markdown LIKE '%نموذج تجريبي%'`
         )
         .bind(
-          `جميع الأسعار في متجر 2b SAYS معروضة بالجنيه المصري. يبدأ تجهيز المجسمات المخصصة بالصوت بعد تأكيد ديبوزيت 50% أو كامل المبلغ عبر إنستاباي.\n\nيتم تحديث المخزون تلقائيًا مع كل طلب مؤكد.`
+          `جميع الأسعار في متجر 2b SAYS معروضة بالجنيه المصري. لا يوجد دفع إلكتروني داخل الموقع؛ يبدأ تجهيز المجسمات المخصصة بالصوت بعد تأكيد الطلب وترتيب ديبوزيت 50% أو كامل المبلغ عبر واتساب.\n\nيتم تحديث المخزون تلقائيًا مع كل طلب مؤكد.`
         ),
       db
         .prepare(
@@ -2149,7 +2247,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         shortDesc:
           'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
         fullDesc:
-          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+          'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية (بحد أقصى 10 ثواني).\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي (10 ثواني فقط) عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
         regularPrice: 1950,
         salePrice: 1650,
         stock: 50,
@@ -2163,6 +2261,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
           { label: 'الارتفاع', value: '21 سم شامل القاعدة' },
           { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
           { label: 'القاعدة', value: 'قاعدة بلاستيكية متينة بسماعة مدمجة وزر تشغيل' },
+          { label: 'مدة التسجيل الصوتي', value: '10 ثواني فقط' },
           { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
         ],
         dimensions: '21 × 10.5 سم',
@@ -2172,8 +2271,8 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         salesCount: 240,
         viewsCount: 1450,
         variants: [
-          { name: 'التخصيص', option_value: 'مجسم بشكلك + صوتك الخاص', price_delta: 0, stock_quantity: 30, sku_suffix: '-VOX' },
-          { name: 'التخصيص', option_value: 'بشكلك وصوتك + علبة إهداء فاخرة', price_delta: 250, stock_quantity: 20, sku_suffix: '-LUX' },
+          { name: 'التخصيص', option_value: 'مجسم بشكلك + صوتك الخاص (10 ثواني)', price_delta: 0, stock_quantity: 30, sku_suffix: '-VOX' },
+          { name: 'التخصيص', option_value: 'بشكلك وصوتك (10 ثواني) + علبة إهداء فاخرة', price_delta: 250, stock_quantity: 20, sku_suffix: '-LUX' },
         ],
       },
       {
@@ -2652,7 +2751,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         .bind(
           'hero',
           'اصنع مجسمك الخاص بالصوت الذي تختاره',
-          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
+          'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي (10 ثواني فقط) على واتساب، وسنصنعه خصيصًا لك.',
           JSON.stringify({
             imageUrl: FIGURINE_IMAGES.customBlankHero,
             primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
@@ -2704,9 +2803,9 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
           JSON.stringify({
             items: [
               { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
-              { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
+              { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص (حتى 10 ثواني).' },
               { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
-              { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
+              { title: 'تأكيد ودفع سهل عبر واتساب', description: 'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.' },
             ],
           }),
           8,

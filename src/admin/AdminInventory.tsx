@@ -72,7 +72,7 @@ export function AdminInventory() {
 
   const handleAdjust = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adjusting) return;
+    if (!adjusting || saving) return;
     setSaving(true);
     try {
       await adminFetch('/api/admin/inventory/adjust', {
@@ -231,13 +231,13 @@ export function AdminInventory() {
             <tbody className="divide-y divide-zinc-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-zinc-500">
+                  <td colSpan={6 + (canViewValuation ? 1 : 0) + (canAdjust ? 1 : 0)} className="p-8 text-center text-zinc-500">
                     {isAr ? 'جارٍ تحميل المخزون...' : 'Loading inventory...'}
                   </td>
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-zinc-500">
+                  <td colSpan={6 + (canViewValuation ? 1 : 0) + (canAdjust ? 1 : 0)} className="p-8 text-center text-zinc-500">
                     {isAr ? 'لا توجد منتجات في المخزون.' : 'No products found in inventory.'}
                   </td>
                 </tr>

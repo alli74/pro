@@ -599,9 +599,14 @@ function loadDb(): LocalDatabase {
         }
         if (Array.isArray(parsed.homepageSections)) {
           for (const sec of parsed.homepageSections) {
-            if (sec.section_key === 'hero' && hasWoodCopy(sec.subtitle)) {
+            if (
+              sec.section_key === 'hero' &&
+              (hasWoodCopy(sec.subtitle) ||
+                sec.subtitle ===
+                  'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.')
+            ) {
               sec.subtitle =
-                'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.';
+                'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي (10 ثواني فقط) على واتساب، وسنصنعه خصيصًا لك.';
               migrated = true;
             }
             if (sec.section_key === 'why_13playx' && Array.isArray(sec.content?.items)) {
@@ -610,15 +615,32 @@ function loadDb(): LocalDatabase {
                   item.title = 'قاعدة بلاستيكية بالصوت';
                   migrated = true;
                 }
+                if (item.description === 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.') {
+                  item.description = 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص (حتى 10 ثواني).';
+                  migrated = true;
+                }
+                if (item.description && /إنستاباي|انستاباي|instapay/i.test(item.description)) {
+                  item.title = 'تأكيد ودفع سهل عبر واتساب';
+                  item.description = 'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.';
+                  migrated = true;
+                }
               }
             }
           }
+        }
+        if (parsed.settings?.payment && parsed.settings.payment.instapayEnabled !== false) {
+          parsed.settings.payment.instapayEnabled = false;
+          migrated = true;
         }
         if (Array.isArray(parsed.cmsPages)) {
           for (const page of parsed.cmsPages) {
             if (page.slug === 'about-us' && hasWoodCopy(page.body_markdown)) {
               page.body_markdown =
                 'نبتكر في 2b SAYS مجسمات كوميدية مصرية مرسومة يدويًا على قواعد بلاستيكية صوتية يمكنك تشغيل إفيهات جاهزة عليها أو إضافة صوتك الخاص، إلى جانب تشكيلة ميداليات ثلاثية الأبعاد للأبطال.\n\nتُصنع كل قطعة عند الطلب وتُراجع يدويًا قبل التغليف الواقي والشحن إلى جميع محافظات مصر.';
+              migrated = true;
+            }
+            if (page.slug === 'terms-conditions' && page.body_markdown && /إنستاباي|انستاباي|instapay/i.test(page.body_markdown)) {
+              page.body_markdown = page.body_markdown.replace(/عبر\s*(?:إنستاباي|انستاباي|InstaPay)/gi, 'عبر واتساب');
               migrated = true;
             }
           }
@@ -1519,8 +1541,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       const city = String(body.city || '').trim();
       const address = String(body.address || '').trim();
       const notes = String(body.notes || '').trim();
-      const paymentMethod =
-        body.paymentMethod === 'instapay' ? 'instapay' : body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
+      const paymentMethod = body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
       const paymentPlan = body.paymentPlan === 'full_100' ? 'full_100' : 'deposit_50';
       const transactionRef = body.transactionRef ? String(body.transactionRef).trim() : null;
       const paymentProofUrl = body.paymentProofUrl ? String(body.paymentProofUrl).trim() : null;
@@ -1533,12 +1554,6 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       }
       if (itemsInput.length === 0) {
         return jsonRes({ error: 'Your cart is empty.' }, 400);
-      }
-      if (paymentMethod === 'instapay' && !transactionRef && !paymentProofUrl) {
-        return jsonRes(
-          { error: 'Please enter the InstaPay transaction reference or upload transfer proof.' },
-          400
-        );
       }
       if (
         paymentProofUrl &&
@@ -1556,10 +1571,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       }
 
       const settings = getMergedSettings(db);
-      if (paymentMethod === 'instapay' && !settings.payment.instapayEnabled) {
-        return jsonRes({ error: 'InstaPay payment is currently disabled.' }, 400);
-      }
-      if (paymentMethod === 'whatsapp' && !settings.payment.whatsappEnabled) {
+      if (!settings.payment.whatsappEnabled) {
         return jsonRes({ error: 'WhatsApp ordering is currently disabled.' }, 400);
       }
 
@@ -1665,8 +1677,8 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       }
 
       const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}`;
-      const paymentStatus: PaymentStatus = paymentMethod === 'instapay' ? 'pending_verification' : 'pending';
-      const orderStatus: OrderStatus = paymentMethod === 'instapay' ? 'payment_pending_verification' : 'new';
+      const paymentStatus: PaymentStatus = 'pending';
+      const orderStatus: OrderStatus = 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
       const orderId = db.nextIds.order++;
 
@@ -2646,6 +2658,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const search = q.get('search')?.trim().toLowerCase() || '';
     const status = q.get('status');
     const paymentMethod = q.get('paymentMethod');
+    const voiceStatus = q.get('voiceStatus');
     const dateFrom = q.get('dateFrom');
     const dateTo = q.get('dateTo');
 
@@ -2669,6 +2682,9 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     }
     if (paymentMethod && paymentMethod !== 'all') {
       list = list.filter((o) => o.payment_method === paymentMethod);
+    }
+    if (voiceStatus && voiceStatus !== 'all') {
+      list = list.filter((o) => (o.voice_status || 'awaiting_audio') === voiceStatus);
     }
     if (dateFrom) list = list.filter((o) => o.created_at.slice(0, 10) >= dateFrom);
     if (dateTo) list = list.filter((o) => o.created_at.slice(0, 10) <= dateTo);
@@ -4387,32 +4403,57 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
   return jsonRes({ error: `API route not found: ${method} ${pathname}` }, 404);
 }
 
-let backendModePromise: Promise<'server' | 'local'> | null = null;
+let detectedServerBackend: boolean | null = null;
+let inflightBackendProbe: Promise<'server' | 'local' | 'unreachable'> | null = null;
 
-async function detectBackendMode(): Promise<'server' | 'local'> {
+const KNOWN_SERVER_RUNTIMES = new Set([
+  'express-node',
+  'cloudflare-pages-d1',
+  'cloudflare-pages-missing-db',
+]);
+
+async function detectBackendMode(): Promise<'server' | 'local' | 'unreachable'> {
   if (typeof window === 'undefined') return 'local';
-  if (!backendModePromise) {
-    backendModePromise = (async () => {
+  if (detectedServerBackend === true) return 'server';
+  if (!inflightBackendProbe) {
+    inflightBackendProbe = (async () => {
       try {
         const res = await fetch('/api/health', { cache: 'no-store' });
-        const runtime =
+        const runtimeHeader =
           res.headers.get('X-App-Runtime') ||
           res.headers.get('X-Bimmypo-Runtime') ||
           res.headers.get('X-13PlayX-Runtime');
-        if (
-          runtime === 'express-node' ||
-          runtime === 'cloudflare-pages-d1' ||
-          runtime === 'cloudflare-pages-missing-db'
-        ) {
+        if (runtimeHeader && KNOWN_SERVER_RUNTIMES.has(runtimeHeader)) {
+          detectedServerBackend = true;
           return 'server';
         }
-        return 'local';
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          try {
+            const payload = (await res.clone().json()) as { ok?: boolean; runtime?: string };
+            if (payload && (payload.ok === true || (payload.runtime && KNOWN_SERVER_RUNTIMES.has(payload.runtime)))) {
+              detectedServerBackend = true;
+              return 'server';
+            }
+          } catch {
+            // fall through
+          }
+        }
+        // Only treat as pure static preview when /api/health returns 404 HTML/non-JSON
+        if (res.status === 404 && !contentType.includes('application/json')) {
+          return 'local';
+        }
+        // Transient 5xx / proxy timeout — NEVER cache as local fallback
+        return 'unreachable';
       } catch {
-        return 'local';
+        // Network error / server restarting — NEVER permanently cache local mode
+        return 'unreachable';
+      } finally {
+        inflightBackendProbe = null;
       }
     })();
   }
-  return backendModePromise;
+  return inflightBackendProbe;
 }
 
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
@@ -4420,14 +4461,33 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
   const urlObj = new URL(input, origin);
   if (urlObj.pathname.startsWith('/api/')) {
     const mode = await detectBackendMode();
+    const method = (init?.method || 'GET').toUpperCase();
+    const isMutating = method !== 'GET' && method !== 'HEAD';
+    const isAdminRoute = urlObj.pathname.startsWith('/api/admin/');
+
     if (mode === 'server') {
-      const method = (init?.method || 'GET').toUpperCase();
       const response = await fetch(input, { cache: 'no-store', ...init });
-      if (response.ok && method !== 'GET' && method !== 'HEAD') {
+      if (response.ok && isMutating) {
         broadcastDbChange();
       }
       return response;
     }
+
+    if (mode === 'unreachable') {
+      // Never silently fake a dashboard or write save into localStorage when the real backend is temporarily unreachable
+      if (isMutating || isAdminRoute) {
+        return jsonRes(
+          {
+            error:
+              'Unable to reach the server database. Your changes were NOT saved. Please check your connection and try again.',
+          },
+          503
+        );
+      }
+      // For read-only storefront requests, attempt direct fetch so real errors propagate cleanly
+      return fetch(input, { cache: 'no-store', ...init });
+    }
+
     return handleApiRequest(urlObj, init);
   }
   return fetch(input, init);

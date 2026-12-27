@@ -150,7 +150,7 @@ export const TRANSLATIONS = {
     askWhatsapp: 'استفسر عبر واتساب',
     deliveryEstimateDefault: 'تُصنع خصيصًا وتصلك خلال 8 إلى 10 أيام عمل',
     deliveryWindowLabel: 'مدة التوصيل:',
-    trustVerification: 'دفع آمن عبر إنستاباي أو تأكيد مباشر على واتساب',
+    trustVerification: 'تأكيد الطلب والدفع مباشرة عبر واتساب',
     tabDescription: 'التفاصيل',
     tabSpecs: 'المواصفات',
     tabShipping: 'الشحن والاسترجاع',
@@ -190,11 +190,11 @@ export const TRANSLATIONS = {
     addressPlaceholder: 'الشارع، رقم العمارة، الدور، الشقة',
     notesLabel: 'ملاحظات إضافية (اختياري)',
     notesPlaceholder: 'أوقات التوصيل المفضلة أو علامة مميزة',
-    step2Title: '2. طريقة الدفع',
+    step2Title: '2. التأكيد والدفع عبر واتساب',
     instapayTitle: 'تحويل إنستاباي (InstaPay)',
     instapaySub: 'حوّل المبلغ وارفع صورة الإيصال للمراجعة',
-    whatsappOrderTitle: 'الطلب عبر واتساب',
-    whatsappOrderSub: 'إرسال تفاصيل الطلب مباشرة على واتساب',
+    whatsappOrderTitle: 'الطلب والدفع عبر واتساب',
+    whatsappOrderSub: 'إرسال تفاصيل الطلب وترتيب الدفع مباشرة على واتساب',
     transferExactAmount: 'المبلغ المطلوب تحويله عبر إنستاباي',
     accountHolderLabel: 'اسم صاحب الحساب',
     instapayNumberLabel: 'رقم الهاتف المسجل على إنستاباي',
@@ -211,8 +211,8 @@ export const TRANSLATIONS = {
     proofUploadedToast: 'تم رفع صورة التحويل بنجاح.',
     proofAttached: 'تم إرفاق صورة التحويل',
     removeBtn: 'حذف',
-    whatsappMethodTitle: 'تأكيد الطلب مباشرة عبر واتساب',
-    whatsappMethodDesc: 'عند تأكيد الطلب يُحفظ رقم طلبك في النظام وتُفتح محادثة واتساب برسالة جاهزة تتضمن بياناتك والقطع المختارة والإجمالي.',
+    whatsappMethodTitle: 'الدفع والتأكيد عبر واتساب فقط',
+    whatsappMethodDesc: 'لا يوجد دفع إلكتروني داخل الموقع. عند تأكيد الطلب يُحفظ رقم طلبك في النظام وتُفتح محادثة واتساب برسالة جاهزة لتأكيد تفاصيل الطلب وترتيب الدفع مباشرة مع فريقنا.',
     enterInstapayRefError: 'يرجى إدخال رقم عملية إنستاباي أو رفع صورة التحويل.',
     whatsappOpenHint: 'تم حفظ طلبك. اضغط على زر واتساب لإرسال التفاصيل.',
     orderSummaryTitle: 'ملخص الطلب',
@@ -334,7 +334,7 @@ export const TRANSLATIONS = {
     customNoticePoint1Title: 'تصنيع خاص حسب طلبك',
     customNoticePoint1Desc: 'تُجهز كل قطعة وتُلوّن يدويًا بعناية.',
     customNoticePoint2Title: 'بصوتك الشخصي',
-    customNoticePoint2Desc: 'نضيف تسجيلك الصوتي بصوت واضح داخل القاعدة البلاستيكية الصوتية.',
+    customNoticePoint2Desc: 'نضيف تسجيلك الصوتي (10 ثواني فقط) بصوت واضح داخل القاعدة البلاستيكية الصوتية.',
     customNoticePoint3Title: 'ديبوزيت 50% لبدء التنفيذ',
     customNoticePoint3Desc: 'نصف المبلغ عند التأكيد والباقي عند الاستلام.',
     customNoticeDepositLabel: 'المقدم لبدء الطلب (50%)',
@@ -393,7 +393,7 @@ export const TRANSLATIONS = {
     amountDueNowLabel: 'المطلوب دفعه الآن',
     remainingOnDeliveryZero: 'مدفوع بالكامل',
     instapayFullHint: 'حوّل إجمالي الطلب عبر إنستاباي لبدء التصنيع مباشرة دون أي مبلغ متبقٍ عند الاستلام.',
-    checkoutPaymentPlanNote: 'يمكنك دفع ديبوزيت 50% لبدء التصنيع أو سداد المبلغ كاملًا الآن.',
+    checkoutPaymentPlanNote: 'اختر خطة الدفع المناسبة لك وسيتم ترتيب السداد مباشرة مع فريقنا عبر واتساب.',
     deleteOrderBtn: 'حذف',
     deleteOrderConfirmTitle: 'حذف الطلب نهائيًا (للمالك فقط)',
     deleteIncompleteDesc: 'سيتم حذف هذا الطلب غير المكتمل نهائيًا من النظام وإعادة الكميات إلى المخزون.',
@@ -494,7 +494,7 @@ export const TRANSLATIONS = {
     askWhatsapp: 'Ask on WhatsApp',
     deliveryEstimateDefault: 'Made to order. Delivered in 8 to 10 business days.',
     deliveryWindowLabel: 'Delivery:',
-    trustVerification: 'InstaPay verification or direct WhatsApp support',
+    trustVerification: 'Direct order confirmation and payment via WhatsApp',
     tabDescription: 'Details',
     tabSpecs: 'Specifications',
     tabShipping: 'Shipping & Returns',
@@ -534,11 +534,11 @@ export const TRANSLATIONS = {
     addressPlaceholder: 'Street, building number, floor, apartment',
     notesLabel: 'Delivery Notes (Optional)',
     notesPlaceholder: 'Preferred delivery hours or nearby landmark',
-    step2Title: '2. Payment Method',
+    step2Title: '2. WhatsApp Confirmation & Payment',
     instapayTitle: 'InstaPay Transfer',
     instapaySub: 'Transfer and upload your receipt for confirmation',
-    whatsappOrderTitle: 'WhatsApp Order',
-    whatsappOrderSub: 'Send and confirm your order directly on WhatsApp',
+    whatsappOrderTitle: 'WhatsApp Order & Payment',
+    whatsappOrderSub: 'Send your order and arrange payment directly on WhatsApp',
     transferExactAmount: 'Transfer Amount via InstaPay',
     accountHolderLabel: 'Account Holder',
     instapayNumberLabel: 'InstaPay Phone Number',
@@ -555,8 +555,8 @@ export const TRANSLATIONS = {
     proofUploadedToast: 'Transfer screenshot uploaded.',
     proofAttached: 'Transfer receipt attached',
     removeBtn: 'Remove',
-    whatsappMethodTitle: 'Direct WhatsApp Order Confirmation',
-    whatsappMethodDesc: 'Submitting saves your order number in our system and opens WhatsApp with a prepared summary of your items, address, and total.',
+    whatsappMethodTitle: 'Payment & Confirmation via WhatsApp Only',
+    whatsappMethodDesc: 'There is no online payment on the website. Submitting saves your order number and opens WhatsApp with a prepared summary to confirm your order and arrange payment directly with our team.',
     enterInstapayRefError: 'Enter your InstaPay transaction reference or upload a transfer screenshot.',
     whatsappOpenHint: 'Your order is saved. Select the WhatsApp button to send your details.',
     orderSummaryTitle: 'Order Summary',
@@ -678,7 +678,7 @@ export const TRANSLATIONS = {
     customNoticePoint1Title: 'Crafted Individually',
     customNoticePoint1Desc: 'Each piece is sculpted and hand-painted to order.',
     customNoticePoint2Title: 'Your Voice Inside',
-    customNoticePoint2Desc: 'We load your voice recording cleanly into the plastic speaker base.',
+    customNoticePoint2Desc: 'We load your voice recording (10 seconds max) cleanly into the plastic speaker base.',
     customNoticePoint3Title: '50% Deposit to Begin',
     customNoticePoint3Desc: 'Pay half to start crafting and the rest upon delivery.',
     customNoticeDepositLabel: '50% Deposit Now',
@@ -737,7 +737,7 @@ export const TRANSLATIONS = {
     amountDueNowLabel: 'Amount Due Now',
     remainingOnDeliveryZero: 'Paid in full',
     instapayFullHint: 'Transfer the full order total via InstaPay to begin crafting right away, with nothing due on delivery.',
-    checkoutPaymentPlanNote: 'Pay a 50% deposit to start crafting, or settle the full amount now.',
+    checkoutPaymentPlanNote: 'Choose your preferred payment plan — payment is arranged directly with our team on WhatsApp.',
     deleteOrderBtn: 'Delete',
     deleteOrderConfirmTitle: 'Permanent Order Deletion (Owner Only)',
     deleteIncompleteDesc: 'This incomplete order will be permanently deleted and its reserved stock restored.',
@@ -774,7 +774,7 @@ const SEEDED_EN_SECTIONS: Record<
 > = {
   hero: {
     title: 'Make Your Own Custom Voice Figurine',
-    subtitle: 'Turn your photo into a hand-painted figurine on a plastic speaker base. Send us your photo and voice note on WhatsApp, and we will craft it exclusively for you.',
+    subtitle: 'Turn your photo into a hand-painted figurine on a plastic speaker base. Send us your photo and voice note (10 seconds max) on WhatsApp, and we will craft it exclusively for you.',
     kicker: '2b SAYS CUSTOM STUDIO',
     primaryCtaLabel: 'Send Photo & Voice on WhatsApp',
     secondaryCtaLabel: 'Browse Collection',
@@ -810,9 +810,9 @@ const SEEDED_EN_SECTIONS: Record<
     subtitle: '',
     items: [
       { title: 'Hand-Painted Character', description: 'Sculpted with expressive Egyptian humor and fine studio detailing.' },
-      { title: 'Built-In Plastic Speaker', description: 'Choose classic preloaded lines or record your own personal message.' },
+      { title: 'Built-In Plastic Speaker', description: 'Choose classic preloaded lines or record your own personal message (10 seconds max).' },
       { title: 'Made to Order', description: 'Crafted individually and delivered across Egypt in 8 to 10 business days.' },
-      { title: 'Simple Confirmation', description: 'Start crafting with a 50% deposit via InstaPay or direct WhatsApp ordering.' },
+      { title: 'Simple WhatsApp Ordering', description: 'No on-site payment needed — confirm your order and arrange your 50% deposit directly on WhatsApp.' },
     ],
   },
   newsletter: {
@@ -860,7 +860,7 @@ const SEEDED_EN_PRODUCTS: Record<
     tags: ['El-Meallem Sultan', 'Comedy', 'Mint Tea', 'Gift', 'Trending'],
     variantMap: {
       '-STD': { name: 'Audio', option_value: 'Preloaded comedy lines' },
-      '-VOC': { name: 'Audio', option_value: 'Custom voice recording' },
+      '-VOC': { name: 'Audio', option_value: 'Custom voice recording (10s max)' },
     },
   },
   'tante-ensherah': {
@@ -878,7 +878,7 @@ const SEEDED_EN_PRODUCTS: Record<
     tags: ['Tante Ensherah', 'Comedy', 'Egyptian Home', 'Coffee', 'Viral'],
     variantMap: {
       '-STD': { name: 'Audio', option_value: 'Preloaded comedy lines' },
-      '-VOC': { name: 'Audio', option_value: 'Custom voice recording' },
+      '-VOC': { name: 'Audio', option_value: 'Custom voice recording (10s max)' },
     },
   },
   'el-osta-reda': {
@@ -896,7 +896,7 @@ const SEEDED_EN_PRODUCTS: Record<
     tags: ['El-Osta Reda', 'Trending', 'Comedy', 'Cairo'],
     variantMap: {
       '-STD': { name: 'Audio', option_value: 'Preloaded comedy lines' },
-      '-VOC': { name: 'Audio', option_value: 'Custom voice recording' },
+      '-VOC': { name: 'Audio', option_value: 'Custom voice recording (10s max)' },
     },
   },
   'kimo-trend': {
@@ -914,7 +914,7 @@ const SEEDED_EN_PRODUCTS: Record<
     tags: ['Kimo Trend', 'TikTok', 'Creator', 'Gaming', 'Comedy'],
     variantMap: {
       '-STD': { name: 'Audio', option_value: 'Preloaded trend sounds' },
-      '-VOC': { name: 'Audio', option_value: 'Custom voice recording' },
+      '-VOC': { name: 'Audio', option_value: 'Custom voice recording (10s max)' },
     },
   },
   'sett-el-kol': {
@@ -932,7 +932,7 @@ const SEEDED_EN_PRODUCTS: Record<
     tags: ['El-Hagga Soad', 'Egyptian Mom', 'Slipper', 'Egyptian Home'],
     variantMap: {
       '-STD': { name: 'Audio', option_value: 'Egyptian home comedy lines' },
-      '-VOC': { name: 'Audio', option_value: 'Custom voice recording' },
+      '-VOC': { name: 'Audio', option_value: 'Custom voice recording (10s max)' },
     },
   },
   'el-nigm-el-shaabi': {
@@ -950,7 +950,7 @@ const SEEDED_EN_PRODUCTS: Record<
     tags: ['Hamada Abou El-Dahab', 'Shaabi', 'Wedding', 'Comedy', 'Mic'],
     variantMap: {
       '-STD': { name: 'Audio', option_value: 'Festive comedy clips' },
-      '-VOC': { name: 'Audio', option_value: 'Custom voice recording' },
+      '-VOC': { name: 'Audio', option_value: 'Custom voice recording (10s max)' },
     },
   },
   'custom-your-figurine': {
@@ -958,7 +958,7 @@ const SEEDED_EN_PRODUCTS: Record<
     short_description:
       'The 2b SAYS flagship — hand-sculpted and painted in your exact likeness and outfit on a durable plastic voice speaker base.',
     full_description:
-      'The smooth, featureless alabaster silhouette shown represents your bespoke studio canvas. Our sculptors hand-craft your real facial likeness, hairstyle, and outfit onto this signature collector form, mounted on a sleek cylindrical plastic speaker base with a tactile play button holding your personal voice message.\n\nOnce confirmed, simply send us a clear photo and your voice recording on WhatsApp. Every custom piece is individually sculpted, hand-painted, and reviewed before protective delivery within 8 to 10 business days.',
+      'The smooth, featureless alabaster silhouette shown represents your bespoke studio canvas. Our sculptors hand-craft your real facial likeness, hairstyle, and outfit onto this signature collector form, mounted on a sleek cylindrical plastic speaker base with a tactile play button holding your personal voice message (up to 10 seconds).\n\nOnce confirmed, simply send us a clear photo and your 10-second voice recording on WhatsApp. Every custom piece is individually sculpted, hand-painted, and reviewed before protective delivery within 8 to 10 business days.',
     dimensions: '21 × 10.5 cm',
     materials: 'Hand-sculpted fine resin and durable plastic audio base',
     care_info: 'Wipe gently with a soft dry cloth away from moisture and direct heat.',
@@ -966,12 +966,13 @@ const SEEDED_EN_PRODUCTS: Record<
       { label: 'Height', value: '21 cm including base' },
       { label: 'Customization', value: 'Full hand-sculpted likeness & outfit from your photo' },
       { label: 'Base', value: 'Durable plastic with built-in speaker and play button' },
+      { label: 'Voice Duration', value: 'Up to 10 seconds' },
       { label: 'Production Time', value: '8 to 10 business days after photo & voice confirmation' },
     ],
     tags: ['Custom Figurine', 'Your Likeness', 'Bespoke Gift', 'Custom Voice', 'Flagship'],
     variantMap: {
-      '-VOX': { name: 'Edition', option_value: 'Your Likeness + Custom Voice' },
-      '-LUX': { name: 'Edition', option_value: 'Likeness + Voice + Luxury Gift Box' },
+      '-VOX': { name: 'Edition', option_value: 'Your Likeness + Custom Voice (10s max)' },
+      '-LUX': { name: 'Edition', option_value: 'Likeness + Voice (10s) + Luxury Gift Box' },
     },
   },
   'tarab-star-edition': {
@@ -989,7 +990,7 @@ const SEEDED_EN_PRODUCTS: Record<
     tags: ['Negmet El-Tarab', 'Signature', 'Audio Base', 'Luxury Gift'],
     variantMap: {
       '-STD': { name: 'Audio', option_value: 'Preloaded studio audio' },
-      '-VOC': { name: 'Audio', option_value: 'Custom voice recording' },
+      '-VOC': { name: 'Audio', option_value: 'Custom voice recording (10s max)' },
     },
   },
   'batman-3d-keychain': {
@@ -1135,7 +1136,7 @@ const SEEDED_AR_SECTIONS: Record<
   hero: {
     title: 'اصنع مجسمك الخاص بالصوت الذي تختاره',
     subtitle:
-      'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.',
+      'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي (10 ثواني فقط) على واتساب، وسنصنعه خصيصًا لك.',
     kicker: 'استوديو 2b SAYS للتصميم الخاص',
     primaryCtaLabel: 'أرسل صورتك وصوتك على واتساب',
     secondaryCtaLabel: 'تصفح التشكيلة',
@@ -1171,9 +1172,9 @@ const SEEDED_AR_SECTIONS: Record<
     subtitle: '',
     items: [
       { title: 'تفاصيل مرسومة يدويًا', description: 'شخصيات مصرية بلمسة كوميدية وتشطيب استوديو متقن.' },
-      { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.' },
+      { title: 'قاعدة بلاستيكية بالصوت', description: 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص (حتى 10 ثواني).' },
       { title: 'تُصنع خصيصًا لك', description: 'نجهز كل قطعة عند الطلب مع توصيل خلال 8 إلى 10 أيام عمل.' },
-      { title: 'تأكيد سهل وسريع', description: 'ابدأ التنفيذ بديبوزيت 50% عبر إنستاباي أو مباشرة على واتساب.' },
+      { title: 'تأكيد ودفع سهل عبر واتساب', description: 'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.' },
     ],
   },
   newsletter: {
@@ -1236,7 +1237,7 @@ const SEEDED_AR_PRODUCTS: Record<
     tags: ['المعلم سلطان', 'كوميدي', 'شاي بالنعناع', 'هدية', 'تريند'],
     variantMap: {
       '-STD': { name: 'الصوت', option_value: 'إفيهات كوميدية جاهزة' },
-      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص' },
+      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص (10 ثواني)' },
     },
   },
   'tante-ensherah': {
@@ -1254,7 +1255,7 @@ const SEEDED_AR_PRODUCTS: Record<
     tags: ['طنط إنشراح', 'كوميدي', 'البيت المصري', 'قهوة', 'تريند'],
     variantMap: {
       '-STD': { name: 'الصوت', option_value: 'إفيهات كوميدية جاهزة' },
-      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص' },
+      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص (10 ثواني)' },
     },
   },
   'el-osta-reda': {
@@ -1272,7 +1273,7 @@ const SEEDED_AR_PRODUCTS: Record<
     tags: ['الأسطى رضا', 'تريند', 'كوميدي', 'شارع مصري'],
     variantMap: {
       '-STD': { name: 'الصوت', option_value: 'إفيهات كوميدية جاهزة' },
-      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص' },
+      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص (10 ثواني)' },
     },
   },
   'kimo-trend': {
@@ -1290,7 +1291,7 @@ const SEEDED_AR_PRODUCTS: Record<
     tags: ['كيمو تريند', 'تيك توك', 'سوشيال ميديا', 'جيمينج', 'كوميدي'],
     variantMap: {
       '-STD': { name: 'الصوت', option_value: 'إفيهات تريند جاهزة' },
-      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص' },
+      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص (10 ثواني)' },
     },
   },
   'sett-el-kol': {
@@ -1308,7 +1309,7 @@ const SEEDED_AR_PRODUCTS: Record<
     tags: ['الحاجة سعاد', 'ست الكل', 'ماما', 'الشبشب', 'البيت المصري'],
     variantMap: {
       '-STD': { name: 'الصوت', option_value: 'إفيهات البيت المصري' },
-      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص' },
+      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص (10 ثواني)' },
     },
   },
   'el-nigm-el-shaabi': {
@@ -1326,7 +1327,7 @@ const SEEDED_AR_PRODUCTS: Record<
     tags: ['حمادة أبو الدهب', 'فرح شعبي', 'تريند', 'كوميدي', 'مايك'],
     variantMap: {
       '-STD': { name: 'الصوت', option_value: 'إفيهات وأجواء فرح' },
-      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص' },
+      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص (10 ثواني)' },
     },
   },
   'custom-your-figurine': {
@@ -1334,7 +1335,7 @@ const SEEDED_AR_PRODUCTS: Record<
     short_description:
       'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
     full_description:
-      'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية للأبد.\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
+      'النموذج المصمت المعروض يمثّل القالب الفني الفاخر الذي ينحت عليه فنانو استوديو 2b SAYS ملامحك الحقيقية وملابسك وتفاصيلك بدقة عالية، ليقف فوق قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة وزر تشغيل يحفظ صوتك أو رسالتك الصوتية (بحد أقصى 10 ثواني).\n\nبعد تأكيد الطلب، أرسل لنا صورتك الواضحة والتسجيل الصوتي (10 ثواني فقط) عبر واتساب، وسيتولى فريق النحت والتلوين اليدوي تنفيذ مجسمك الفريد ومراجعة تفاصيله قبل الشحن خلال 8 إلى 10 أيام عمل.',
     dimensions: '21 × 10.5 سم',
     materials: 'ريزن فني فاخر مرسوم يدويًا وقاعدة بلاستيكية صوتية متينة',
     care_info: 'يُمسح بلطف بقطعة قماش جافة وناعمة بعيدًا عن الماء والحرارة المباشرة.',
@@ -1342,12 +1343,13 @@ const SEEDED_AR_PRODUCTS: Record<
       { label: 'الارتفاع', value: '21 سم شامل القاعدة' },
       { label: 'التخصيص', value: 'نحت يدوي كامل لملامحك وملابسك من صورتك' },
       { label: 'القاعدة', value: 'قاعدة بلاستيكية متينة بسماعة مدمجة وزر تشغيل' },
+      { label: 'مدة التسجيل الصوتي', value: '10 ثواني فقط' },
       { label: 'مدة التنفيذ', value: '8 إلى 10 أيام عمل بعد إرسال الصورة والصوت' },
     ],
     tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
     variantMap: {
-      '-VOX': { name: 'التخصيص', option_value: 'مجسم بشكلك + صوتك الخاص' },
-      '-LUX': { name: 'التخصيص', option_value: 'بشكلك وصوتك + علبة إهداء فاخرة' },
+      '-VOX': { name: 'التخصيص', option_value: 'مجسم بشكلك + صوتك الخاص (10 ثواني)' },
+      '-LUX': { name: 'التخصيص', option_value: 'بشكلك وصوتك (10 ثواني) + علبة إهداء فاخرة' },
     },
   },
   'tarab-star-edition': {
@@ -1365,7 +1367,7 @@ const SEEDED_AR_PRODUCTS: Record<
     tags: ['نجمة الطرب', 'إصدار خاص', 'قاعدة صوتية', 'هدية فاخرة'],
     variantMap: {
       '-STD': { name: 'الصوت', option_value: 'إصدار الصوت الجاهز' },
-      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص' },
+      '-VOC': { name: 'الصوت', option_value: 'إضافة صوتك الخاص (10 ثواني)' },
     },
   },
   'batman-3d-keychain': {

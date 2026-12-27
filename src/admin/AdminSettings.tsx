@@ -22,6 +22,8 @@ export function AdminSettings() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<SettingsTab>(canAccessSettingsTabs ? 'general' : 'newsletter');
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [deletingSubId, setDeletingSubId] = useState<number | null>(null);
   const [newGovName, setNewGovName] = useState('');
   const [newGovRate, setNewGovRate] = useState('80');
 
@@ -59,7 +61,7 @@ export function AdminSettings() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings || !canSaveActiveTab) return;
+    if (!settings || !canSaveActiveTab || saving || uploading) return;
     setSaving(true);
     try {
       const payload: Partial<StoreSettings> = {};
@@ -70,7 +72,10 @@ export function AdminSettings() {
         payload.seo = settings.seo;
       }
       if (canPaymentConfig) {
-        payload.payment = settings.payment;
+        payload.payment = {
+          ...settings.payment,
+          instapayEnabled: false,
+        };
       }
       const updated = await adminFetch<StoreSettings>('/api/admin/settings', {
         method: 'PUT',
@@ -88,42 +93,51 @@ export function AdminSettings() {
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'logo' | 'og' | 'instapayQr') => {
     const file = e.target.files?.[0];
-    if (!file || !settings) return;
+    if (!file || !settings || uploading) return;
+    setUploading(true);
     try {
       const fd = new FormData();
       fd.append('file', file);
       const res = await adminFetch<{ url: string }>('/api/admin/upload', { method: 'POST', body: fd });
-      if (target === 'logo') {
-        setSettings({ ...settings, general: { ...settings.general, logoUrl: res.url } });
-      } else if (target === 'og') {
-        setSettings({ ...settings, seo: { ...settings.seo, ogImage: res.url } });
-      } else {
-        setSettings({ ...settings, payment: { ...settings.payment, instapayQrUrl: res.url } });
-      }
+      setSettings((prev) => {
+        if (!prev) return prev;
+        if (target === 'logo') {
+          return { ...prev, general: { ...prev.general, logoUrl: res.url } };
+        }
+        if (target === 'og') {
+          return { ...prev, seo: { ...prev.seo, ogImage: res.url } };
+        }
+        return { ...prev, payment: { ...prev.payment, instapayQrUrl: res.url } };
+      });
       showToast('Image uploaded.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
     } finally {
+      setUploading(false);
       e.target.value = '';
     }
   };
 
   const deleteSubscriber = async (id: number) => {
+    if (deletingSubId !== null) return;
+    setDeletingSubId(id);
     try {
       await adminFetch(`/api/admin/newsletter/${id}`, { method: 'DELETE' });
       setSubscribers((prev) => prev.filter((s) => s.id !== id));
       showToast('Subscriber removed.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to remove subscriber.', 'error');
+    } finally {
+      setDeletingSubId(null);
     }
   };
 
   return (
     <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">Store Settings</h1>
+        <h1 className="admin-page-title font-display font-bold text-zinc-950 dark:text-white">Store Settings</h1>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Configure brand identity, InstaPay & WhatsApp, shipping matrix, colors, SEO, and subscribers.
+          Configure brand identity, WhatsApp ordering &amp; payment, shipping matrix, colors, SEO, and subscribers.
         </p>
       </div>
 
@@ -135,7 +149,7 @@ export function AdminSettings() {
               ...(canAccessSettingsTabs
                 ? ([
                     ['general', 'General'],
-                    ['payment', 'Payment (InstaPay / WA)'],
+                    ['payment', 'WhatsApp Ordering'],
                     ['shipping', 'Shipping Matrix'],
                     ['appearance', 'Appearance'],
                     ['seo', 'SEO'],
@@ -355,124 +369,33 @@ export function AdminSettings() {
                 </div>
               )}
               <fieldset disabled={!canPaymentConfig} className="space-y-6 min-w-0">
-                <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
-                <label className="flex items-center gap-2.5 font-semibold text-sm text-zinc-950 dark:text-white cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.payment.instapayEnabled}
-                    onChange={(e) =>
-                      setSettings({ ...settings, payment: { ...settings.payment, instapayEnabled: e.target.checked } })
-                    }
-                  />
-                  <span>Enable InstaPay Manual Transfer Verification</span>
-                </label>
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">InstaPay Phone Number</label>
-                    <input
-                      type="text"
-                      value={settings.payment.instapayNumber}
-                      onChange={(e) =>
-                        setSettings({ ...settings, payment: { ...settings.payment, instapayNumber: e.target.value } })
-                      }
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Account Holder Name</label>
-                    <input
-                      type="text"
-                      value={settings.payment.instapayAccountName}
-                      onChange={(e) =>
-                        setSettings({ ...settings, payment: { ...settings.payment, instapayAccountName: e.target.value } })
-                      }
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">InstaPay Address (IPA)</label>
-                    <input
-                      type="text"
-                      value={settings.payment.instapayHandle ?? 'alii27.9@instapay'}
-                      onChange={(e) =>
-                        setSettings({ ...settings, payment: { ...settings.payment, instapayHandle: e.target.value } })
-                      }
-                      placeholder="username@instapay"
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">InstaPay Direct Payment Link</label>
-                    <input
-                      type="url"
-                      value={settings.payment.instapayLink ?? 'https://ipn.eg/S/alii27.9/instapay/2xMzRS'}
-                      onChange={(e) =>
-                        setSettings({ ...settings, payment: { ...settings.payment, instapayLink: e.target.value } })
-                      }
-                      placeholder="https://ipn.eg/..."
-                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">InstaPay QR Code Image</label>
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                      {(() => {
-                        const qrPreview = safeImageSrc(
-                          settings.payment.instapayQrUrl || '/assets/aistudio/photo_2026-11-29_12-15-59_3f97bcb6.jpg'
-                        );
-                        return qrPreview ? (
-                          <img
-                            src={qrPreview}
-                            alt="InstaPay QR Preview"
-                            className="w-16 h-16 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white p-1 object-contain shrink-0"
-                          />
-                        ) : null;
-                      })()}
-                      <div className="flex-1 flex flex-col sm:flex-row gap-2 min-w-0">
-                        <input
-                          type="text"
-                          value={settings.payment.instapayQrUrl ?? '/assets/aistudio/photo_2026-11-29_12-15-59_3f97bcb6.jpg'}
-                          onChange={(e) =>
-                            setSettings({ ...settings, payment: { ...settings.payment, instapayQrUrl: e.target.value } })
-                          }
-                          className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
-                        />
-                        {canPaymentConfig && (
-                          <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>Upload</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => handleLogoUpload(e, 'instapayQr')}
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                  <p className="text-xs font-bold text-zinc-950 dark:text-white">
+                    WhatsApp-Only Checkout Active
+                  </p>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                    On-site InstaPay payment has been removed from the storefront. Customers submit their order details on the website and complete payment &amp; confirmation directly via WhatsApp.
+                  </p>
                 </div>
-              </div>
 
-              <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
-                <label className="flex items-center gap-2.5 font-semibold text-sm text-zinc-950 dark:text-white cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.payment.whatsappEnabled}
-                    onChange={(e) =>
-                      setSettings({ ...settings, payment: { ...settings.payment, whatsappEnabled: e.target.checked } })
-                    }
-                  />
-                  <span>Enable Direct WhatsApp Ordering</span>
-                </label>
-                <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    WhatsApp Number (International digits, e.g. 201554941515)
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
+                  <label className="flex items-center gap-2.5 font-semibold text-sm text-zinc-950 dark:text-white cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.payment.whatsappEnabled}
+                      onChange={(e) =>
+                        setSettings({ ...settings, payment: { ...settings.payment, whatsappEnabled: e.target.checked } })
+                      }
+                    />
+                    <span>Enable Direct WhatsApp Ordering &amp; Payment</span>
                   </label>
-                  <input
-                    type="text"
-                    value={settings.payment.whatsappNumber}
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      WhatsApp Number (International digits, e.g. 201554941515)
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.payment.whatsappNumber}
                       onChange={(e) =>
                         setSettings({
                           ...settings,
@@ -770,12 +693,12 @@ export function AdminSettings() {
             <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex justify-end">
               <button
                 type="submit"
-                disabled={saving}
-                className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer min-h-[42px]"
+                disabled={saving || uploading}
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-50 min-h-[42px]"
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
                 <Save className="w-4 h-4" />
-                <span>{saving ? 'Saving...' : 'Save Store Settings'}</span>
+                <span>{uploading ? 'Uploading image...' : saving ? 'Saving...' : 'Save Store Settings'}</span>
               </button>
             </div>
           )}

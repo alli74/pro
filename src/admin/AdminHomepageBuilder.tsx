@@ -17,6 +17,7 @@ export function AdminHomepageBuilder() {
   const [sections, setSections] = useState<HomepageSection[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -56,21 +57,31 @@ export function AdminHomepageBuilder() {
 
   const handleImageUpload = async (idx: number, fieldKey: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || uploading) return;
+    const targetSectionId = sections[idx]?.id;
+    setUploading(true);
     try {
       const fd = new FormData();
       fd.append('file', file);
       const res = await adminFetch<{ url: string }>('/api/admin/upload', { method: 'POST', body: fd });
-      updateContent(idx, fieldKey, res.url);
+      setSections((prev) =>
+        prev.map((s, i) =>
+          (targetSectionId !== undefined ? s.id === targetSectionId : i === idx)
+            ? { ...s, content: { ...s.content, [fieldKey]: res.url } }
+            : s
+        )
+      );
       showToast('Banner image uploaded.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Image upload failed.', 'error');
     } finally {
+      setUploading(false);
       e.target.value = '';
     }
   };
 
   const handleSaveAll = async () => {
+    if (saving || uploading || loading) return;
     setSaving(true);
     try {
       const updated = await adminFetch<HomepageSection[]>('/api/admin/homepage', {
@@ -99,13 +110,13 @@ export function AdminHomepageBuilder() {
         {canEdit ? (
           <button
             type="button"
-            disabled={saving || loading}
+            disabled={saving || uploading || loading}
             onClick={handleSaveAll}
             className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display font-bold text-xs text-white cursor-pointer disabled:opacity-50 min-h-[44px]"
             style={{ backgroundColor: 'var(--brand-accent)' }}
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Publishing...' : 'Save & Publish Homepage'}</span>
+            <span>{uploading ? 'Uploading image...' : saving ? 'Publishing...' : 'Save & Publish Homepage'}</span>
           </button>
         ) : (
           <span className="inline-flex items-center px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500">

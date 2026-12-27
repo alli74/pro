@@ -826,9 +826,14 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
               sec.subtitle = sec.subtitle.replace(/13PlayX|bimmypo/gi, '2b SAYS');
               dirty = true;
             }
-            if (sec.section_key === 'hero' && hasWoodCopy(sec.subtitle)) {
+            if (
+              sec.section_key === 'hero' &&
+              (hasWoodCopy(sec.subtitle) ||
+                sec.subtitle ===
+                  'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.')
+            ) {
               sec.subtitle =
-                'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي على واتساب، وسنصنعه خصيصًا لك.';
+                'حوّل صورتك أو صورة من تحب إلى مجسم مرسوم يدويًا على قاعدة بلاستيكية بسماعة مدمجة. أرسل لنا صورتك وتسجيلك الصوتي (10 ثواني فقط) على واتساب، وسنصنعه خصيصًا لك.';
               dirty = true;
             }
             if (sec.section_key === 'why_13playx' && Array.isArray(sec.content?.items)) {
@@ -837,7 +842,28 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
                   item.title = 'قاعدة بلاستيكية بالصوت';
                   dirty = true;
                 }
+                if (item.description === 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص.') {
+                  item.description = 'اختر بين إفيهات جاهزة أو أضف تسجيلك الصوتي الخاص (حتى 10 ثواني).';
+                  dirty = true;
+                }
+                if (item.description && /إنستاباي|انستاباي|instapay/i.test(item.description)) {
+                  item.title = 'تأكيد ودفع سهل عبر واتساب';
+                  item.description = 'لا يوجد دفع داخل الموقع — أكّد طلبك ورتّب ديبوزيت 50% مباشرة على واتساب.';
+                  dirty = true;
+                }
               }
+            }
+          }
+        }
+        if (parsed.settings?.payment && parsed.settings.payment.instapayEnabled !== false) {
+          parsed.settings.payment.instapayEnabled = false;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.cmsPages)) {
+          for (const page of parsed.cmsPages) {
+            if (page.slug === 'terms-conditions' && page.body_markdown && /إنستاباي|انستاباي|instapay/i.test(page.body_markdown)) {
+              page.body_markdown = page.body_markdown.replace(/عبر\s*(?:إنستاباي|انستاباي|InstaPay)/gi, 'عبر واتساب');
+              dirty = true;
             }
           }
         }
@@ -1007,6 +1033,8 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
   return seeded;
 }
 
+let saveDbSeq = 0;
+
 function saveDb(db: StoreDatabase, explicitEnv?: DbEnv): void {
   const env: DbEnv = explicitEnv || dbEnvMap.get(db) || 'production';
   dbEnvMap.set(db, env);
@@ -1016,11 +1044,21 @@ function saveDb(db: StoreDatabase, explicitEnv?: DbEnv): void {
   } else {
     cachedDb = db;
   }
-  const tmpFile = `${targetFile}.${process.pid}.${Date.now()}.tmp`;
+  const uniqueSuffix = `${process.pid}.${Date.now()}.${++saveDbSeq}.${crypto.randomBytes(4).toString('hex')}`;
+  const tmpFile = `${targetFile}.${uniqueSuffix}.tmp`;
   // Compact serialization for large datasets (>100 orders) doubles write speed & halves disk footprint
   const payload = db.orders.length > 100 ? JSON.stringify(db) : JSON.stringify(db, null, 2);
-  fs.writeFileSync(tmpFile, payload, 'utf8');
-  fs.renameSync(tmpFile, targetFile);
+  try {
+    fs.writeFileSync(tmpFile, payload, 'utf8');
+    fs.renameSync(tmpFile, targetFile);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {
+      // best-effort cleanup
+    }
+    throw err;
+  }
 }
 
 function getMergedSettings(db: StoreDatabase): StoreSettings {
@@ -2069,8 +2107,7 @@ async function startServer() {
       const city = String(body.city || '').trim().slice(0, 100);
       const address = String(body.address || '').trim().slice(0, 400);
       const notes = String(body.notes || '').trim().slice(0, 1000);
-      const paymentMethod =
-        body.paymentMethod === 'instapay' ? 'instapay' : body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
+      const paymentMethod = body.paymentMethod === 'whatsapp' ? 'whatsapp' : null;
       const paymentPlan = body.paymentPlan === 'full_100' ? 'full_100' : 'deposit_50';
       const transactionRef = body.transactionRef ? String(body.transactionRef).trim().slice(0, 120) : null;
       const rawPaymentProofUrl = body.paymentProofUrl ? String(body.paymentProofUrl).trim() : null;
@@ -2089,10 +2126,6 @@ async function startServer() {
       }
       if (itemsInput.length === 0 || itemsInput.length > 50) {
         res.status(400).json({ error: itemsInput.length === 0 ? 'Your cart is empty.' : 'Too many items in a single order.' });
-        return;
-      }
-      if (paymentMethod === 'instapay' && !transactionRef && !paymentProofUrl) {
-        res.status(400).json({ error: 'Please enter the InstaPay transaction reference or upload transfer proof.' });
         return;
       }
       if (paymentProofUrl && !isSafePaymentProofUrl(paymentProofUrl)) {
@@ -2145,11 +2178,7 @@ async function startServer() {
           : null;
 
       const settings = getMergedSettings(db);
-      if (paymentMethod === 'instapay' && !settings.payment.instapayEnabled) {
-        res.status(400).json({ error: 'InstaPay payment is currently disabled.' });
-        return;
-      }
-      if (paymentMethod === 'whatsapp' && !settings.payment.whatsappEnabled) {
+      if (!settings.payment.whatsappEnabled) {
         res.status(400).json({ error: 'WhatsApp ordering is currently disabled.' });
         return;
       }
@@ -2257,8 +2286,8 @@ async function startServer() {
       }
 
       const orderNumber = generateUniqueOrderNumber(db);
-      const paymentStatus: PaymentStatus = paymentMethod === 'instapay' ? 'pending_verification' : 'pending';
-      const orderStatus: OrderStatus = paymentMethod === 'instapay' ? 'payment_pending_verification' : 'new';
+      const paymentStatus: PaymentStatus = 'pending';
+      const orderStatus: OrderStatus = 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
       const orderId = db.nextIds.order++;
 
@@ -3246,6 +3275,58 @@ async function startServer() {
       return;
     }
     const b = (req.body || {}) as Record<string, unknown>;
+    const canEditProduct = hasPermission(session.permissions, 'products.edit');
+    const canEditCost = hasPermission(session.permissions, 'products.edit_cost');
+
+    if (!canEditProduct) {
+      // Caller only holds products.edit_cost — block any modification outside cost_price
+      const nonCostChanged =
+        (b.name !== undefined && String(b.name).trim() !== existing.name) ||
+        (b.sku !== undefined && String(b.sku).trim() !== existing.sku) ||
+        (b.slug !== undefined && slugify(String(b.slug)) !== existing.slug) ||
+        (b.category_id !== undefined && (b.category_id ? Number(b.category_id) : null) !== existing.category_id) ||
+        (b.short_description !== undefined && String(b.short_description) !== existing.short_description) ||
+        (b.full_description !== undefined && String(b.full_description) !== existing.full_description) ||
+        (b.regular_price !== undefined && Number(b.regular_price) !== existing.regular_price) ||
+        (b.sale_price !== undefined &&
+          (b.sale_price !== null && b.sale_price !== '' ? Number(b.sale_price) : null) !== existing.sale_price) ||
+        (b.stock_quantity !== undefined && Math.max(0, Math.floor(Number(b.stock_quantity))) !== existing.stock_quantity) ||
+        (b.low_stock_threshold !== undefined &&
+          Math.max(0, Math.floor(Number(b.low_stock_threshold))) !== existing.low_stock_threshold) ||
+        (b.status !== undefined && String(b.status) !== existing.status) ||
+        (b.is_featured !== undefined && (b.is_featured ? 1 : 0) !== existing.is_featured) ||
+        (b.is_new_arrival !== undefined && (b.is_new_arrival ? 1 : 0) !== existing.is_new_arrival) ||
+        (b.is_best_seller !== undefined && (b.is_best_seller ? 1 : 0) !== existing.is_best_seller) ||
+        (b.is_demo !== undefined && (b.is_demo ? 1 : 0) !== existing.is_demo) ||
+        (b.main_image !== undefined && String(b.main_image).trim() !== existing.main_image) ||
+        (b.dimensions !== undefined && String(b.dimensions) !== existing.dimensions) ||
+        (b.materials !== undefined && String(b.materials) !== existing.materials) ||
+        (b.care_info !== undefined && String(b.care_info) !== existing.care_info) ||
+        (b.specifications !== undefined && JSON.stringify(b.specifications) !== JSON.stringify(existing.specifications)) ||
+        (b.tags !== undefined && JSON.stringify(b.tags) !== JSON.stringify(existing.tags)) ||
+        Array.isArray(b.images) ||
+        Array.isArray(b.variants);
+      if (nonCostChanged) {
+        res.status(403).json({
+          error: 'Permission denied: products.edit is required to modify product details outside cost price.',
+        });
+        return;
+      }
+      if (canEditCost && b.cost_price !== undefined) {
+        const parsedCost = b.cost_price !== '' && b.cost_price !== null ? Number(b.cost_price) : 0;
+        if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+          res.status(400).json({ error: 'Valid non-negative cost price is required.' });
+          return;
+        }
+        existing.cost_price = parsedCost;
+        existing.updated_at = nowIso();
+        logActivity(db, session.userId, session.name, 'product_cost_updated', 'product', String(id), `Cost updated for ${existing.name}`);
+        saveDb(db);
+      }
+      res.json(redactProductForPermissions(hydrateProduct(db, existing), session.permissions));
+      return;
+    }
+
     const name = String(b.name ?? existing.name).trim();
     const sku = String(b.sku ?? existing.sku).trim();
     if (!name || !sku) {
@@ -3300,7 +3381,7 @@ async function startServer() {
     existing.full_description = String(b.full_description ?? existing.full_description);
     existing.regular_price = regularPrice;
     existing.sale_price = salePrice;
-    if (b.cost_price !== undefined && hasPermission(session.permissions, 'products.edit_cost')) {
+    if (b.cost_price !== undefined && canEditCost) {
       existing.cost_price = b.cost_price !== '' && b.cost_price !== null ? Math.max(0, Number(b.cost_price) || 0) : 0;
     }
     existing.stock_quantity = stockQty;
@@ -3516,6 +3597,7 @@ async function startServer() {
     const status = typeof req.query.status === 'string' ? req.query.status : '';
     const paymentStatus = typeof req.query.paymentStatus === 'string' ? req.query.paymentStatus : '';
     const paymentMethod = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod : '';
+    const voiceStatus = typeof req.query.voiceStatus === 'string' ? req.query.voiceStatus : '';
     const refundStatus = typeof req.query.refundStatus === 'string' ? req.query.refundStatus : '';
     const codOnly = req.query.codOnly === '1';
     const codSettledFilter = typeof req.query.codSettled === 'string' ? req.query.codSettled : '';
@@ -3550,6 +3632,9 @@ async function startServer() {
     }
     if (paymentMethod && paymentMethod !== 'all') {
       list = list.filter((o) => o.payment_method === paymentMethod);
+    }
+    if (voiceStatus && voiceStatus !== 'all') {
+      list = list.filter((o) => (o.voice_status || 'awaiting_audio') === voiceStatus);
     }
     if (refundStatus && refundStatus !== 'all') {
       list = list.filter((o) => (o.refund_status || 'none') === refundStatus);
@@ -3881,20 +3966,46 @@ async function startServer() {
       }
     }
 
-    const changingOrderCore =
-      (b.order_status !== undefined && String(b.order_status) !== String(existing.order_status) && String(b.order_status) !== 'refunded') ||
-      b.shipping_carrier !== undefined ||
-      b.tracking_code !== undefined ||
-      b.tracking_note !== undefined ||
-      b.voice_status !== undefined ||
-      b.shipping_cost !== undefined ||
-      b.discount_amount !== undefined;
-    if (changingOrderCore && !hasPermission(session.permissions, 'orders.edit') && !reqPaymentAction) {
-      res.status(403).json({ error: 'Permission denied: orders.edit is required to modify order status or shipping.' });
+    const changingOrderPii =
+      (b.customer_name !== undefined && String(b.customer_name).trim() !== String(existing.customer_name || '')) ||
+      (b.phone !== undefined && String(b.phone).trim() !== String(existing.phone || '')) ||
+      (b.whatsapp !== undefined && String(b.whatsapp).trim() !== String(existing.whatsapp || '')) ||
+      (b.address !== undefined && String(b.address).trim() !== String(existing.address || ''));
+    if (changingOrderPii && !hasPermission(session.permissions, 'orders.customer_pii')) {
+      res.status(403).json({ error: 'Permission denied: orders.customer_pii is required to edit customer contact details.' });
       return;
     }
 
-    if (b.internal_notes !== undefined && !hasAnyPermission(session.permissions, ['orders.internal_notes', 'orders.edit'])) {
+    const changingOrderCore =
+      (b.order_status !== undefined && String(b.order_status) !== String(existing.order_status) && String(b.order_status) !== 'refunded') ||
+      (b.shipping_carrier !== undefined && String(b.shipping_carrier).trim() !== String(existing.shipping_carrier || '')) ||
+      (b.tracking_code !== undefined && String(b.tracking_code).trim() !== String(existing.tracking_code || '')) ||
+      (b.tracking_note !== undefined && String(b.tracking_note).trim() !== String(existing.tracking_note || '')) ||
+      (b.voice_status !== undefined && String(b.voice_status) !== String(existing.voice_status || 'awaiting_audio')) ||
+      (b.voice_note !== undefined && String(b.voice_note).trim() !== String(existing.voice_note || '')) ||
+      (b.shipping_cost !== undefined && Number(b.shipping_cost) !== Number(existing.shipping_cost || 0)) ||
+      (b.discount_amount !== undefined && Number(b.discount_amount) !== Number(existing.discount_amount || 0)) ||
+      Array.isArray(b.items) ||
+      (b.payment_method !== undefined && String(b.payment_method).trim() !== String(existing.payment_method || '')) ||
+      (b.payment_method_label !== undefined && String(b.payment_method_label).trim() !== String(existing.payment_method_label || '')) ||
+      (b.payment_plan !== undefined && String(b.payment_plan) !== String(existing.payment_plan || 'deposit_50')) ||
+      (b.amount_due_now !== undefined && b.amount_due_now !== '' && Number(b.amount_due_now) !== Number(existing.amount_due_now ?? 0)) ||
+      (b.transaction_ref !== undefined && String(b.transaction_ref || '').trim() !== String(existing.transaction_ref || '')) ||
+      (b.order_source !== undefined && String(b.order_source) !== String(existing.order_source || 'website')) ||
+      (b.governorate !== undefined && String(b.governorate).trim() !== String(existing.governorate || '')) ||
+      (b.city !== undefined && String(b.city).trim() !== String(existing.city || '')) ||
+      (b.notes !== undefined && String(b.notes).trim() !== String(existing.notes || '')) ||
+      changingOrderPii;
+    if (changingOrderCore && !hasPermission(session.permissions, 'orders.edit') && !reqPaymentAction) {
+      res.status(403).json({ error: 'Permission denied: orders.edit is required to modify order details, items, status, or shipping.' });
+      return;
+    }
+
+    if (
+      b.internal_notes !== undefined &&
+      String(b.internal_notes) !== String(existing.internal_notes || '') &&
+      !hasAnyPermission(session.permissions, ['orders.internal_notes', 'orders.edit'])
+    ) {
       res.status(403).json({ error: 'Permission denied: orders.internal_notes is required to edit internal notes.' });
       return;
     }
@@ -5598,6 +5709,7 @@ async function startServer() {
     if (!session) return;
     const current = getMergedSettings(db);
     const incoming = (req.body || {}) as Partial<StoreSettings>;
+    const canEditGeneral = hasPermission(session.permissions, 'settings.edit');
     const canEditPaymentConfig = hasPermission(session.permissions, 'settings.payment_config');
 
     // Enforce settings.payment_config if payment destination fields are being modified
@@ -5605,6 +5717,30 @@ async function startServer() {
       const paymentChanged = JSON.stringify({ ...current.payment, ...incoming.payment }) !== JSON.stringify(current.payment);
       if (paymentChanged) {
         res.status(403).json({ error: 'Permission settings.payment_config is required to modify payment accounts and checkout payment settings.' });
+        return;
+      }
+    }
+
+    // Enforce settings.edit if non-payment store settings are being modified
+    if (!canEditGeneral) {
+      const generalChanged =
+        incoming.general !== undefined &&
+        JSON.stringify({ ...current.general, ...incoming.general }) !== JSON.stringify(current.general);
+      const shippingChanged =
+        incoming.shipping !== undefined &&
+        JSON.stringify({
+          ...current.shipping,
+          ...incoming.shipping,
+          governorateRates: incoming.shipping.governorateRates || current.shipping.governorateRates,
+        }) !== JSON.stringify(current.shipping);
+      const appearanceChanged =
+        incoming.appearance !== undefined &&
+        JSON.stringify({ ...current.appearance, ...incoming.appearance }) !== JSON.stringify(current.appearance);
+      const seoChanged =
+        incoming.seo !== undefined &&
+        JSON.stringify({ ...current.seo, ...incoming.seo }) !== JSON.stringify(current.seo);
+      if (generalChanged || shippingChanged || appearanceChanged || seoChanged) {
+        res.status(403).json({ error: 'Permission settings.edit is required to modify general, shipping, appearance, or SEO settings.' });
         return;
       }
     }
@@ -5620,7 +5756,9 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid InstaPay QR image path or URL.' });
       return;
     }
-    const mergedGeneral = { ...current.general, ...(incoming.general || {}) };
+    const mergedGeneral = canEditGeneral
+      ? { ...current.general, ...(incoming.general || {}) }
+      : { ...current.general };
     if (
       (mergedGeneral.instagram && !isSafeHttpUrl(mergedGeneral.instagram)) ||
       (mergedGeneral.facebook && !isSafeHttpUrl(mergedGeneral.facebook)) ||
@@ -5633,18 +5771,24 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid store logo image URL.' });
       return;
     }
-    const mergedSeo = { ...current.seo, ...(incoming.seo || {}) };
+    const mergedSeo = canEditGeneral
+      ? { ...current.seo, ...(incoming.seo || {}) }
+      : { ...current.seo };
     if (mergedSeo.ogImage && !isSafeImageUrl(mergedSeo.ogImage)) {
       res.status(400).json({ error: 'Invalid SEO social image URL.' });
       return;
     }
-    const mergedAppearance = { ...current.appearance, ...(incoming.appearance || {}) };
+    const mergedAppearance = canEditGeneral
+      ? { ...current.appearance, ...(incoming.appearance || {}) }
+      : { ...current.appearance };
     if (mergedAppearance.accentColor && !SAFE_HEX_COLOR_RE.test(mergedAppearance.accentColor.trim())) {
       res.status(400).json({ error: 'Accent color must be a valid 6-digit hex color (e.g. #EC4858).' });
       return;
     }
     const generalWaChanged =
-      incoming.general?.whatsapp !== undefined && incoming.general.whatsapp !== current.general.whatsapp;
+      canEditGeneral &&
+      incoming.general?.whatsapp !== undefined &&
+      incoming.general.whatsapp !== current.general.whatsapp;
     const paymentWaChanged =
       canEditPaymentConfig &&
       incoming.payment?.whatsappNumber !== undefined &&
@@ -5657,11 +5801,13 @@ async function startServer() {
     const merged: StoreSettings = {
       general: mergedGeneral,
       payment: rawPayment,
-      shipping: {
-        ...current.shipping,
-        ...(incoming.shipping || {}),
-        governorateRates: incoming.shipping?.governorateRates || current.shipping.governorateRates,
-      },
+      shipping: canEditGeneral
+        ? {
+            ...current.shipping,
+            ...(incoming.shipping || {}),
+            governorateRates: incoming.shipping?.governorateRates || current.shipping.governorateRates,
+          }
+        : current.shipping,
       appearance: mergedAppearance,
       seo: mergedSeo,
     };
