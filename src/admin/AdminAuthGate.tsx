@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Globe, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
+import { translateServerError } from '../i18n';
 
 export function AdminAuthGate({ children }: { children: React.ReactNode }) {
   const { adminToken, setAdminSession, navigate, settings, toggleLang, lang, t } = useStore();
@@ -11,7 +12,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [envPasscodeConfigured, setEnvPasscodeConfigured] = useState(false);
 
-  const [name, setName] = useState('Ahmed');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -28,16 +29,13 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
       setEnvPasscodeConfigured(Boolean(data.envPasscodeConfigured));
     } catch (err) {
       setStatusError(
-        err instanceof Error
-          ? err.message
-          : isAr
-          ? 'تعذر الاتصال بخادم لوحة التحكم.'
-          : 'Unable to reach admin server.'
+        translateServerError(err instanceof Error ? err.message : '', lang) ||
+          (isAr ? 'تعذر الاتصال بخادم لوحة التحكم.' : 'Unable to reach admin server.')
       );
     } finally {
       setChecking(false);
     }
-  }, [isAr]);
+  }, [isAr, lang]);
 
   useEffect(() => {
     document.documentElement.classList.remove('dark');
@@ -62,7 +60,10 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
       if (!res.ok) throw new Error(data.error || 'Setup failed.');
       setAdminSession(data.token, data.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to claim admin account.');
+      setError(
+        translateServerError(err instanceof Error ? err.message : '', lang) ||
+          (isAr ? 'تعذر إنشاء حساب المشرف.' : 'Unable to claim admin account.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -82,7 +83,10 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
       if (!res.ok) throw new Error(data.error || 'Invalid credentials.');
       setAdminSession(data.token, data.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-in failed.');
+      setError(
+        translateServerError(err instanceof Error ? err.message : '', lang) ||
+          (isAr ? 'فشل تسجيل الدخول.' : 'Sign-in failed.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -153,6 +157,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
                 autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                placeholder={isAr ? 'مثال: أحمد' : 'e.g. Ahmed'}
                 className={inputClass}
               />
             </div>
@@ -177,7 +182,8 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                maxLength={128}
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -228,6 +234,7 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
               <input
                 type="password"
                 required
+                maxLength={128}
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

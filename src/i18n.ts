@@ -1,761 +1,35 @@
-export type Lang = 'ar' | 'en';
+import { AR_TRANSLATIONS, type TranslationKey } from './i18n/ar';
+import { EN_TRANSLATIONS } from './i18n/en';
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  interpolate,
+  pluralize,
+  translateServerError,
+  translateStrict,
+  type Lang,
+} from './i18n/format';
 
-export const GOVERNORATE_LABELS: Record<string, { ar: string; en: string }> = {
-  Cairo: { ar: 'القاهرة', en: 'Cairo' },
-  Giza: { ar: 'الجيزة', en: 'Giza' },
-  Alexandria: { ar: 'الإسكندرية', en: 'Alexandria' },
-  Qalyubia: { ar: 'القليوبية', en: 'Qalyubia' },
-  Sharqia: { ar: 'الشرقية', en: 'Sharqia' },
-  Dakahlia: { ar: 'الدقهلية', en: 'Dakahlia' },
-  Gharbia: { ar: 'الغربية', en: 'Gharbia' },
-  Monufia: { ar: 'المنوفية', en: 'Monufia' },
-  Beheira: { ar: 'البحيرة', en: 'Beheira' },
-  'Kafr El Sheikh': { ar: 'كفر الشيخ', en: 'Kafr El Sheikh' },
-  Damietta: { ar: 'دمياط', en: 'Damietta' },
-  'Port Said': { ar: 'بورسعيد', en: 'Port Said' },
-  Suez: { ar: 'السويس', en: 'Suez' },
-  Ismailia: { ar: 'الإسماعيلية', en: 'Ismailia' },
-  Fayoum: { ar: 'الفيوم', en: 'Fayoum' },
-  'Beni Suef': { ar: 'بني سويف', en: 'Beni Suef' },
-  Minya: { ar: 'المنيا', en: 'Minya' },
-  Assiut: { ar: 'أسيوط', en: 'Assiut' },
-  Sohag: { ar: 'سوهاج', en: 'Sohag' },
-  Qena: { ar: 'قنا', en: 'Qena' },
-  Luxor: { ar: 'الأقصر', en: 'Luxor' },
-  Aswan: { ar: 'أسوان', en: 'Aswan' },
-  'Red Sea': { ar: 'البحر الأحمر', en: 'Red Sea' },
-  Matrouh: { ar: 'مطروح', en: 'Matrouh' },
-  'South Sinai': { ar: 'جنوب سيناء', en: 'South Sinai' },
-  'North Sinai': { ar: 'شمال سيناء', en: 'North Sinai' },
-  'New Valley': { ar: 'الوادي الجديد', en: 'New Valley' },
+export type { Lang, TranslationKey };
+export {
+  AR_TRANSLATIONS,
+  EN_TRANSLATIONS,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  interpolate,
+  pluralize,
+  translateServerError,
+  translateStrict,
 };
-
-export function getGovernorateLabel(key: string, lang: Lang): string {
-  return GOVERNORATE_LABELS[key]?.[lang] || key;
-}
-
-const ORDER_STATUS_LABELS: Record<string, { ar: string; en: string }> = {
-  new: { ar: 'تم استلام الطلب', en: 'Order Received' },
-  pending_payment: { ar: 'بانتظار الدفع', en: 'Pending Payment' },
-  payment_pending_verification: { ar: 'بانتظار مراجعة التحويل', en: 'Payment Pending Verification' },
-  paid: { ar: 'تم تأكيد الطلب', en: 'Order Confirmed' },
-  processing: { ar: 'جاري التنفيذ والتجهيز', en: 'In Studio Production' },
-  ready_for_shipping: { ar: 'تم التجهيز والتغليف', en: 'Packed & Inspected' },
-  shipped: { ar: 'تم التسليم لشركة الشحن', en: 'Handed Over to Carrier' },
-  out_for_delivery: { ar: 'تم التسليم لشركة الشحن', en: 'Handed Over to Carrier' },
-  delivered: { ar: 'مكتمل (تم الاستلام)', en: 'Completed (Delivered)' },
-  cancelled: { ar: 'ملغي', en: 'Cancelled' },
-  refunded: { ar: 'مسترجع', en: 'Refunded' },
-};
-
-const PAYMENT_STATUS_LABELS: Record<string, { ar: string; en: string }> = {
-  pending: { ar: 'معلق', en: 'Pending' },
-  pending_verification: { ar: 'بانتظار المراجعة', en: 'Pending Verification' },
-  paid: { ar: 'تم التأكيد', en: 'Paid' },
-  rejected: { ar: 'مرفوض', en: 'Rejected' },
-  refunded: { ar: 'مسترجع', en: 'Refunded' },
-};
-
-export function getOrderStatusLabel(status: string, lang: Lang): string {
-  return ORDER_STATUS_LABELS[status]?.[lang] || status.replace(/_/g, ' ');
-}
-
-export function getPaymentStatusLabel(status: string, lang: Lang): string {
-  return PAYMENT_STATUS_LABELS[status]?.[lang] || status.replace(/_/g, ' ');
-}
 
 export const TRANSLATIONS = {
-  ar: {
-    langSwitchBtn: 'EN',
-    langSwitchAria: 'التبديل إلى اللغة الإنجليزية',
-    currency: 'ج.م',
-    unableToLoadStore: 'تعذر تحميل بيانات المتجر',
-    retry: 'إعادة المحاولة',
-    navHome: 'الرئيسية',
-    navShop: 'المنتجات',
-    navNewArrivals: 'وصل حديثًا',
-    navBestSellers: 'الأكثر مبيعًا',
-    navAbout: 'من نحن',
-    navTrackOrder: 'تتبع الطلب',
-    navWishlist: 'المفضلة',
-    navCategories: 'الأقسام',
-    navAdmin: 'الإدارة',
-    cart: 'السلة',
-    searchPlaceholder: 'ابحث بالاسم أو الكود',
-    searchBtn: 'بحث',
-    demoNotice: 'المنتجات المعروضة حاليًا نماذج أولية يمكن تعديلها أو حذفها من لوحة التحكم.',
-    viewAllCatalog: 'تصفح كل المنتجات',
-    explore: 'استكشف',
-    shopNew: 'أحدث الإصدارات',
-    viewBestSellers: 'عرض الأكثر مبيعًا',
-    shopAll: 'كل المنتجات',
-    subscribeBtn: 'اشترك',
-    subscribing: 'جارٍ الاشتراك...',
-    joined: 'تم الاشتراك',
-    newsletterSuccess: 'تم تسجيل بريدك الإلكتروني في قائمة الإصدارات الجديدة.',
-    newsletterFail: 'تعذر إتمام الاشتراك حاليًا. يرجى المحاولة مجددًا.',
-    emailPlaceholder: 'أدخل بريدك الإلكتروني',
-    add: 'أضف للسلة',
-    soldOut: 'نفدت الكمية',
-    savePct: 'خصم',
-    statusOutOfStock: 'غير متوفر',
-    statusLimited: 'كمية محدودة',
-    statusBestSeller: 'الأكثر مبيعًا',
-    statusNewArrival: 'جديد',
-    statusDemo: 'نموذج تجريبي',
-    collectibleFallback: 'مجسم',
-    addedToCartTitle: 'تمت الإضافة إلى السلة',
-    viewCartBtn: 'عرض السلة',
-    addedToCartPrefix: 'تمت إضافة',
-    addedToCartSuffix: 'إلى السلة.',
-    outOfStockError: 'هذه القطعة غير متوفرة حاليًا.',
-    removedFromWishlist: 'تمت الإزالة من المفضلة.',
-    savedToWishlist: 'تم الحفظ في المفضلة.',
-    catalogTitle: 'كل المنتجات',
-    catalogCrumb: 'المتجر',
-    showingResults: 'عرض',
-    editionsSingular: 'قطعة',
-    editionsPlural: 'قطع',
-    filters: 'تصفية',
-    filterCatalog: 'تصفية المنتجات',
-    searchCatalogLabel: 'بحث في المتجر',
-    searchInputPlaceholder: 'الاسم أو الكود',
-    categoryLabel: 'التصنيف',
-    allCollections: 'كل التصنيفات',
-    priceRangeLabel: 'نطاق السعر (ج.م)',
-    minPrice: 'من',
-    maxPrice: 'إلى',
-    highlightsLabel: 'حالة المنتج',
-    inStockOnly: 'المتوفر فقط',
-    newArrivalsFilter: 'وصل حديثًا',
-    bestSellersFilter: 'الأكثر مبيعًا',
-    onSaleFilter: 'عروض وخصومات',
-    resetFilters: 'إعادة ضبط الفلاتر',
-    sortNewest: 'الترتيب: الأحدث',
-    sortOldest: 'الترتيب: الأقدم',
-    sortPriceAsc: 'السعر: من الأقل إلى الأعلى',
-    sortPriceDesc: 'السعر: من الأعلى إلى الأقل',
-    sortBestSelling: 'الأكثر مبيعًا',
-    sortPopular: 'الأكثر مشاهدة',
-    noProductsFound: 'لا توجد قطع مطابقة لبحثك',
-    noProductsSub: 'جرّب تعديل الفلاتر أو مسح البحث لعرض باقي التشكيلة.',
-    productNotFound: 'المنتج غير متوفر',
-    productNotFoundSub: 'قد يكون هذا المنتج مخفيًا أو لم يعد متاحًا في المتجر.',
-    backToCatalog: 'العودة إلى المتجر',
-    inStockCount: 'متوفر في المخزون',
-    availableUnit: 'قطعة',
-    lowStockLeft: 'الكمية المتبقية:',
-    addToCart: 'إضافة إلى السلة',
-    buyNow: 'اشترِ الآن',
-    askWhatsapp: 'استفسر عبر واتساب',
-    deliveryEstimateDefault: 'تُصنع خصيصًا وتصلك خلال 8 إلى 10 أيام عمل',
-    deliveryWindowLabel: 'مدة التوصيل:',
-    trustVerification: 'تأكيد الطلب والدفع مباشرة عبر واتساب',
-    tabDescription: 'التفاصيل',
-    tabSpecs: 'المواصفات',
-    tabShipping: 'الشحن والاسترجاع',
-    tagsLabel: 'الوسوم:',
-    dimensionsLabel: 'الأبعاد',
-    materialsLabel: 'الخامات',
-    careLabel: 'العناية بالقطعة',
-    freeShippingLabel: 'الشحن المجاني:',
-    freeShippingRulePrefix: 'الطلبات التي تتجاوز',
-    freeShippingRuleSuffix: 'تحصل على شحن مجاني تلقائيًا لجميع المحافظات.',
-    collectorProtectionLabel: 'ضمان الاستلام:',
-    collectorProtectionText: 'تُغلف كل قطعة بعناية لحمايتها أثناء الشحن. في حال وجود أي تلف عند الاستلام، تواصل معنا عبر واتساب خلال 48 ساعة.',
-    youMayAlsoLike: 'قد يعجبك أيضًا',
-    shoppingCartTitle: 'سلة المشتريات',
-    cartEmptyTitle: 'سلة المشتريات فارغة',
-    cartEmptySub: 'أضف المجسمات أو الميداليات التي تفضلها لتبدأ طلبك.',
-    browseCatalogBtn: 'تصفح المنتجات',
-    freeShippingUnlocked: 'طلبك مؤهل للشحن المجاني.',
-    addMoreForFreePrefix: 'أضف منتجات بقيمة',
-    addMoreForFreeSuffix: 'للحصول على شحن مجاني.',
-    subtotalLabel: 'المجموع الفرعي',
-    shippingNoteAtCheckout: 'تُحسب تكلفة الشحن حسب المحافظة وتُطبق أكواد الخصم في صفحة الدفع.',
-    proceedCheckout: 'إتمام الطلب',
-    eachLabel: 'للقطعة',
-    checkoutTitle: 'إتمام الطلب',
-    checkoutSub: 'أكمل طلبك في خطوة واحدة دون الحاجة لإنشاء حساب.',
-    step1Title: '1. بيانات العميل والعنوان',
-    fullNameLabel: 'الاسم بالكامل *',
-    fullNamePlaceholder: 'مثال: عمر خالد',
-    phoneLabel: 'رقم الهاتف *',
-    whatsappLabel: 'رقم الواتساب',
-    whatsappPlaceholder: 'نفس رقم الهاتف إذا تُرك فارغًا',
-    governorateLabel: 'المحافظة *',
-    cityLabel: 'المدينة أو المنطقة *',
-    cityPlaceholder: 'مثال: مدينة نصر أو التجمع',
-    addressLabel: 'العنوان بالتفصيل *',
-    addressPlaceholder: 'الشارع، رقم العمارة، الدور، الشقة',
-    notesLabel: 'ملاحظات إضافية (اختياري)',
-    notesPlaceholder: 'أوقات التوصيل المفضلة أو علامة مميزة',
-    step2Title: '2. التأكيد والدفع عبر واتساب',
-    instapayTitle: 'تحويل إنستاباي (InstaPay)',
-    instapaySub: 'حوّل المبلغ وارفع صورة الإيصال للمراجعة',
-    whatsappOrderTitle: 'الطلب والدفع عبر واتساب',
-    whatsappOrderSub: 'إرسال تفاصيل الطلب وترتيب الدفع مباشرة على واتساب',
-    transferExactAmount: 'المبلغ المطلوب تحويله عبر إنستاباي',
-    accountHolderLabel: 'اسم صاحب الحساب',
-    instapayNumberLabel: 'رقم الهاتف المسجل على إنستاباي',
-    copyNumber: 'نسخ الرقم',
-    copied: 'تم النسخ',
-    numberCopiedToast: 'تم نسخ رقم إنستاباي.',
-    copyManuallyToast: 'انسخ الرقم يدويًا:',
-    instapayInstruction: 'يرجى تحويل المبلغ الموضح أعلاه إلى الحساب المذكور، ثم إدخال رقم العملية أو رفع صورة التحويل. يُسجل الطلب بحالة بانتظار المراجعة حتى تأكيد الاستلام.',
-    transactionRefLabel: 'رقم العملية أو المرجع',
-    uploadProofLabel: 'رفع صورة إثبات التحويل',
-    chooseImage: 'اختر صورة',
-    uploading: 'جارٍ الرفع...',
-    proofUploaded: 'تم رفع الإثبات',
-    proofUploadedToast: 'تم رفع صورة التحويل بنجاح.',
-    proofAttached: 'تم إرفاق صورة التحويل',
-    removeBtn: 'حذف',
-    whatsappMethodTitle: 'الدفع والتأكيد عبر واتساب فقط',
-    whatsappMethodDesc: 'لا يوجد دفع إلكتروني داخل الموقع. عند تأكيد الطلب يُحفظ رقم طلبك في النظام وتُفتح محادثة واتساب برسالة جاهزة لتأكيد تفاصيل الطلب وترتيب الدفع مباشرة مع فريقنا.',
-    enterInstapayRefError: 'يرجى إدخال رقم عملية إنستاباي أو رفع صورة التحويل.',
-    whatsappOpenHint: 'تم حفظ طلبك. اضغط على زر واتساب لإرسال التفاصيل.',
-    orderSummaryTitle: 'ملخص الطلب',
-    qtyShort: 'الكمية',
-    discountCouponLabel: 'كود الخصم',
-    couponPlaceholder: 'أدخل الكود مثل PLAY10',
-    applyCoupon: 'تطبيق',
-    appliedCouponText: 'الكود المطبق:',
-    couponAppliedToast: 'تم تطبيق كود الخصم.',
-    productsSubtotal: 'إجمالي المنتجات',
-    couponDiscount: 'قيمة الخصم',
-    shippingLabel: 'الشحن',
-    freeLabel: 'مجاني',
-    totalAmountLabel: 'الإجمالي المطلوب',
-    submitInstapayOrder: 'إرسال الطلب للمراجعة',
-    submitWhatsappOrder: 'تأكيد الطلب وفتح واتساب',
-    processingOrder: 'جارٍ تسجيل الطلب...',
-    serverVerifiedNote: 'يتم التحقق من الأسعار والتوفر تلقائيًا عند تسجيل الطلب.',
-    orderRefPrefix: 'رقم الطلب:',
-    orderPendingTitle: 'تم استلام طلبك وجارٍ مراجعة التحويل',
-    orderRecordedTitle: 'تم تسجيل طلبك بنجاح',
-    orderPendingDesc: 'سيراجع فريقنا بيانات التحويل لتأكيد الدفع والبدء في تجهيز طلبك.',
-    orderRecordedDesc: 'تم حفظ طلبك بنجاح. يمكنك متابعة التفاصيل أو مراسلتنا عبر واتساب من الزر أدناه.',
-    customerLabel: 'العميل',
-    deliveryAddressLabel: 'عنوان التوصيل',
-    paymentMethodLabel: 'طريقة الدفع',
-    orderStatusLabel: 'حالة الطلب',
-    itemsOrderedTitle: 'المنتجات المطلوبة',
-    followUpWhatsapp: 'متابعة الطلب عبر واتساب',
-    continueShopping: 'متابعة التسوق',
-    trackTitle: 'تتبع طلبك',
-    trackSub: 'أدخل رقم الطلب ورقم الهاتف المستخدم عند الشراء.',
-    orderIdPlaceholder: 'رقم الطلب مثل 2BS-26123456',
-    phonePlaceholder: 'رقم الهاتف',
-    checkStatusBtn: 'عرض حالة الطلب',
-    checkingStatus: 'جارٍ البحث...',
-    statusPrefix: 'الحالة:',
-    totalShortLabel: 'الإجمالي',
-    paymentPrefix: 'الدفع:',
-    destinationPrefix: 'العنوان:',
-    wishlistTitle: 'قائمة المفضلة',
-    savedItemsCount: 'قطعة محفوظة',
-    wishlistEmptyTitle: 'قائمة المفضلة فارغة',
-    wishlistEmptySub: 'اضغط على أيقونة القلب في أي قطعة لحفظها والرجوع إليها لاحقًا.',
-    pageNotFound: 'الصفحة غير موجودة',
-    backHome: 'العودة إلى الرئيسية',
-    footerCollections: 'الأقسام',
-    footerCare: 'خدمة العملاء',
-    footerAboutTitle: 'عن 2b SAYS',
-    footerTrack: 'تتبع الطلب',
-    footerShipping: 'الشحن والتوصيل',
-    footerReturns: 'الاستبدال والاسترجاع',
-    footerContact: 'تواصل معنا',
-    footerAbout: 'من نحن',
-    footerPrivacy: 'سياسة الخصوصية',
-    footerTerms: 'الشروط والأحكام',
-    footerWhatsappBtn: 'تواصل عبر واتساب',
-    footerDescDefault: 'مجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.',
-    allRights: 'جميع الحقوق محفوظة.',
-    adminTitle: 'إدارة 2b SAYS',
-    adminSub: 'لوحة التحكم',
-    adminSignOut: 'تسجيل الخروج',
-    adminViewStore: 'عرض المتجر',
-    adminOverview: 'نظرة عامة',
-    adminOrders: 'الطلبات',
-    adminTracking: 'تتبع الطلبات',
-    adminProducts: 'المنتجات',
-    adminReviews: 'تقييمات المنتجات',
-    adminCategories: 'التصنيفات',
-    adminInventory: 'المخزون',
-    adminCustomers: 'العملاء',
-    adminCoupons: 'العروض والكوبونات',
-    adminHomepage: 'تعديل الرئيسية',
-    adminCms: 'صفحات المحتوى',
-    adminFinance: 'الإدارة المالية',
-    adminReports: 'التقارير والتصدير',
-    adminSettings: 'إعدادات المتجر',
-    adminUsers: 'المستخدمون والصلاحيات',
-    adminNotifications: 'الإشعارات',
-    adminMarkAllRead: 'تحديد الكل كمقروء',
-    adminNoNotifications: 'لا توجد إشعارات جديدة.',
-    adminSecurityCheck: 'جارٍ التحقق من حالة الأمان...',
-    adminFirstSetupNotice: 'إعداد الأمان لأول مرة: أنشئ حساب المدير العام الرئيسي لمتجر 2b SAYS.',
-    adminNameLabel: 'اسم المسؤول',
-    adminEmailLabel: 'البريد الإلكتروني',
-    adminPasswordLabel: 'كلمة المرور (6 أحرف على الأقل)',
-    adminPasscodeLabel: 'كلمة المرور أو رمز الدخول',
-    adminClaimBtn: 'إنشاء حساب المدير العام',
-    adminClaimingBtn: 'جارٍ إنشاء الحساب...',
-    adminEnvPasscodeHint: 'سجل الدخول ببريد الإدارة وكلمة المرور أو برمز الدخول المخصص للخادم.',
-    adminSignInBtn: 'دخول لوحة التحكم',
-    adminSigningInBtn: 'جارٍ تسجيل الدخول...',
-    adminBackStore: 'العودة إلى متجر 2b SAYS',
-    trackStepReceived: 'استلام الطلب',
-    trackStepConfirmed: 'تأكيد الطلب',
-    trackStepProcessing: 'جاري التنفيذ',
-    trackStepPrepared: 'التغليف والمراجعة',
-    trackStepShipped: 'التسليم لشركة الشحن',
-    trackStepDelivered: 'تم التوصيل',
-    trackStudioBadge: 'مراحل تجهيز الاستوديو',
-    trackHandoverKicker: 'المرحلة النهائية من الاستوديو',
-    trackHandoverTitle: 'تم تسليم طلبك لشركة الشحن',
-    trackHandoverWithCodeSub: 'تم الانتهاء من تجهيز وتغليف طلبك وتسليمه بنجاح — وهذا هو رقم شحنتك:',
-    trackHandoverNoCodeSub: 'تم الانتهاء من تجهيز وتغليف طلبك وتسليمه لشركة الشحن بنجاح. سيتواصل معك مندوب التوصيل هاتفياً لتنسيق موعد الاستلام.',
-    trackHandoverFooterNote: 'أصبح طلبك الآن بعهدة شركة الشحن، وسيتواصل معك المندوب هاتفياً قبل الوصول.',
-    trackCarrierLabel: 'شركة الشحن',
-    trackWaybillLabel: 'رقم شحنتك',
-    trackUpdateNoteLabel: 'ملاحظة من الاستوديو',
-    trackTimelineTitle: 'سجل مراحل الطلب',
-    trackOrderDateLabel: 'تاريخ الطلب',
-    trackCopyCode: 'نسخ الرقم',
-    trackCodeCopied: 'تم نسخ رقم الشحنة.',
-    trackNeedHelp: 'هل لديك استفسار عن طلبك؟',
-    trackThisOrderBtn: 'تتبع حالة الطلب',
-    customOrderHint: 'تُصنع خصيصًا خلال 8 إلى 10 أيام عمل بديبوزيت 50%.',
-    customNoticeKicker: 'صناعة خاصة',
-    customNoticeTitle: 'قبل المتابعة',
-    customNoticeBody: 'تُصنع كل قطعة خصيصًا عند الطلب وتصل خلال 8 إلى 10 أيام عمل. نبدأ التنفيذ فور تأكيد ديبوزيت 50%، ويُسدد الباقي عند الاستلام.',
-    customNoticePoint1Title: 'تصنيع خاص حسب طلبك',
-    customNoticePoint1Desc: 'تُجهز كل قطعة وتُلوّن يدويًا بعناية.',
-    customNoticePoint2Title: 'بصوتك الشخصي',
-    customNoticePoint2Desc: 'نضيف تسجيلك الصوتي (10 ثواني فقط) بصوت واضح داخل القاعدة البلاستيكية الصوتية.',
-    customNoticePoint3Title: 'ديبوزيت 50% لبدء التنفيذ',
-    customNoticePoint3Desc: 'نصف المبلغ عند التأكيد والباقي عند الاستلام.',
-    customNoticeDepositLabel: 'المقدم لبدء الطلب (50%)',
-    customNoticeRemainingLabel: 'المتبقي عند الاستلام (50%)',
-    customNoticeTotalLabel: 'إجمالي الطلب',
-    customNoticeContinueWa: 'المتابعة إلى واتساب',
-    customNoticeConfirmOrder: 'تأكيد الطلب الآن',
-    customNoticeBack: 'رجوع',
-    checkoutDepositTitle: 'صناعة خاصة بصوتك وديبوزيت 50%',
-    checkoutDepositSub: 'يبدأ التنفيذ فور تأكيد ديبوزيت 50%.',
-    instapayDepositOption: 'المقدم المطلوب لبدء التنفيذ (50%)',
-    instapayFullTotalOption: 'أو إجمالي الطلب بالكامل',
-    instapayDepositHint: 'يمكنك تحويل قيمة الديبوزيت (50%) أو المبلغ كاملًا عبر إنستاباي لبدء تنفيذ طلبك.',
-    whatsappReadyToSendBtn: 'إرسال الطلب عبر واتساب',
-    searchSuggestionsTitle: 'اقتراحات البحث',
-    searchProductsTitle: 'المنتجات المقترحة',
-    searchTrendingTitle: 'عمليات بحث رائجة',
-    searchRecentTitle: 'بحثت عنه مؤخرًا',
-    searchClearRecent: 'مسح السجل',
-    searchQuickCollections: 'أقسام سريعة',
-    searchViewAllResults: 'عرض كل النتائج في المتجر',
-    searchNoResultsTitle: 'لا توجد نتائج مطابقة',
-    searchNoResultsSub: 'جرّب كلمة أخرى أو اختر من الاقتراحات الجاهزة.',
-    searchMatchesCount: 'نتائج مطابقة',
-    searchShortcutHint: 'اضغط Enter لعرض الكل أو Esc للإغلاق',
-    searchTabCompleteHint: 'Tab للإكمال',
-    searchQuickAdd: 'أضف',
-    reportModalTitle: 'تقرير تفاصيل الطلب والباركود (PDF)',
-    reportBtnLabel: 'تقرير PDF وباركود',
-    reportDownloadPdf: 'تحميل ملف PDF',
-    reportGeneratingPdf: 'جارٍ تجهيز PDF...',
-    reportPrintBtn: 'طباعة مباشرة',
-    reportSendStoreWa: 'تصدير PDF وإرسال لواتساب المتجر',
-    reportSendCustomerWa: 'تصدير PDF وإرسال لواتساب العميل',
-    reportQrHint: 'امسح الكود لعرض تفاصيل الطلب والتتبع',
-    reportBarcodeHint: 'باركود رقم الطلب',
-    reportOfficialLabel: 'تقرير تفاصيل الطلب الرسمي',
-    reportCustomerSection: 'بيانات العميل والتوصيل',
-    reportOrderSection: 'بيانات الطلب والشحن',
-    reportItemsSection: 'تفاصيل المنتجات المطلوبة',
-    reportItemCol: 'المنتج والمواصفة',
-    reportPriceCol: 'سعر الوحدة',
-    reportQtyCol: 'الكمية',
-    reportTotalCol: 'الإجمالي',
-    reportSignatureStudio: 'تأكيد التجهيز والمراجعة',
-    reportSignatureCourier: 'توقيع شركة الشحن',
-    reportPdfReadyToast: 'تم تحميل تقرير الطلب بنجاح.',
-    copyOrderNumber: 'نسخ رقم الطلب',
-    orderNumberCopied: 'تم نسخ رقم الطلب.',
-    pdfArrivedBadge: 'تم استلام PDF',
-    paymentPlanTitle: 'اختر خطة الدفع المناسبة لك',
-    paymentPlanDepositTitle: 'دفع ديبوزيت 50%',
-    paymentPlanDepositSub: 'لبدء التصنيع بصوتك، ويسدد الباقي عند الاستلام',
-    paymentPlanFullTitle: 'دفع المبلغ كاملًا (100%)',
-    paymentPlanFullSub: 'سداد الإجمالي الآن دون أي مبلغ متبقٍ عند الاستلام',
-    amountDueNowLabel: 'المطلوب دفعه الآن',
-    remainingOnDeliveryZero: 'مدفوع بالكامل',
-    instapayFullHint: 'حوّل إجمالي الطلب عبر إنستاباي لبدء التصنيع مباشرة دون أي مبلغ متبقٍ عند الاستلام.',
-    checkoutPaymentPlanNote: 'اختر خطة الدفع المناسبة لك وسيتم ترتيب السداد مباشرة مع فريقنا عبر واتساب.',
-    deleteOrderBtn: 'حذف',
-    deleteOrderConfirmTitle: 'حذف الطلب نهائيًا (للمالك فقط)',
-    deleteIncompleteDesc: 'سيتم حذف هذا الطلب غير المكتمل نهائيًا من النظام وإعادة الكميات إلى المخزون.',
-    deleteCompletedTestDesc: 'هذا الطلب مكتمل. إذا كنت أنشأته للتجربة فقط، أكد أدناه لحذفه نهائيًا.',
-    confirmIsTestOrderLabel: 'أؤكد أنني أنشأت هذا الطلب للتجربة وأريد حذفه نهائيًا',
-    confirmDeleteAction: 'نعم، احذف نهائيًا',
-    orderDeletedToast: 'تم حذف الطلب نهائيًا وإرجاع المخزون.',
-    filterIncompleteOrders: 'غير مكتملة أو بانتظار التأكيد',
-    instapayScanOrOpen: 'تحويل سريع بالباركود أو الرابط المباشر',
-    instapayHandleLabel: 'عنوان الدفع (IPA)',
-    instapayOpenLinkBtn: 'الدفع مباشرة عبر InstaPay',
-    instapayCopyHandleBtn: 'نسخ العنوان',
-    instapayHandleCopiedToast: 'تم نسخ عنوان إنستاباي.',
-    instapayQrHint: 'امسح الكود من تطبيق InstaPay أو اضغط على زر الدفع المباشر للتحويل فورًا.',
-  },
-  en: {
-    langSwitchBtn: 'عربي',
-    langSwitchAria: 'Switch to Arabic',
-    currency: 'EGP',
-    unableToLoadStore: 'Unable to load storefront',
-    retry: 'Retry',
-    navHome: 'Home',
-    navShop: 'Shop',
-    navNewArrivals: 'New Arrivals',
-    navBestSellers: 'Best Sellers',
-    navAbout: 'About',
-    navTrackOrder: 'Track Order',
-    navWishlist: 'Wishlist',
-    navCategories: 'Categories',
-    navAdmin: 'Admin',
-    cart: 'Cart',
-    searchPlaceholder: 'Search by name or SKU',
-    searchBtn: 'Search',
-    demoNotice: 'Items marked Demo Preview are sample entries and can be edited or removed anytime from the Admin Dashboard.',
-    viewAllCatalog: 'View All Pieces',
-    explore: 'Explore',
-    shopNew: 'Shop New',
-    viewBestSellers: 'View Best Sellers',
-    shopAll: 'Shop All',
-    subscribeBtn: 'Subscribe',
-    subscribing: 'Joining...',
-    joined: 'Joined',
-    newsletterSuccess: 'You are subscribed to new release alerts.',
-    newsletterFail: 'Could not complete your subscription. Please try again.',
-    emailPlaceholder: 'Enter your email address',
-    add: 'Add',
-    soldOut: 'Sold Out',
-    savePct: 'Save',
-    statusOutOfStock: 'Out of Stock',
-    statusLimited: 'Limited Stock',
-    statusBestSeller: 'Best Seller',
-    statusNewArrival: 'New Arrival',
-    statusDemo: 'Demo Preview',
-    collectibleFallback: 'Figurine',
-    addedToCartTitle: 'Added to cart',
-    viewCartBtn: 'View Cart',
-    addedToCartPrefix: 'Added',
-    addedToCartSuffix: 'to cart.',
-    outOfStockError: 'This piece is currently out of stock.',
-    removedFromWishlist: 'Removed from wishlist.',
-    savedToWishlist: 'Saved to wishlist.',
-    catalogTitle: 'All Pieces',
-    catalogCrumb: 'Shop',
-    showingResults: 'Showing',
-    editionsSingular: 'piece',
-    editionsPlural: 'pieces',
-    filters: 'Filters',
-    filterCatalog: 'Filter Pieces',
-    searchCatalogLabel: 'Search Store',
-    searchInputPlaceholder: 'Name, SKU, or tag',
-    categoryLabel: 'Category',
-    allCollections: 'All Collections',
-    priceRangeLabel: 'Price Range (EGP)',
-    minPrice: 'Min',
-    maxPrice: 'Max',
-    highlightsLabel: 'Highlights',
-    inStockOnly: 'In Stock Only',
-    newArrivalsFilter: 'New Arrivals',
-    bestSellersFilter: 'Best Sellers',
-    onSaleFilter: 'On Sale',
-    resetFilters: 'Reset Filters',
-    sortNewest: 'Sort: Newest',
-    sortOldest: 'Sort: Oldest',
-    sortPriceAsc: 'Price: Low to High',
-    sortPriceDesc: 'Price: High to Low',
-    sortBestSelling: 'Best Selling',
-    sortPopular: 'Most Popular',
-    noProductsFound: 'No matching pieces found',
-    noProductsSub: 'Try adjusting your filters or clearing your search to view more pieces.',
-    productNotFound: 'Piece not found',
-    productNotFoundSub: 'This piece is no longer available in the store.',
-    backToCatalog: 'Back to Shop',
-    inStockCount: 'In Stock',
-    availableUnit: 'available',
-    lowStockLeft: 'Only left in stock:',
-    addToCart: 'Add to Cart',
-    buyNow: 'Buy Now',
-    askWhatsapp: 'Ask on WhatsApp',
-    deliveryEstimateDefault: 'Made to order. Delivered in 8 to 10 business days.',
-    deliveryWindowLabel: 'Delivery:',
-    trustVerification: 'Direct order confirmation and payment via WhatsApp',
-    tabDescription: 'Details',
-    tabSpecs: 'Specifications',
-    tabShipping: 'Shipping & Returns',
-    tagsLabel: 'Tags:',
-    dimensionsLabel: 'Dimensions',
-    materialsLabel: 'Materials',
-    careLabel: 'Care',
-    freeShippingLabel: 'Free Shipping:',
-    freeShippingRulePrefix: 'Orders over',
-    freeShippingRuleSuffix: 'qualify automatically for free nationwide shipping.',
-    collectorProtectionLabel: 'Delivery Protection:',
-    collectorProtectionText: 'Every piece is packed in fitted protective foam. Report any transit damage within 48 hours on WhatsApp for a prompt replacement.',
-    youMayAlsoLike: 'You May Also Like',
-    shoppingCartTitle: 'Shopping Cart',
-    cartEmptyTitle: 'Your cart is empty',
-    cartEmptySub: 'Add a figurine or keychain to begin your order.',
-    browseCatalogBtn: 'Browse Pieces',
-    freeShippingUnlocked: 'Your order qualifies for free shipping across Egypt.',
-    addMoreForFreePrefix: 'Add',
-    addMoreForFreeSuffix: 'more for free shipping.',
-    subtotalLabel: 'Subtotal',
-    shippingNoteAtCheckout: 'Shipping rates by governorate and promo codes are calculated at checkout.',
-    proceedCheckout: 'Proceed to Checkout',
-    eachLabel: 'each',
-    checkoutTitle: 'Checkout',
-    checkoutSub: 'Complete your order in one step, with no account needed.',
-    step1Title: '1. Shipping & Contact Details',
-    fullNameLabel: 'Full Name *',
-    fullNamePlaceholder: 'e.g. Omar Khaled',
-    phoneLabel: 'Phone Number *',
-    whatsappLabel: 'WhatsApp Number',
-    whatsappPlaceholder: 'Same as phone if left blank',
-    governorateLabel: 'Governorate *',
-    cityLabel: 'City or Area *',
-    cityPlaceholder: 'e.g. New Cairo or Nasr City',
-    addressLabel: 'Street Address *',
-    addressPlaceholder: 'Street, building number, floor, apartment',
-    notesLabel: 'Delivery Notes (Optional)',
-    notesPlaceholder: 'Preferred delivery hours or nearby landmark',
-    step2Title: '2. WhatsApp Confirmation & Payment',
-    instapayTitle: 'InstaPay Transfer',
-    instapaySub: 'Transfer and upload your receipt for confirmation',
-    whatsappOrderTitle: 'WhatsApp Order & Payment',
-    whatsappOrderSub: 'Send your order and arrange payment directly on WhatsApp',
-    transferExactAmount: 'Transfer Amount via InstaPay',
-    accountHolderLabel: 'Account Holder',
-    instapayNumberLabel: 'InstaPay Phone Number',
-    copyNumber: 'Copy Number',
-    copied: 'Copied',
-    numberCopiedToast: 'InstaPay number copied.',
-    copyManuallyToast: 'Copy manually:',
-    instapayInstruction: 'Transfer the amount shown above to the listed InstaPay account, then enter the reference number or upload a screenshot. Your order stays pending until our team confirms receipt.',
-    transactionRefLabel: 'Transaction Reference',
-    uploadProofLabel: 'Upload Transfer Screenshot',
-    chooseImage: 'Choose Image',
-    uploading: 'Uploading...',
-    proofUploaded: 'Proof Uploaded',
-    proofUploadedToast: 'Transfer screenshot uploaded.',
-    proofAttached: 'Transfer receipt attached',
-    removeBtn: 'Remove',
-    whatsappMethodTitle: 'Payment & Confirmation via WhatsApp Only',
-    whatsappMethodDesc: 'There is no online payment on the website. Submitting saves your order number and opens WhatsApp with a prepared summary to confirm your order and arrange payment directly with our team.',
-    enterInstapayRefError: 'Enter your InstaPay transaction reference or upload a transfer screenshot.',
-    whatsappOpenHint: 'Your order is saved. Select the WhatsApp button to send your details.',
-    orderSummaryTitle: 'Order Summary',
-    qtyShort: 'Qty',
-    discountCouponLabel: 'Promo Code',
-    couponPlaceholder: 'Enter code (e.g. PLAY10)',
-    applyCoupon: 'Apply',
-    appliedCouponText: 'Applied:',
-    couponAppliedToast: 'Promo code applied.',
-    productsSubtotal: 'Subtotal',
-    couponDiscount: 'Discount',
-    shippingLabel: 'Shipping',
-    freeLabel: 'Free',
-    totalAmountLabel: 'Total',
-    submitInstapayOrder: 'Submit Order for Review',
-    submitWhatsappOrder: 'Place Order & Open WhatsApp',
-    processingOrder: 'Placing Order...',
-    serverVerifiedNote: 'Prices and availability are confirmed automatically.',
-    orderRefPrefix: 'Order Reference:',
-    orderPendingTitle: 'Order Received, Verifying Transfer',
-    orderRecordedTitle: 'Order Confirmed',
-    orderPendingDesc: 'Our team will review your transfer details to confirm payment and begin crafting your order.',
-    orderRecordedDesc: 'Your order is saved. Use the WhatsApp button below if the chat window did not open automatically.',
-    customerLabel: 'Customer',
-    deliveryAddressLabel: 'Delivery Address',
-    paymentMethodLabel: 'Payment Method',
-    orderStatusLabel: 'Order Status',
-    itemsOrderedTitle: 'Ordered Items',
-    followUpWhatsapp: 'Follow Up on WhatsApp',
-    continueShopping: 'Continue Shopping',
-    trackTitle: 'Track Your Order',
-    trackSub: 'Enter your order number and the phone number used at checkout.',
-    orderIdPlaceholder: 'Order ID (e.g. 2BS-26123456)',
-    phonePlaceholder: 'Phone Number',
-    checkStatusBtn: 'Check Order Status',
-    checkingStatus: 'Checking...',
-    statusPrefix: 'Status:',
-    totalShortLabel: 'Total',
-    paymentPrefix: 'Payment:',
-    destinationPrefix: 'Destination:',
-    wishlistTitle: 'Saved Wishlist',
-    savedItemsCount: 'saved',
-    wishlistEmptyTitle: 'Your wishlist is empty',
-    wishlistEmptySub: 'Tap the heart icon on any piece to save it here for later.',
-    pageNotFound: 'Page not found',
-    backHome: 'Back Home',
-    footerCollections: 'Collections',
-    footerCare: 'Customer Care',
-    footerAboutTitle: '2b SAYS',
-    footerTrack: 'Track Your Order',
-    footerShipping: 'Shipping & Delivery',
-    footerReturns: 'Returns & Exchanges',
-    footerContact: 'Contact Support',
-    footerAbout: 'About Us',
-    footerPrivacy: 'Privacy Policy',
-    footerTerms: 'Terms & Conditions',
-    footerWhatsappBtn: 'WhatsApp Support',
-    footerDescDefault: 'Hand-painted Egyptian voice figurines and 3D keychains, made to order.',
-    allRights: 'All rights reserved.',
-    adminTitle: '2b SAYS Admin',
-    adminSub: 'Admin Console',
-    adminSignOut: 'Sign Out',
-    adminViewStore: 'View Live Store',
-    adminOverview: 'Overview',
-    adminOrders: 'Orders',
-    adminTracking: 'Order Tracking',
-    adminProducts: 'Products',
-    adminReviews: 'Product Reviews',
-    adminCategories: 'Categories',
-    adminInventory: 'Inventory',
-    adminCustomers: 'Customers',
-    adminCoupons: 'Discounts',
-    adminHomepage: 'Homepage Builder',
-    adminCms: 'CMS Pages',
-    adminFinance: 'Finance',
-    adminReports: 'Reports & CSV',
-    adminSettings: 'Store Settings',
-    adminUsers: 'Users & Roles',
-    adminNotifications: 'Notifications',
-    adminMarkAllRead: 'Mark all read',
-    adminNoNotifications: 'No notifications yet.',
-    adminSecurityCheck: 'Checking security status...',
-    adminFirstSetupNotice: 'First-run security setup: create the primary Super Admin account for your 2b SAYS store.',
-    adminNameLabel: 'Admin Name',
-    adminEmailLabel: 'Admin Email',
-    adminPasswordLabel: 'Choose Password (at least 6 characters)',
-    adminPasscodeLabel: 'Password or Passcode',
-    adminClaimBtn: 'Create Admin Account',
-    adminClaimingBtn: 'Creating Super Admin...',
-    adminEnvPasscodeHint: 'Sign in with your staff email and password, or enter the configured server passcode.',
-    adminSignInBtn: 'Sign In to Dashboard',
-    adminSigningInBtn: 'Signing In...',
-    adminBackStore: 'Return to 2b SAYS Storefront',
-    trackStepReceived: 'Order Received',
-    trackStepConfirmed: 'Order Confirmed',
-    trackStepProcessing: 'In Production',
-    trackStepPrepared: 'Packed & Ready',
-    trackStepShipped: 'Handed to Carrier',
-    trackStepDelivered: 'Delivered',
-    trackStudioBadge: 'Studio Fulfillment Stages',
-    trackHandoverKicker: 'Final Studio Milestone',
-    trackHandoverTitle: 'Handed Over to Shipping Carrier',
-    trackHandoverWithCodeSub: 'Your order has been crafted, inspected, and handed over to the carrier — here is your shipment number:',
-    trackHandoverNoCodeSub: 'Your order has been crafted, inspected, and handed over to the shipping carrier. The delivery courier will contact you by phone prior to arrival.',
-    trackHandoverFooterNote: 'Your parcel is now with the shipping carrier. The courier will call you directly to coordinate delivery.',
-    trackCarrierLabel: 'Shipping Carrier',
-    trackWaybillLabel: 'Your Shipment Number',
-    trackUpdateNoteLabel: 'Studio Note',
-    trackTimelineTitle: 'Studio Progress Log',
-    trackOrderDateLabel: 'Order Date',
-    trackCopyCode: 'Copy Number',
-    trackCodeCopied: 'Shipment number copied.',
-    trackNeedHelp: 'Questions about your order?',
-    trackThisOrderBtn: 'Track Order Status',
-    customOrderHint: 'Made to order in 8 to 10 business days with a 50% deposit.',
-    customNoticeKicker: 'Made to Order',
-    customNoticeTitle: 'Before You Continue',
-    customNoticeBody: 'Every piece is crafted to order and arrives within 8 to 10 business days. A 50% deposit begins production, and the remaining balance is paid on delivery.',
-    customNoticePoint1Title: 'Crafted Individually',
-    customNoticePoint1Desc: 'Each piece is sculpted and hand-painted to order.',
-    customNoticePoint2Title: 'Your Voice Inside',
-    customNoticePoint2Desc: 'We load your voice recording (10 seconds max) cleanly into the plastic speaker base.',
-    customNoticePoint3Title: '50% Deposit to Begin',
-    customNoticePoint3Desc: 'Pay half to start crafting and the rest upon delivery.',
-    customNoticeDepositLabel: '50% Deposit Now',
-    customNoticeRemainingLabel: 'Remaining on Delivery',
-    customNoticeTotalLabel: 'Order Total',
-    customNoticeContinueWa: 'Continue to WhatsApp',
-    customNoticeConfirmOrder: 'Confirm Order',
-    customNoticeBack: 'Back',
-    checkoutDepositTitle: 'Custom Voice & 50% Deposit',
-    checkoutDepositSub: 'Crafting begins once your 50% deposit is confirmed.',
-    instapayDepositOption: '50% Deposit to Start Crafting',
-    instapayFullTotalOption: 'Or Full Order Total',
-    instapayDepositHint: 'Transfer either the 50% deposit or the full total via InstaPay to begin your custom order.',
-    whatsappReadyToSendBtn: 'Send Order on WhatsApp',
-    searchSuggestionsTitle: 'Search Suggestions',
-    searchProductsTitle: 'Matching Pieces',
-    searchTrendingTitle: 'Popular Searches',
-    searchRecentTitle: 'Recent Searches',
-    searchClearRecent: 'Clear History',
-    searchQuickCollections: 'Collections',
-    searchViewAllResults: 'View all results in shop',
-    searchNoResultsTitle: 'No matching results',
-    searchNoResultsSub: 'Try another term or choose from the suggestions below.',
-    searchMatchesCount: 'matching pieces',
-    searchShortcutHint: 'Press Enter for all results or Esc to close',
-    searchTabCompleteHint: 'Tab to complete',
-    searchQuickAdd: 'Add',
-    reportModalTitle: 'Order PDF Report & Barcode',
-    reportBtnLabel: 'PDF Report & Barcode',
-    reportDownloadPdf: 'Download PDF',
-    reportGeneratingPdf: 'Generating PDF...',
-    reportPrintBtn: 'Print Report',
-    reportSendStoreWa: 'Export PDF to Store WhatsApp',
-    reportSendCustomerWa: 'Export PDF to Customer WhatsApp',
-    reportQrHint: 'Scan QR for full order and tracking details',
-    reportBarcodeHint: 'Order Reference Barcode',
-    reportOfficialLabel: 'Official Order Report',
-    reportCustomerSection: 'Customer & Delivery Details',
-    reportOrderSection: 'Order, Payment & Fulfillment',
-    reportItemsSection: 'Itemized Order Summary',
-    reportItemCol: 'Piece & Option',
-    reportPriceCol: 'Unit Price',
-    reportQtyCol: 'Qty',
-    reportTotalCol: 'Line Total',
-    reportSignatureStudio: 'Studio Quality Check',
-    reportSignatureCourier: 'Courier Signature',
-    reportPdfReadyToast: 'Order PDF downloaded.',
-    copyOrderNumber: 'Copy Order #',
-    orderNumberCopied: 'Order number copied.',
-    pdfArrivedBadge: 'PDF Received',
-    paymentPlanTitle: 'Choose Payment Plan',
-    paymentPlanDepositTitle: 'Pay 50% Deposit',
-    paymentPlanDepositSub: 'Starts crafting with your voice. Pay the rest on delivery.',
-    paymentPlanFullTitle: 'Pay Full Amount (100%)',
-    paymentPlanFullSub: 'Pay the full total now with nothing due on delivery.',
-    amountDueNowLabel: 'Amount Due Now',
-    remainingOnDeliveryZero: 'Paid in full',
-    instapayFullHint: 'Transfer the full order total via InstaPay to begin crafting right away, with nothing due on delivery.',
-    checkoutPaymentPlanNote: 'Choose your preferred payment plan — payment is arranged directly with our team on WhatsApp.',
-    deleteOrderBtn: 'Delete',
-    deleteOrderConfirmTitle: 'Permanent Order Deletion (Owner Only)',
-    deleteIncompleteDesc: 'This incomplete order will be permanently deleted and its reserved stock restored.',
-    deleteCompletedTestDesc: 'This order is completed. If you created it as a test order, confirm below to delete it permanently.',
-    confirmIsTestOrderLabel: 'I confirm this is a test order and want to delete it permanently',
-    confirmDeleteAction: 'Yes, Delete Permanently',
-    orderDeletedToast: 'Order deleted permanently and stock restored.',
-    filterIncompleteOrders: 'Incomplete or Pending',
-    instapayScanOrOpen: 'Fast Transfer via QR Code or Direct Link',
-    instapayHandleLabel: 'InstaPay Address (IPA)',
-    instapayOpenLinkBtn: 'Pay Directly via InstaPay',
-    instapayCopyHandleBtn: 'Copy Address',
-    instapayHandleCopiedToast: 'InstaPay address copied.',
-    instapayQrHint: 'Scan this QR code in InstaPay or select Pay Directly to open the payment link.',
-  },
+  ar: AR_TRANSLATIONS,
+  en: EN_TRANSLATIONS,
 } as const;
-
-export type TranslationKey = keyof typeof TRANSLATIONS.ar;
 
 const SEEDED_EN_SECTIONS: Record<
   string,
@@ -774,7 +48,8 @@ const SEEDED_EN_SECTIONS: Record<
 > = {
   hero: {
     title: 'Make Your Own Custom Voice Figurine',
-    subtitle: 'Turn your photo into a hand-painted figurine on a plastic speaker base. Send us your photo and voice note (10 seconds max) on WhatsApp, and we will craft it exclusively for you.',
+    subtitle:
+      'Turn your photo into a hand-painted figurine on a plastic speaker base. Send us your photo and voice note (10 seconds max) on WhatsApp, and we will craft it exclusively for you.',
     kicker: '2b SAYS CUSTOM STUDIO',
     primaryCtaLabel: 'Send Photo & Voice on WhatsApp',
     secondaryCtaLabel: 'Browse Collection',
@@ -831,20 +106,31 @@ const SEEDED_EN_CATEGORIES: Record<string, { name: string; description: string }
   keychains: { name: 'Keychains', description: 'Sculpted 3D superhero keychains for keys and bags.' },
 };
 
-const SEEDED_EN_PRODUCTS: Record<
-  string,
-  {
-    name: string;
-    short_description: string;
-    full_description: string;
-    dimensions: string;
-    materials: string;
-    care_info: string;
-    specifications?: Array<{ label: string; value: string }>;
-    tags?: string[];
-    variantMap?: Record<string, { name: string; option_value: string }>;
-  }
-> = {
+interface SeededProductLocale {
+  name: string;
+  short_description: string;
+  full_description: string;
+  dimensions: string;
+  materials: string;
+  care_info: string;
+  specifications?: Array<{ label: string; value: string }>;
+  tags?: string[];
+  variantMap?: Record<string, { name: string; option_value: string }>;
+}
+
+const SEEDED_EN_PRODUCTS: Record<string, SeededProductLocale> = {
+  safi: {
+    name: 'Safi',
+    short_description:
+      'A bespoke hand-finished 3D caricature figurine mounted magnetically on a sleek matte dark brown USB-C rechargeable talking base by 2b SAYS.',
+    full_description:
+      'Turn unforgettable moments into a one-of-a-kind luxury keepsake with this custom collectible talking figurine by 2b SAYS — TOYS & GAMES. Expertly sculpted to capture true-to-life facial identity, expressive hair details, and chic everyday styling, each figurine is finished in rich hand-painted tones and pairs effortlessly with our signature matte dark brown circular audio base.\n\nDesigned for both display and emotion, the figurine attaches seamlessly via a hidden dual neodymium magnetic mount—keeping it firmly upright while allowing effortless placement and removal. Press the tactile side button to play your personal voice message through the built-in high-clarity speaker, powered by an internal USB Type-C rechargeable battery for clean, cord-free enjoyment.',
+    dimensions:
+      'Overall Assembled Size: 15.2 cm (H) × 12.6 cm (Ø) (152 × 126 mm) Figurine Size: 12.1 cm (H) × 5.5 cm (W) × 4.8 cm (D) (121 × 54.8 × 47.5 mm) Circular Audio Base: 12.6 cm (Diameter) × 3.1 cm (Height) (126 × 31 mm) Mounting: Dual flush neodymium magnetic mount (detachable & secure) Power & Audio: Built-in speaker, tactile side button, rechargeable via USB Type-C',
+    materials: 'PLA',
+    care_info:
+      'Gentle Cleaning: Dust lightly using a soft, dry microfiber cloth or a clean soft-bristle brush. Avoid water, alcohol, perfumes, or abrasive cleaners on both the figurine and the matte base. Keep Away from Heat & Sunlight: Display indoors away from direct sunlight, radiators, or high temperatures (above 45°C) to preserve the finish, colors, and structure. Safe USB-C Charging: Charge using a standard 5V / 1A USB Type-C cable and adapter. Do not press the play button or operate the device while the charger is connected, and unplug once charging is complete. Magnetic Handling: Lift and place the figurine gently straight up and down onto the magnetic base—avoid dropping or snapping it forcefully to protect the shoes and base surface. Moisture Protection: Keep the audio base, speaker perforations, and USB-C port completely dry at all times. Collectible Notice: This is a handcrafted decorative collectible, not a children\'s toy. Keep out of reach of small children due to delicate details and internal neodymium magnets.',
+  },
   'el-meallem-sultan': {
     name: 'El-Meallem Sultan',
     short_description: 'Classic Cairo cafe boss with mint tea, mounted on a plastic speaker base.',
@@ -1104,7 +390,7 @@ const SEEDED_EN_CMS: Record<string, { title: string; subtitle: string; body_mark
   'terms-conditions': {
     title: 'Terms & Conditions',
     subtitle: 'Ordering, crafting, and payment terms.',
-    body_markdown: `All prices are listed in Egyptian Pounds (EGP). Custom production begins once a 50% deposit or full payment is confirmed.`,
+    body_markdown: `All prices are listed in Egyptian Pounds (EGP). There is no online payment on the website; custom production begins once your order is confirmed and a 50% deposit or full payment is arranged directly via WhatsApp.`,
   },
   'shipping-policy': {
     title: 'Shipping Policy',
@@ -1208,20 +494,19 @@ const SEEDED_AR_CATEGORIES: Record<string, { name: string; description: string }
   },
 };
 
-const SEEDED_AR_PRODUCTS: Record<
-  string,
-  {
-    name: string;
-    short_description: string;
-    full_description: string;
-    dimensions: string;
-    materials: string;
-    care_info: string;
-    specifications?: Array<{ label: string; value: string }>;
-    tags?: string[];
-    variantMap?: Record<string, { name: string; option_value: string }>;
-  }
-> = {
+const SEEDED_AR_PRODUCTS: Record<string, SeededProductLocale> = {
+  safi: {
+    name: 'صافي (Safi)',
+    short_description:
+      'مجسم كاريكاتيري ثلاثي الأبعاد مُشطّب يدويًا بتصميم خاص، يُثبّت مغناطيسيًا فوق قاعدة صوتية دائرية أنيقة بلون بني داكن مطفي قابلة للشحن عبر USB-C من 2b SAYS.',
+    full_description:
+      'حوّل اللحظات التي لا تُنسى إلى تذكار فاخر وفريد من نوعه مع هذا المجسم الناطق المصنوع خصيصًا من 2b SAYS. صُمّم المجسم بعناية فائقة ليعكس الملامح الطبيعية وتفاصيل الشعر والإطلالة اليومية الأنيقة، مع تشطيب يدوي بألوان غنية وتناسق تام مع قاعدتنا الصوتية الدائرية المميزة باللون البني الداكن المطفي.\n\nصُمّم للعرض والاحتفاظ بأغلى الذكريات؛ حيث يُثبّت المجسم بسلاسة عبر حامل مغناطيسي مزدوج مخفي من النيوديميوم يبقيه ثابتًا بأمان مع سهولة الفك والتركيب. اضغط على الزر الجانبي لتشغيل رسالتك الصوتية الخاصة عبر السماعة المدمجة عالية الوضوح، مع بطارية داخلية قابلة لإعادة الشحن عبر USB-C لتجربة أنيقة بلا أسلاك.',
+    dimensions:
+      'المقاس الكلي بعد التركيب: 15.2 سم (ارتفاع) × 12.6 سم (قطر) • مقاس المجسم: 12.1 × 5.5 × 4.8 سم • القاعدة الصوتية الدائرية: قطر 12.6 سم × ارتفاع 3.1 سم • التثبيت: مغناطيس نيوديميوم مزدوج مخفي (قابل للفك وآمن) • الصوت والطاقة: سماعة مدمجة وزر تشغيل جانبي وشحن عبر USB-C',
+    materials: 'خامة PLA فاخرة',
+    care_info:
+      'التنظيف اللطيف: يُنفض الغبار برفق بقطعة قماش ميكروفايبر جافة وناعمة أو فرشاة ناعمة؛ تجنب الماء والكحول والعطور والمنظفات الكاشطة. الحفظ بعيدًا عن الحرارة والشمس: يُعرض داخل المنزل بعيدًا عن أشعة الشمس المباشرة ودرجات الحرارة العالية (فوق 45° مئوية). الشحن الآمن عبر USB-C: يُشحن بكابل وشاحن قياسي 5V / 1A ولا يُضغط زر التشغيل أثناء توصيل الشاحن، ويُفصل فور اكتمال الشحن. التعامل المغناطيسي: ارفع المجسم وضعه برفق عموديًا على القاعدة دون إسقاطه بقوة. الحماية من الرطوبة: حافظ على جفاف القاعدة وفتحات السماعة ومنفذ USB-C دائمًا. تنبيه: قطعة ديكور وتجميع يدوية وليست لعبة للأطفال الصغار لاحتوائها على تفاصيل دقيقة ومغناطيس نيوديميوم داخلي.',
+  },
   'el-meallem-sultan': {
     name: 'المعلم سلطان',
     short_description: 'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة بلاستيكية صوتية.',
@@ -1481,7 +766,7 @@ const SEEDED_AR_CMS: Record<string, { title: string; subtitle: string; body_mark
   'terms-conditions': {
     title: 'الشروط والأحكام',
     subtitle: 'شروط الطلب والتصنيع والدفع.',
-    body_markdown: `جميع الأسعار بالجنيه المصري. يبدأ تصنيع القطع المخصصة بعد تأكيد ديبوزيت 50% أو سداد كامل المبلغ.`,
+    body_markdown: `جميع الأسعار بالجنيه المصري. لا يوجد دفع إلكتروني داخل الموقع؛ يبدأ تصنيع القطع المخصصة بعد تأكيد الطلب وترتيب ديبوزيت 50% أو سداد كامل المبلغ مباشرة عبر واتساب.`,
   },
   'shipping-policy': {
     title: 'سياسة الشحن والتوصيل',
@@ -1500,7 +785,8 @@ export function getLocalizedSectionText(
   dbTitle: string,
   dbSubtitle: string,
   dbContent: Record<string, unknown>,
-  lang: Lang
+  lang: Lang,
+  explicitEn?: { title_en?: string; subtitle_en?: string }
 ) {
   const en = SEEDED_EN_SECTIONS[key];
   const ar = SEEDED_AR_SECTIONS[key];
@@ -1514,22 +800,24 @@ export function getLocalizedSectionText(
     'buttonLabel',
   ] as const;
 
-  if (lang === 'en' && en) {
+  if (lang === 'en') {
     const nextContent: Record<string, unknown> = { ...dbContent };
-    for (const field of stringFields) {
-      const val = dbContent[field];
-      if (en[field] !== undefined && ar && val === ar[field]) {
-        nextContent[field] = en[field];
+    if (en) {
+      for (const field of stringFields) {
+        const val = dbContent[field];
+        if (en[field] !== undefined && ar && val === ar[field]) {
+          nextContent[field] = en[field];
+        }
+      }
+      if (en.items && ar?.items && JSON.stringify(dbContent.items) === JSON.stringify(ar.items)) {
+        nextContent.items = en.items;
       }
     }
-    if (en.items && ar?.items && JSON.stringify(dbContent.items) === JSON.stringify(ar.items)) {
-      nextContent.items = en.items;
-    }
-    const useEnTitle = Boolean(ar && dbTitle === ar.title);
-    const useEnSubtitle = Boolean(ar && dbSubtitle === ar.subtitle);
+    const useEnTitle = Boolean(en && ar && dbTitle === ar.title);
+    const useEnSubtitle = Boolean(en && ar && dbSubtitle === ar.subtitle);
     return {
-      title: useEnTitle ? en.title : dbTitle,
-      subtitle: useEnSubtitle ? en.subtitle : dbSubtitle,
+      title: explicitEn?.title_en?.trim() || (useEnTitle && en ? en.title : dbTitle),
+      subtitle: explicitEn?.subtitle_en?.trim() || (useEnSubtitle && en ? en.subtitle : dbSubtitle),
       content: nextContent,
     };
   }
@@ -1555,13 +843,28 @@ export function getLocalizedSectionText(
   return { title: dbTitle, subtitle: dbSubtitle, content: dbContent };
 }
 
-export function getLocalizedCategoryText(slug: string, dbName: string, dbDesc: string, lang: Lang) {
-  if (lang === 'en' && SEEDED_EN_CATEGORIES[slug]) {
+export function getLocalizedCategoryText(
+  slug: string,
+  dbName: string,
+  dbDesc: string,
+  lang: Lang,
+  explicitEn?: { name_en?: string; description_en?: string }
+) {
+  if (lang === 'en') {
     const en = SEEDED_EN_CATEGORIES[slug];
     const ar = SEEDED_AR_CATEGORIES[slug];
     return {
-      name: ar && dbName === ar.name ? en.name : dbName,
-      description: ar && dbDesc === ar.description ? en.description : dbDesc,
+      name: explicitEn?.name_en?.trim() || (en && ar && dbName === ar.name ? en.name : dbName),
+      description:
+        explicitEn?.description_en?.trim() || (en && ar && dbDesc === ar.description ? en.description : dbDesc),
+    };
+  }
+  if (lang === 'ar' && SEEDED_AR_CATEGORIES[slug]) {
+    const en = SEEDED_EN_CATEGORIES[slug];
+    const ar = SEEDED_AR_CATEGORIES[slug];
+    return {
+      name: en && dbName === en.name ? ar.name : dbName,
+      description: en && dbDesc === en.description ? ar.description : dbDesc,
     };
   }
   return { name: dbName, description: dbDesc };
@@ -1571,11 +874,17 @@ export function getLocalizedProductText<
   T extends {
     slug: string;
     name: string;
+    name_en?: string;
     short_description: string;
+    short_description_en?: string;
     full_description: string;
+    full_description_en?: string;
     dimensions: string;
+    dimensions_en?: string;
     materials: string;
+    materials_en?: string;
     care_info: string;
+    care_info_en?: string;
     specifications?: Array<{ label: string; value: string }>;
     tags?: string[];
     variants?: Array<{
@@ -1589,11 +898,12 @@ export function getLocalizedProductText<
     }>;
   },
 >(product: T, lang: Lang): T {
-  if (lang === 'en' && SEEDED_EN_PRODUCTS[product.slug]) {
-    const en = SEEDED_EN_PRODUCTS[product.slug];
-    const ar = SEEDED_AR_PRODUCTS[product.slug];
+  const en = SEEDED_EN_PRODUCTS[product.slug];
+  const ar = SEEDED_AR_PRODUCTS[product.slug];
+
+  if (lang === 'en') {
     const localizedVariants =
-      en.variantMap && product.variants
+      en?.variantMap && product.variants
         ? product.variants.map((v) => {
             const enVar = en.variantMap?.[v.sku_suffix];
             const arVar = ar?.variantMap?.[v.sku_suffix];
@@ -1608,39 +918,259 @@ export function getLocalizedProductText<
 
     return {
       ...product,
-      name: ar && product.name === ar.name ? en.name : product.name,
-      short_description: ar && product.short_description === ar.short_description ? en.short_description : product.short_description,
-      full_description: ar && product.full_description === ar.full_description ? en.full_description : product.full_description,
-      dimensions: ar && product.dimensions === ar.dimensions ? en.dimensions : product.dimensions,
-      materials: ar && product.materials === ar.materials ? en.materials : product.materials,
-      care_info: ar && product.care_info === ar.care_info ? en.care_info : product.care_info,
+      name: product.name_en?.trim() || (en && ar && product.name === ar.name ? en.name : product.name),
+      short_description:
+        product.short_description_en?.trim() ||
+        (en && ar && product.short_description === ar.short_description
+          ? en.short_description
+          : product.short_description),
+      full_description:
+        product.full_description_en?.trim() ||
+        (en && ar && product.full_description === ar.full_description
+          ? en.full_description
+          : product.full_description),
+      dimensions:
+        product.dimensions_en?.trim() ||
+        (en && ar && product.dimensions === ar.dimensions ? en.dimensions : product.dimensions),
+      materials:
+        product.materials_en?.trim() ||
+        (en && ar && product.materials === ar.materials ? en.materials : product.materials),
+      care_info:
+        product.care_info_en?.trim() ||
+        (en && ar && product.care_info === ar.care_info ? en.care_info : product.care_info),
       specifications:
-        en.specifications && ar?.specifications && JSON.stringify(product.specifications) === JSON.stringify(ar.specifications)
+        en?.specifications &&
+        ar?.specifications &&
+        JSON.stringify(product.specifications) === JSON.stringify(ar.specifications)
           ? en.specifications
           : product.specifications,
       tags:
-        en.tags && ar?.tags && JSON.stringify(product.tags) === JSON.stringify(ar.tags)
+        en?.tags && ar?.tags && JSON.stringify(product.tags) === JSON.stringify(ar.tags)
           ? en.tags
           : product.tags,
       variants: localizedVariants,
     };
   }
+
+  // Arabic mode: also support bidirectional localization for items stored in English (e.g., Safi)
+  if (lang === 'ar' && ar && en) {
+    const localizedVariants =
+      ar.variantMap && product.variants
+        ? product.variants.map((v) => {
+            const arVar = ar.variantMap?.[v.sku_suffix];
+            const enVar = en.variantMap?.[v.sku_suffix];
+            if (!arVar || !enVar) return v;
+            return {
+              ...v,
+              name: v.name === enVar.name ? arVar.name : v.name,
+              option_value: v.option_value === enVar.option_value ? arVar.option_value : v.option_value,
+            };
+          })
+        : product.variants;
+
+    return {
+      ...product,
+      name: product.name === en.name ? ar.name : product.name,
+      short_description:
+        product.short_description === en.short_description ? ar.short_description : product.short_description,
+      full_description:
+        product.full_description === en.full_description ? ar.full_description : product.full_description,
+      dimensions: product.dimensions === en.dimensions ? ar.dimensions : product.dimensions,
+      materials: product.materials === en.materials ? ar.materials : product.materials,
+      care_info: product.care_info === en.care_info ? ar.care_info : product.care_info,
+      specifications:
+        ar.specifications &&
+        en.specifications &&
+        JSON.stringify(product.specifications) === JSON.stringify(en.specifications)
+          ? ar.specifications
+          : product.specifications,
+      tags:
+        ar.tags && en.tags && JSON.stringify(product.tags) === JSON.stringify(en.tags) ? ar.tags : product.tags,
+      variants: localizedVariants,
+    };
+  }
+
   return product;
 }
 
-export function getLocalizedCmsPage<T extends { slug: string; title: string; subtitle: string; body_markdown: string }>(
-  page: T,
-  lang: Lang
-): T {
-  if (lang === 'en' && SEEDED_EN_CMS[page.slug]) {
-    const en = SEEDED_EN_CMS[page.slug];
-    const ar = SEEDED_AR_CMS[page.slug];
+export function getLocalizedCmsPage<
+  T extends {
+    slug: string;
+    title: string;
+    title_en?: string;
+    subtitle: string;
+    subtitle_en?: string;
+    body_markdown: string;
+    body_markdown_en?: string;
+  },
+>(page: T, lang: Lang): T {
+  const en = SEEDED_EN_CMS[page.slug];
+  const ar = SEEDED_AR_CMS[page.slug];
+
+  if (lang === 'en') {
+    const bodyMatchesSeededAr = Boolean(
+      ar &&
+        (page.body_markdown === ar.body_markdown ||
+          (page.slug === 'terms-conditions' &&
+            page.body_markdown.includes('جميع الأسعار بالجنيه المصري')))
+    );
     return {
       ...page,
-      title: ar && page.title === ar.title ? en.title : page.title,
-      subtitle: ar && page.subtitle === ar.subtitle ? en.subtitle : page.subtitle,
-      body_markdown: ar && page.body_markdown === ar.body_markdown ? en.body_markdown : page.body_markdown,
+      title: page.title_en?.trim() || (en && ar && page.title === ar.title ? en.title : page.title),
+      subtitle: page.subtitle_en?.trim() || (en && ar && page.subtitle === ar.subtitle ? en.subtitle : page.subtitle),
+      body_markdown:
+        page.body_markdown_en?.trim() || (en && bodyMatchesSeededAr ? en.body_markdown : page.body_markdown),
     };
   }
+
+  if (lang === 'ar' && ar && en) {
+    return {
+      ...page,
+      title: page.title === en.title ? ar.title : page.title,
+      subtitle: page.subtitle === en.subtitle ? ar.subtitle : page.subtitle,
+      body_markdown: page.body_markdown === en.body_markdown ? ar.body_markdown : page.body_markdown,
+    };
+  }
+
   return page;
 }
+
+/**
+ * Localizes seeded Arabic store settings strings (delivery estimate, tagline, description)
+ * cleanly when viewing the storefront in English, without altering custom admin edits.
+ */
+export function getLocalizedStoreSettingText(
+  field: 'tagline' | 'description' | 'deliveryEstimate',
+  rawValue: string | null | undefined,
+  lang: Lang
+): string {
+  const val = String(rawValue || '').trim();
+  if (!val) return '';
+  if (lang === 'ar') return val;
+
+  if (field === 'deliveryEstimate' && /[\u0600-\u06FF]/.test(val)) {
+    if (val.includes('8') && val.includes('10')) {
+      return 'Made to order and shipped via Bosta within 8 to 10 business days';
+    }
+    return 'Made to order — delivered across Egypt in 8–10 business days';
+  }
+  if (field === 'tagline' && /[\u0600-\u06FF]/.test(val)) {
+    return 'Toys & Games — Talking Figurines & 3D Keychains';
+  }
+  if (field === 'description' && /[\u0600-\u06FF]/.test(val)) {
+    return '2b SAYS Studio crafts hand-painted Egyptian talking figurines and 3D keychains, made to order across Egypt.';
+  }
+  return val;
+}
+
+/**
+ * Checks whether a DB entity already has a ready English translation
+ * (either via explicit *_en DB field, seeded catalog mapping, or English primary text).
+ */
+export function hasEnglishTranslation(
+  kind: 'product' | 'category' | 'cms' | 'section',
+  entity: {
+    slug?: string;
+    section_key?: string;
+    name?: string;
+    name_en?: string;
+    title?: string;
+    title_en?: string;
+  }
+): boolean {
+  if (kind === 'product') {
+    if (entity.name_en?.trim()) return true;
+    if (entity.slug && SEEDED_EN_PRODUCTS[entity.slug]) return true;
+    return Boolean(entity.name && !/[\u0600-\u06FF]/.test(entity.name));
+  }
+  if (kind === 'category') {
+    if (entity.name_en?.trim()) return true;
+    if (entity.slug && SEEDED_EN_CATEGORIES[entity.slug]) return true;
+    return Boolean(entity.name && !/[\u0600-\u06FF]/.test(entity.name));
+  }
+  if (kind === 'cms') {
+    if (entity.title_en?.trim()) return true;
+    if (entity.slug && SEEDED_EN_CMS[entity.slug]) return true;
+    return Boolean(entity.title && !/[\u0600-\u06FF]/.test(entity.title));
+  }
+  if (entity.title_en?.trim()) return true;
+  if (entity.section_key && SEEDED_EN_SECTIONS[entity.section_key]) return true;
+  return Boolean(entity.title && !/[\u0600-\u06FF]/.test(entity.title));
+}
+
+const GOVERNORATE_LABELS: Record<string, { ar: string; en: string }> = {
+  Cairo: { ar: 'القاهرة', en: 'Cairo' },
+  Giza: { ar: 'الجيزة', en: 'Giza' },
+  Alexandria: { ar: 'الإسكندرية', en: 'Alexandria' },
+  Qalyubia: { ar: 'القليوبية', en: 'Qalyubia' },
+  Sharqia: { ar: 'الشرقية', en: 'Sharqia' },
+  Dakahlia: { ar: 'الدقهلية', en: 'Dakahlia' },
+  Gharbia: { ar: 'الغربية', en: 'Gharbia' },
+  Monufia: { ar: 'المنوفية', en: 'Monufia' },
+  Beheira: { ar: 'البحيرة', en: 'Beheira' },
+  'Kafr El Sheikh': { ar: 'كفر الشيخ', en: 'Kafr El Sheikh' },
+  Damietta: { ar: 'دمياط', en: 'Damietta' },
+  'Port Said': { ar: 'بورسعيد', en: 'Port Said' },
+  Suez: { ar: 'السويس', en: 'Suez' },
+  Ismailia: { ar: 'الإسماعيلية', en: 'Ismailia' },
+  Fayoum: { ar: 'الفيوم', en: 'Fayoum' },
+  'Beni Suef': { ar: 'بني سويف', en: 'Beni Suef' },
+  Minya: { ar: 'المنيا', en: 'Minya' },
+  Assiut: { ar: 'أسيوط', en: 'Assiut' },
+  Sohag: { ar: 'سوهاج', en: 'Sohag' },
+  Qena: { ar: 'قنا', en: 'Qena' },
+  Luxor: { ar: 'الأقصر', en: 'Luxor' },
+  Aswan: { ar: 'أسوان', en: 'Aswan' },
+  'Red Sea': { ar: 'البحر الأحمر', en: 'Red Sea' },
+  Matrouh: { ar: 'مطروح', en: 'Matrouh' },
+  'South Sinai': { ar: 'جنوب سيناء', en: 'South Sinai' },
+  'North Sinai': { ar: 'شمال سيناء', en: 'North Sinai' },
+  'New Valley': { ar: 'الوادي الجديد', en: 'New Valley' },
+  Delta: { ar: 'الدلتا', en: 'Delta' },
+  'Upper Egypt': { ar: 'الصعيد', en: 'Upper Egypt' },
+  Other: { ar: 'أخرى', en: 'Other' },
+};
+
+const ORDER_STATUS_LABELS: Record<string, { ar: string; en: string }> = {
+  new: { ar: 'طلب جديد', en: 'New Order' },
+  pending_payment: { ar: 'في انتظار التأكيد / الدفع', en: 'Pending Payment' },
+  payment_pending_verification: { ar: 'بانتظار مراجعة الدفع', en: 'Payment Under Review' },
+  paid: { ar: 'تم تأكيد الدفع', en: 'Paid' },
+  processing: { ar: 'قيد التجهيز والتصنيع', en: 'Processing' },
+  ready_for_shipping: { ar: 'جاهز للشحن', en: 'Ready for Shipping' },
+  shipped: { ar: 'تم الشحن', en: 'Shipped' },
+  out_for_delivery: { ar: 'في طريقه للتسليم', en: 'Out for Delivery' },
+  delivered: { ar: 'تم التسليم', en: 'Delivered' },
+  cancelled: { ar: 'ملغي', en: 'Cancelled' },
+  refunded: { ar: 'مسترجع', en: 'Refunded' },
+};
+
+const PAYMENT_STATUS_LABELS: Record<string, { ar: string; en: string }> = {
+  pending: { ar: 'بانتظار الدفع', en: 'Pending' },
+  pending_verification: { ar: 'قيد المراجعة', en: 'Pending Verification' },
+  paid: { ar: 'مدفوع', en: 'Paid' },
+  rejected: { ar: 'مرفوض', en: 'Rejected' },
+  refunded: { ar: 'مسترجع', en: 'Refunded' },
+};
+
+export function getGovernorateLabel(gov: string | null | undefined, lang: Lang): string {
+  const key = String(gov || '').trim();
+  if (!key) return '';
+  const exact = GOVERNORATE_LABELS[key];
+  if (exact) return exact[lang];
+  const ci = Object.entries(GOVERNORATE_LABELS).find(([k, v]) => k.toLowerCase() === key.toLowerCase() || v.ar === key);
+  return ci ? ci[1][lang] : key;
+}
+
+export function getOrderStatusLabel(status: string | null | undefined, lang: Lang): string {
+  const key = String(status || '').trim();
+  if (!key) return '';
+  return ORDER_STATUS_LABELS[key]?.[lang] || key;
+}
+
+export function getPaymentStatusLabel(status: string | null | undefined, lang: Lang): string {
+  const key = String(status || '').trim();
+  if (!key) return '';
+  return PAYMENT_STATUS_LABELS[key]?.[lang] || key;
+}
+

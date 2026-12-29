@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
+import { translateServerError } from '../i18n';
 import {
   ALL_PERMISSION_KEYS,
   BUILTIN_ROLE_PRESETS,
@@ -382,7 +383,7 @@ function PermissionMatrixEditor({
                     {isOpen ? (
                       <ChevronDown className="w-4 h-4 text-neutral-500 shrink-0" />
                     ) : (
-                      <ChevronRight className="w-4 h-4 text-neutral-500 shrink-0" />
+                      <ChevronRight className="w-4 h-4 text-neutral-500 shrink-0 rtl:rotate-180" />
                     )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -829,12 +830,18 @@ export function AdminUsers() {
       showToast(isAr ? 'يرجى إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.', 'error');
       return;
     }
-    if (!userDraft.id && userDraft.password.length < 6) {
-      showToast(isAr ? 'كلمة المرور يجب أن لا تقل عن 6 أحرف.' : 'Password must be at least 6 characters.', 'error');
+    if (!userDraft.id && (userDraft.password.length < 8 || userDraft.password.length > 128)) {
+      showToast(
+        isAr ? 'كلمة المرور يجب أن تكون بين 8 و128 حرفًا.' : 'Password must be between 8 and 128 characters.',
+        'error'
+      );
       return;
     }
-    if (userDraft.id && userDraft.password.length > 0 && userDraft.password.length < 6) {
-      showToast(isAr ? 'كلمة المرور الجديدة يجب أن لا تقل عن 6 أحرف.' : 'New password must be at least 6 characters.', 'error');
+    if (userDraft.id && userDraft.password.length > 0 && (userDraft.password.length < 8 || userDraft.password.length > 128)) {
+      showToast(
+        isAr ? 'كلمة المرور الجديدة يجب أن تكون بين 8 و128 حرفًا.' : 'New password must be between 8 and 128 characters.',
+        'error'
+      );
       return;
     }
 
@@ -957,7 +964,11 @@ export function AdminUsers() {
       await loadDirectory();
       if (canViewAudit) void loadAuditLogs();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save custom role.', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) ||
+          (isAr ? 'تعذر حفظ الدور المخصص.' : 'Failed to save custom role.'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -996,7 +1007,11 @@ export function AdminUsers() {
       await loadDirectory();
       if (canViewAudit) void loadAuditLogs();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Cannot delete custom role.', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) ||
+          (isAr ? 'تعذر حذف الدور المخصص.' : 'Cannot delete custom role.'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -1160,7 +1175,7 @@ export function AdminUsers() {
               />
             </div>
             <select
-              aria-label="Filter by role"
+              aria-label={isAr ? 'تصفية حسب الدور' : 'Filter by role'}
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
               className="h-9 px-3 rounded-lg border border-neutral-200 bg-neutral-50 text-[#111111]"
@@ -1184,7 +1199,7 @@ export function AdminUsers() {
               </optgroup>
             </select>
             <select
-              aria-label="Filter by status"
+              aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'disabled')}
               className="h-9 px-3 rounded-lg border border-neutral-200 bg-neutral-50 text-[#111111]"
@@ -1659,7 +1674,7 @@ export function AdminUsers() {
               />
             </div>
             <select
-              aria-label="Filter by audit action"
+              aria-label={isAr ? 'تصفية حسب الحدث' : 'Filter by audit action'}
               value={auditActionFilter}
               onChange={(e) => setAuditActionFilter(e.target.value)}
               className="h-9 px-3 rounded-lg border border-neutral-200 bg-neutral-50 text-[#111111]"
@@ -1672,7 +1687,7 @@ export function AdminUsers() {
               ))}
             </select>
             <select
-              aria-label="Filter by severity"
+              aria-label={isAr ? 'تصفية حسب مستوى الخطورة' : 'Filter by severity'}
               value={auditSeverityFilter}
               onChange={(e) => setAuditSeverityFilter(e.target.value)}
               className="h-9 px-3 rounded-lg border border-neutral-200 bg-neutral-50 text-[#111111]"
@@ -1854,13 +1869,14 @@ export function AdminUsers() {
                         ? 'كلمة مرور جديدة (اختياري)'
                         : 'Reset Password (optional)'
                       : isAr
-                      ? 'كلمة المرور (6 أحرف فأكثر) *'
-                      : 'Password (min 6 chars) *'}
+                      ? 'كلمة المرور (8 أحرف فأكثر) *'
+                      : 'Password (min 8 chars) *'}
                   </label>
                   <input
                     type="password"
                     required={!userDraft.id}
-                    minLength={userDraft.id ? 0 : 6}
+                    minLength={userDraft.id ? 0 : 8}
+                    maxLength={128}
                     value={userDraft.password}
                     onChange={(e) => setUserDraft({ ...userDraft, password: e.target.value })}
                     placeholder="••••••••"

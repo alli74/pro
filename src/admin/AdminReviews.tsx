@@ -15,6 +15,7 @@ import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
 import { ReviewAvatar } from '../components/ReviewAvatar';
 import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
+import { translateServerError } from '../i18n';
 import type { AdminReviewsResponse, ProductReview, ReviewStatus } from '../types';
 
 type FilterTab = 'pending' | 'approved' | 'rejected' | 'all';
@@ -58,9 +59,12 @@ function StatusBadge({ status, isAr }: { status: ReviewStatus; isAr: boolean }) 
   );
 }
 
-function RatingStars({ rating }: { rating: number }) {
+function RatingStars({ rating, isAr }: { rating: number; isAr: boolean }) {
   return (
-    <span className="inline-flex items-center gap-0.5" aria-label={`${rating} out of 5`}>
+    <span
+      className="inline-flex items-center gap-0.5"
+      aria-label={isAr ? `${rating} من 5` : `${rating} out of 5`}
+    >
       {[1, 2, 3, 4, 5].map((star) => (
         <Star
           key={star}
@@ -75,7 +79,7 @@ function RatingStars({ rating }: { rating: number }) {
 }
 
 export function AdminReviews() {
-  const { lang } = useStore();
+  const { lang, t } = useStore();
   const isAr = lang === 'ar';
   const { adminFetch } = useAdminApi();
   const { can } = useAdminPermissions();
@@ -108,17 +112,14 @@ export function AdminReviews() {
         setCounts(data.counts || { all: 0, pending: 0, approved: 0, rejected: 0 });
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : isAr
-            ? 'تعذر تحميل تقييمات المنتجات.'
-            : 'Unable to load product reviews.'
+          translateServerError(err instanceof Error ? err.message : '', lang) ||
+            (isAr ? 'تعذر تحميل تقييمات المنتجات.' : 'Unable to load product reviews.')
         );
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [adminFetch, activeTab, search, isAr]
+    [adminFetch, activeTab, search, isAr, lang]
   );
 
   useEffect(() => {
@@ -441,7 +442,7 @@ export function AdminReviews() {
                         <span className="text-sm font-bold text-[#111111]">{rev.customer_name}</span>
                         <StatusBadge status={rev.status} isAr={isAr} />
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-700 tabular-nums">
-                          <RatingStars rating={rev.rating} />
+                          <RatingStars rating={rev.rating} isAr={isAr} />
                           <span>{rev.rating}/5</span>
                         </span>
                       </div>
@@ -535,7 +536,7 @@ export function AdminReviews() {
               <button
                 type="button"
                 onClick={() => setInspectReview(null)}
-                aria-label="Close"
+                aria-label={t('aria.close')}
                 className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg hover:bg-neutral-100 flex items-center justify-center text-neutral-500 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -573,7 +574,7 @@ export function AdminReviews() {
                 <div className="p-3 rounded-xl border border-neutral-200 flex flex-col justify-center">
                   <p className="text-[11px] text-neutral-500">{isAr ? 'التقييم' : 'Rating'}</p>
                   <div className="flex items-center gap-2 mt-1">
-                    <RatingStars rating={inspectReview.rating} />
+                    <RatingStars rating={inspectReview.rating} isAr={isAr} />
                     <span className="font-bold text-[#111111] tabular-nums">{inspectReview.rating} / 5</span>
                   </div>
                 </div>

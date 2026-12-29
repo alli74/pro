@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
+import { translateServerError } from '../i18n';
 import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL } from '../lib/localApi';
 import {
   canAccessAdminModule,
@@ -13,7 +14,7 @@ import type { AdminRole, PermissionKey } from '../types';
 export type { AdminModuleKey };
 
 export function useAdminApi() {
-  const { adminToken, logoutAdmin } = useStore();
+  const { adminToken, logoutAdmin, lang } = useStore();
 
   const adminFetch = useCallback(
     async <T = unknown>(url: string, options: RequestInit = {}): Promise<T> => {
@@ -27,11 +28,11 @@ export function useAdminApi() {
       const res = await apiFetch(url, { ...options, headers });
       if (res.status === 401) {
         logoutAdmin();
-        throw new Error('Session expired. Please sign in again.');
+        throw new Error(translateServerError('Session expired. Please sign in again.', lang));
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error((data as { error?: string }).error || 'Request failed.');
+        throw new Error(translateServerError((data as { error?: string }).error || 'Request failed.', lang));
       }
       const reqMethod = String(options.method || 'GET').toUpperCase();
       if (
@@ -43,7 +44,7 @@ export function useAdminApi() {
       }
       return data as T;
     },
-    [adminToken, logoutAdmin]
+    [adminToken, logoutAdmin, lang]
   );
 
   return { adminFetch };

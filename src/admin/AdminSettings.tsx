@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ExternalLink, Lock, Save, Trash2, Upload } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
+import { formatDateTime, getGovernorateLabel, translateServerError } from '../i18n';
 import type { StoreSettings } from '../types';
 import { normalizeSocialUrl, safeExternalHref, safeImageSrc, type SocialPlatform } from '../utils/urlSafety';
 
@@ -16,7 +17,8 @@ export function AdminSettings() {
   const canViewNewsletter = can('newsletter.view');
   const canDeleteNewsletter = can('newsletter.delete');
   const canAccessSettingsTabs = canViewSettings || canEditSettings || canPaymentConfig;
-  const { showToast, refreshStore } = useStore();
+  const { showToast, refreshStore, lang, t } = useStore();
+  const isAr = lang === 'ar';
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [subscribers, setSubscribers] = useState<Array<{ id: number; email: string; created_at: string }>>([]);
   const [loading, setLoading] = useState(true);
@@ -40,10 +42,13 @@ export function AdminSettings() {
         setSubscribers(subs);
       })
       .catch((err) => {
-        showToast(err instanceof Error ? err.message : 'Failed to load store settings.', 'error');
+        showToast(
+          translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.settings.loadFailed'),
+          'error'
+        );
       })
       .finally(() => setLoading(false));
-  }, [canAccessSettingsTabs, canViewNewsletter]);
+  }, [canAccessSettingsTabs, canViewNewsletter, lang]);
 
   useEffect(() => {
     if (!canAccessSettingsTabs && canViewNewsletter && tab !== 'newsletter') {
@@ -54,7 +59,7 @@ export function AdminSettings() {
   }, [canAccessSettingsTabs, canViewNewsletter, tab]);
 
   if (loading || (canAccessSettingsTabs && !settings)) {
-    return <div className="py-12 text-center text-sm text-zinc-500">Loading store settings...</div>;
+    return <div className="py-12 text-center text-sm text-zinc-500">{t('admin.settings.loading')}</div>;
   }
 
   const canSaveActiveTab = tab === 'payment' ? canPaymentConfig : canEditSettings;
@@ -67,17 +72,17 @@ export function AdminSettings() {
     if (canEditSettings) {
       const ig = normalizeSocialUrl(settings.general.instagram, 'instagram');
       if (ig.error) {
-        showToast(`Instagram URL: ${ig.error}`, 'error');
+        showToast(`Instagram: ${translateServerError(ig.error, lang)}`, 'error');
         return;
       }
       const fb = normalizeSocialUrl(settings.general.facebook, 'facebook');
       if (fb.error) {
-        showToast(`Facebook URL: ${fb.error}`, 'error');
+        showToast(`Facebook: ${translateServerError(fb.error, lang)}`, 'error');
         return;
       }
       const tt = normalizeSocialUrl(settings.general.tiktok, 'tiktok');
       if (tt.error) {
-        showToast(`TikTok URL: ${tt.error}`, 'error');
+        showToast(`TikTok: ${translateServerError(tt.error, lang)}`, 'error');
         return;
       }
 
@@ -116,9 +121,12 @@ export function AdminSettings() {
       });
       setSettings(updated);
       await refreshStore(true);
-      showToast('Store settings saved & applied live.');
+      showToast(t('admin.settings.saved'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Save failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.settings.saveFailed'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -152,9 +160,12 @@ export function AdminSettings() {
         }
         return { ...prev, payment: { ...prev.payment, instapayQrUrl: res.url } };
       });
-      showToast('Image uploaded.');
+      showToast(target === 'og' ? t('admin.settings.ogUploaded') : t('admin.settings.logoUploaded'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.settings.uploadFailed'),
+        'error'
+      );
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -167,9 +178,12 @@ export function AdminSettings() {
     try {
       await adminFetch(`/api/admin/newsletter/${id}`, { method: 'DELETE' });
       setSubscribers((prev) => prev.filter((s) => s.id !== id));
-      showToast('Subscriber removed.');
+      showToast(t('admin.settings.subscriberRemoved'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to remove subscriber.', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.settings.removeFailed'),
+        'error'
+      );
     } finally {
       setDeletingSubId(null);
     }
@@ -178,9 +192,11 @@ export function AdminSettings() {
   return (
     <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="admin-page-title font-display font-bold text-zinc-950 dark:text-white">Store Settings</h1>
+        <h1 className="admin-page-title font-display font-bold text-zinc-950 dark:text-white">
+          {t('admin.settings.title')}
+        </h1>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Configure brand identity, WhatsApp ordering &amp; payment, shipping matrix, colors, SEO, and subscribers.
+          {t('admin.settings.subtitle')}
         </p>
       </div>
 
@@ -191,14 +207,16 @@ export function AdminSettings() {
             [
               ...(canAccessSettingsTabs
                 ? ([
-                    ['general', 'General'],
-                    ['payment', 'WhatsApp Ordering'],
-                    ['shipping', 'Shipping Matrix'],
-                    ['appearance', 'Appearance'],
-                    ['seo', 'SEO'],
+                    ['general', t('admin.settings.tabGeneral')],
+                    ['payment', t('admin.settings.tabPayment')],
+                    ['shipping', t('admin.settings.tabShipping')],
+                    ['appearance', t('admin.settings.tabAppearanceOnly')],
+                    ['seo', t('admin.settings.tabSeo')],
                   ] as const)
                 : []),
-              ...(canViewNewsletter ? ([['newsletter', `Subscribers (${subscribers.length})`]] as const) : []),
+              ...(canViewNewsletter
+                ? ([['newsletter', t('admin.settings.newsletterTitle', { count: subscribers.length })]] as const)
+                : []),
             ] as ReadonlyArray<readonly [SettingsTab, string]>
           ).map(([key, label]) => (
             <button
@@ -220,7 +238,7 @@ export function AdminSettings() {
       {tab === 'newsletter' ? (
         <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
           {subscribers.length === 0 ? (
-            <div className="p-8 text-center text-xs text-zinc-500">No newsletter subscribers yet.</div>
+            <div className="p-8 text-center text-xs text-zinc-500">{t('admin.settings.noSubscribers')}</div>
           ) : (
             <>
               {/* Mobile Cards */}
@@ -228,15 +246,20 @@ export function AdminSettings() {
                 {subscribers.map((sub) => (
                   <div key={sub.id} className="p-3.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-medium text-xs text-zinc-950 dark:text-white truncate">{sub.email}</p>
-                      <p className="text-[11px] font-mono text-zinc-500 mt-0.5">{sub.created_at}</p>
+                      <p className="font-medium text-xs text-zinc-950 dark:text-white truncate" dir="ltr">
+                        {sub.email}
+                      </p>
+                      <p className="text-[11px] font-mono text-zinc-500 mt-0.5 tabular-nums">
+                        {formatDateTime(sub.created_at, lang)}
+                      </p>
                     </div>
                     {canDeleteNewsletter && (
                       <button
                         type="button"
                         onClick={() => deleteSubscriber(sub.id)}
-                        className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
-                        aria-label={`Remove ${sub.email}`}
+                        disabled={deletingSubId === sub.id}
+                        className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0 disabled:opacity-40"
+                        aria-label={t('admin.settings.removeGovAria', { name: sub.email })}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -250,22 +273,28 @@ export function AdminSettings() {
                 <table className="w-full text-start text-xs">
                   <thead className="bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
                     <tr>
-                      <th className="p-3.5 text-start">Email Address</th>
-                      <th className="p-3.5 text-start">Subscribed At</th>
-                      {canDeleteNewsletter && <th className="p-3.5 text-end">Remove</th>}
+                      <th className="p-3.5 text-start">{t('admin.settings.colEmail')}</th>
+                      <th className="p-3.5 text-start">{t('admin.settings.colSubscribedAt')}</th>
+                      {canDeleteNewsletter && <th className="p-3.5 text-end">{t('admin.settings.colAction')}</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                     {subscribers.map((sub) => (
                       <tr key={sub.id}>
-                        <td className="p-3.5 font-medium text-zinc-950 dark:text-white">{sub.email}</td>
-                        <td className="p-3.5 font-mono text-zinc-500">{sub.created_at}</td>
+                        <td className="p-3.5 font-medium text-zinc-950 dark:text-white" dir="ltr">
+                          {sub.email}
+                        </td>
+                        <td className="p-3.5 font-mono text-zinc-500 tabular-nums">
+                          {formatDateTime(sub.created_at, lang)}
+                        </td>
                         {canDeleteNewsletter && (
                           <td className="p-3.5 text-end">
                             <button
                               type="button"
                               onClick={() => deleteSubscriber(sub.id)}
-                              className="text-red-600 hover:text-red-500 cursor-pointer"
+                              disabled={deletingSubId === sub.id}
+                              aria-label={t('admin.settings.removeGovAria', { name: sub.email })}
+                              className="text-red-600 hover:text-red-500 cursor-pointer disabled:opacity-40"
                             >
                               <Trash2 className="w-4 h-4 inline" />
                             </button>
@@ -288,7 +317,9 @@ export function AdminSettings() {
           {tab === 'general' && (
             <fieldset disabled={!canEditSettings} className="grid sm:grid-cols-2 gap-4 min-w-0">
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Store Name</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.storeName')}
+                </label>
                 <input
                   type="text"
                   value={settings.general.storeName}
@@ -297,27 +328,36 @@ export function AdminSettings() {
                 />
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Support Email</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.supportEmail')}
+                </label>
                 <input
                   type="email"
+                  dir="ltr"
                   value={settings.general.email}
                   onChange={(e) => setSettings({ ...settings, general: { ...settings.general, email: e.target.value } })}
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Phone Number</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.phoneLabel')}
+                </label>
                 <input
                   type="text"
+                  dir="ltr"
                   value={settings.general.phone}
                   onChange={(e) => setSettings({ ...settings, general: { ...settings.general, phone: e.target.value } })}
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 tabular-nums text-zinc-950 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">WhatsApp International</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.whatsappNumber')}
+                </label>
                 <input
                   type="text"
+                  dir="ltr"
                   value={settings.general.whatsapp}
                   onChange={(e) =>
                     setSettings({
@@ -332,7 +372,9 @@ export function AdminSettings() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Store Tagline</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.tagline')}
+                </label>
                 <input
                   type="text"
                   value={settings.general.tagline}
@@ -341,17 +383,20 @@ export function AdminSettings() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Store Logo</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.logoUrl')}
+                </label>
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
                   {safeImageSrc(settings.general.logoUrl) && (
                     <img
                       src={safeImageSrc(settings.general.logoUrl)}
-                      alt="2b SAYS Logo"
+                      alt={settings.general.storeName || '2b SAYS'}
                       className="w-10 h-12 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-[#F3F0EE] object-contain shrink-0"
                     />
                   )}
                   <input
                     type="text"
+                    dir="ltr"
                     value={settings.general.logoUrl}
                     onChange={(e) => setSettings({ ...settings, general: { ...settings.general, logoUrl: e.target.value } })}
                     className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
@@ -359,14 +404,16 @@ export function AdminSettings() {
                   {canEditSettings && (
                     <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Upload</span>
+                      <span>{t('common.upload')}</span>
                       <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e, 'logo')} />
                     </label>
                   )}
                 </div>
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Store Description</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.footerDesc')}
+                </label>
                 <textarea
                   rows={3}
                   value={settings.general.description}
@@ -376,7 +423,9 @@ export function AdminSettings() {
               </div>
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">Instagram URL</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t('admin.settings.instagramLabel')}
+                  </label>
                   {safeExternalHref(settings.general.instagram) && (
                     <a
                       href={safeExternalHref(settings.general.instagram) || undefined}
@@ -384,7 +433,7 @@ export function AdminSettings() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
                     >
-                      <span>Open</span>
+                      <span>{t('admin.settings.openLink')}</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
@@ -402,7 +451,9 @@ export function AdminSettings() {
               </div>
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">Facebook URL</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t('admin.settings.facebookLabel')}
+                  </label>
                   {safeExternalHref(settings.general.facebook) && (
                     <a
                       href={safeExternalHref(settings.general.facebook) || undefined}
@@ -410,7 +461,7 @@ export function AdminSettings() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
                     >
-                      <span>Open</span>
+                      <span>{t('admin.settings.openLink')}</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
@@ -428,7 +479,9 @@ export function AdminSettings() {
               </div>
               <div className="sm:col-span-2">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">TikTok URL</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t('admin.settings.tiktokLabel')}
+                  </label>
                   {safeExternalHref(settings.general.tiktok) && (
                     <a
                       href={safeExternalHref(settings.general.tiktok) || undefined}
@@ -436,7 +489,7 @@ export function AdminSettings() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
                     >
-                      <span>Open</span>
+                      <span>{t('admin.settings.openLink')}</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
@@ -452,7 +505,7 @@ export function AdminSettings() {
                   className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                 />
                 <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Accepts full links, links without https:// (e.g. facebook.com/yourpage), or @username. Leave blank to hide a platform from the footer.
+                  {t('admin.settings.socialHint')}
                 </p>
               </div>
             </fieldset>
@@ -463,16 +516,16 @@ export function AdminSettings() {
               {!canPaymentConfig && (
                 <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-medium">
                   <Lock className="w-4 h-4 shrink-0" />
-                  <span>Payment receiving accounts and checkout toggles are read-only. Modifying them requires the Payment Configuration permission.</span>
+                  <span>{t('admin.settings.paymentReadOnlyBanner')}</span>
                 </div>
               )}
               <fieldset disabled={!canPaymentConfig} className="space-y-6 min-w-0">
                 <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
                   <p className="text-xs font-bold text-zinc-950 dark:text-white">
-                    WhatsApp-Only Checkout Active
+                    {t('admin.settings.paymentBannerTitle')}
                   </p>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                    On-site InstaPay payment has been removed from the storefront. Customers submit their order details on the website and complete payment &amp; confirmation directly via WhatsApp.
+                    {t('admin.settings.paymentBannerDesc')}
                   </p>
                 </div>
 
@@ -485,14 +538,15 @@ export function AdminSettings() {
                         setSettings({ ...settings, payment: { ...settings.payment, whatsappEnabled: e.target.checked } })
                       }
                     />
-                    <span>Enable Direct WhatsApp Ordering &amp; Payment</span>
+                    <span>{t('admin.settings.whatsappEnabled')}</span>
                   </label>
                   <div>
                     <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      WhatsApp Number (International digits, e.g. 201554941515)
+                      {t('admin.settings.whatsappPayNumber')}
                     </label>
                     <input
                       type="text"
+                      dir="ltr"
                       value={settings.payment.whatsappNumber}
                       onChange={(e) =>
                         setSettings({
@@ -513,7 +567,9 @@ export function AdminSettings() {
             <fieldset disabled={!canEditSettings} className="space-y-5 min-w-0">
               <div className="grid sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Default Rate (EGP)</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.settings.defaultShippingCost')}
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -526,7 +582,9 @@ export function AdminSettings() {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Free Shipping Over (EGP)</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.settings.freeShippingThreshold')}
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -542,7 +600,9 @@ export function AdminSettings() {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Delivery Estimate</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.settings.deliveryEstimate')}
+                  </label>
                   <input
                     type="text"
                     value={settings.shipping.deliveryEstimate}
@@ -558,10 +618,10 @@ export function AdminSettings() {
                 <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <p className="text-xs font-bold text-zinc-950 dark:text-white">
-                      Bosta (بوسطة) — Official Egypt Delivery Tariff
+                      {t('admin.settings.bostaTitle')}
                     </p>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                      Cairo &amp; Giza: 97 EGP • Alexandria: 102 EGP • Delta &amp; Canal: 110 EGP • Upper Egypt &amp; Red Sea: 124 EGP (editable anytime)
+                      {t('admin.settings.bostaDesc')}
                     </p>
                   </div>
                   <button
@@ -606,17 +666,19 @@ export function AdminSettings() {
                     }
                     className="h-8 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-semibold text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
                   >
-                    Apply Bosta Official Rates
+                    {t('admin.settings.applyBostaBtn')}
                   </button>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h3 className="font-semibold text-zinc-950 dark:text-white">Governorate Shipping Rates (EGP)</h3>
+                  <h3 className="font-semibold text-zinc-950 dark:text-white">
+                    {t('admin.settings.governorateRatesTitle')}
+                  </h3>
                   <div className="grid grid-cols-12 gap-2 w-full sm:w-auto">
                     <input
                       type="text"
                       value={newGovName}
                       onChange={(e) => setNewGovName(e.target.value)}
-                      placeholder="New governorate..."
+                      placeholder={t('admin.settings.newGovPlaceholder')}
                       className="col-span-6 sm:w-44 h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                     />
                     <input
@@ -644,54 +706,59 @@ export function AdminSettings() {
                       }}
                       className="col-span-3 h-9 px-3 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-semibold cursor-pointer"
                     >
-                      Add
+                      {t('admin.settings.addGovBtn')}
                     </button>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
-                  {Object.entries(settings.shipping.governorateRates).map(([gov, rate]) => (
-                    <div
-                      key={gov}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800"
-                    >
-                      <span className="truncate text-zinc-700 dark:text-zinc-300 flex-1 min-w-0 font-medium">{gov}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={rate}
-                        onChange={(e) =>
-                          setSettings({
-                            ...settings,
-                            shipping: {
-                              ...settings.shipping,
-                              governorateRates: {
-                                ...settings.shipping.governorateRates,
-                                [gov]: Number(e.target.value),
-                              },
-                            },
-                          })
-                        }
-                        className="w-20 h-9 px-2 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-right tabular-nums text-zinc-950 dark:text-white shrink-0"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = { ...settings.shipping.governorateRates };
-                          delete next[gov];
-                          setSettings({
-                            ...settings,
-                            shipping: { ...settings.shipping, governorateRates: next },
-                          });
-                        }}
-                        title="Remove Governorate"
-                        aria-label={`Remove ${gov}`}
-                        className="inline-flex items-center justify-center w-8 h-9 text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
+                  {Object.entries(settings.shipping.governorateRates).map(([gov, rate]) => {
+                    const displayGov = getGovernorateLabel(gov, lang);
+                    return (
+                      <div
+                        key={gov}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800"
                       >
-                        ×
-                      </button>
-                    </div>
-                  ))}
+                        <span className="truncate text-zinc-700 dark:text-zinc-300 flex-1 min-w-0 font-medium">
+                          {displayGov}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={rate}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              shipping: {
+                                ...settings.shipping,
+                                governorateRates: {
+                                  ...settings.shipping.governorateRates,
+                                  [gov]: Number(e.target.value),
+                                },
+                              },
+                            })
+                          }
+                          className="w-20 h-9 px-2 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-end tabular-nums text-zinc-950 dark:text-white shrink-0"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = { ...settings.shipping.governorateRates };
+                            delete next[gov];
+                            setSettings({
+                              ...settings,
+                              shipping: { ...settings.shipping, governorateRates: next },
+                            });
+                          }}
+                          title={t('admin.settings.removeGovAria', { name: displayGov })}
+                          aria-label={t('admin.settings.removeGovAria', { name: displayGov })}
+                          className="inline-flex items-center justify-center w-8 h-9 text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </fieldset>
@@ -700,7 +767,9 @@ export function AdminSettings() {
           {tab === 'appearance' && (
             <fieldset disabled={!canEditSettings} className="space-y-4 min-w-0">
               <div className="w-full max-w-sm">
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Brand Accent Color</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.accentColor')}
+                </label>
                 <div className="flex items-center gap-3">
                   <input
                     type="color"
@@ -715,6 +784,7 @@ export function AdminSettings() {
                   />
                   <input
                     type="text"
+                    dir="ltr"
                     value={settings.appearance.accentColor}
                     onChange={(e) =>
                       setSettings({
@@ -738,7 +808,7 @@ export function AdminSettings() {
                     })
                   }
                 />
-                <span>Show "Demo Preview" notice bar on storefront for sample catalog items</span>
+                <span>{t('admin.settings.showDemoBadges')}</span>
               </label>
             </fieldset>
           )}
@@ -746,7 +816,9 @@ export function AdminSettings() {
           {tab === 'seo' && (
             <fieldset disabled={!canEditSettings} className="space-y-4 min-w-0">
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Meta Title</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.metaTitle')}
+                </label>
                 <input
                   type="text"
                   value={settings.seo.metaTitle}
@@ -755,7 +827,9 @@ export function AdminSettings() {
                 />
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Meta Description</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.metaDesc')}
+                </label>
                 <textarea
                   rows={3}
                   value={settings.seo.metaDescription}
@@ -764,17 +838,20 @@ export function AdminSettings() {
                 />
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Open Graph Share Image</label>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {t('admin.settings.ogImage')}
+                </label>
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
                   {safeImageSrc(settings.seo.ogImage) && (
                     <img
                       src={safeImageSrc(settings.seo.ogImage)}
-                      alt="OG Preview"
+                      alt={isAr ? 'معاينة صورة المشاركة' : 'OG Preview'}
                       className="w-14 h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 object-cover shrink-0"
                     />
                   )}
                   <input
                     type="text"
+                    dir="ltr"
                     value={settings.seo.ogImage}
                     onChange={(e) => setSettings({ ...settings, seo: { ...settings.seo, ogImage: e.target.value } })}
                     className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
@@ -782,7 +859,7 @@ export function AdminSettings() {
                   {canEditSettings && (
                     <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Upload</span>
+                      <span>{t('common.upload')}</span>
                       <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e, 'og')} />
                     </label>
                   )}
@@ -791,7 +868,7 @@ export function AdminSettings() {
             </fieldset>
           )}
 
-          {canSaveActiveTab && (
+          {canSaveActiveTab ? (
             <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex justify-end">
               <button
                 type="submit"
@@ -800,8 +877,19 @@ export function AdminSettings() {
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
                 <Save className="w-4 h-4" />
-                <span>{uploading ? 'Uploading image...' : saving ? 'Saving...' : 'Save Store Settings'}</span>
+                <span>
+                  {uploading
+                    ? t('admin.settings.uploadingImage')
+                    : saving
+                    ? t('admin.settings.savingBtn')
+                    : t('admin.settings.saveBtn')}
+                </span>
               </button>
+            </div>
+          ) : (
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2 text-xs text-zinc-500">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('admin.settings.noPermissionBanner')}</span>
             </div>
           )}
         </form>

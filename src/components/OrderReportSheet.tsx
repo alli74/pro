@@ -5,7 +5,7 @@ import {
   getGovernorateLabel,
   getOrderStatusLabel,
   getPaymentStatusLabel,
-  TRANSLATIONS,
+  translateStrict,
   type Lang,
   type TranslationKey,
 } from '../i18n';
@@ -55,7 +55,7 @@ export function OrderReportSheet({
   const barcodeRef = useRef<SVGSVGElement>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const isAr = lang === 'ar';
-  const t = (key: TranslationKey) => TRANSLATIONS[lang][key] || TRANSLATIONS.en[key];
+  const t = (key: TranslationKey) => translateStrict(lang, key);
   const currency = t('currency');
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://2bsays.com';
@@ -368,7 +368,7 @@ export function OrderReportSheet({
                 <strong style={{ fontFamily: 'JetBrains Mono, monospace', fontWeight: 800 }}>{order.phone}</strong>
               </div>
               <div>
-                <span style={{ fontWeight: 600 }}>WhatsApp: </span>
+                <span style={{ fontWeight: 600 }}>{isAr ? 'واتساب: ' : 'WhatsApp: '}</span>
                 <strong style={{ fontFamily: 'JetBrains Mono, monospace', fontWeight: 800 }}>
                   {order.whatsapp || order.phone}
                 </strong>

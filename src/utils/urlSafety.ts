@@ -132,6 +132,6 @@ export function sanitizeCsvCell(raw: string): string {
   if (trimmed === '-' || /^-?\d+(?:[.,]\d+)*$/.test(trimmed)) {
     return text;
   }
-  const needsPrefix = /^[=+\-@\t\r]/.test(text);
+  const needsPrefix = /^[\s]*[=+\-@]|^[\t\r]/.test(text);
   return needsPrefix ? `'${text}` : text;
 }

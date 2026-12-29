@@ -14,7 +14,7 @@ export function BulkOrderReportModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const { settings, lang } = useStore();
+  const { settings, lang, t } = useStore();
   const isAr = lang === 'ar';
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -72,7 +72,7 @@ export function BulkOrderReportModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('aria.close')}
               className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-50 cursor-pointer"
             >
               <X className="w-4 h-4" />

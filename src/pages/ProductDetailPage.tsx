@@ -7,7 +7,7 @@ import { ProductReviewsSection, StarDisplay } from '../components/ProductReviews
 import { ResilientImage } from '../components/ResilientImage';
 import { MatchedProductThumb } from '../components/MatchedProductThumb';
 import { useProductImageBackground } from '../utils/imageBgSampler';
-import { getLocalizedCategoryText, getLocalizedProductText } from '../i18n';
+import { getLocalizedCategoryText, getLocalizedProductText, getLocalizedStoreSettingText } from '../i18n';
 import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
 import type { Product } from '../types';
 
@@ -211,26 +211,48 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const wishlisted = isWishlisted(product.id);
   const whatsappNumber = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
   const storeBrand = settings?.general.storeName || '2b SAYS';
-  const inquiryMessage = isFlagshipCustom
-    ? [
-        `أهلاً بفريق ${storeBrand}،`,
-        ``,
-        `حابب أطلب المنتج الرئيسي (مجسم خاص بشكلي وصوتي):`,
-        `• الإصدار: ${selectedVariant?.option_value || localizedProduct.name}`,
-        `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
-        ``,
-        `ومعايا الصورة الواضحة والتسجيل الصوتي (حتى 10 ثواني) جاهزين للإرسال دلوقتي.`,
-      ].join('\n')
-    : [
-        `أهلاً بفريق ${storeBrand}،`,
-        ``,
-        `حابب أستفسر عن المنتج ده:`,
-        `• المنتج: ${localizedProduct.name}`,
-        `• الكود: ${product.sku}`,
-        `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
-        ``,
-        `يا ريت تبلغوني بتوفره وتفاصيل التوصيل، وشكراً ليكم.`,
-      ].join('\n');
+  const inquiryMessage =
+    lang === 'en'
+      ? isFlagshipCustom
+        ? [
+            `Hello ${storeBrand} team,`,
+            ``,
+            `I would like to order the flagship Custom Voice Figurine:`,
+            `• Edition: ${selectedVariant?.option_value || localizedProduct.name}`,
+            `• Price: ${finalPrice.toLocaleString('en-US')} EGP`,
+            ``,
+            `I have my clear photo and 10-second voice note ready to share now.`,
+          ].join('\n')
+        : [
+            `Hello ${storeBrand} team,`,
+            ``,
+            `I would like to inquire about this item:`,
+            `• Product: ${localizedProduct.name}`,
+            `• SKU: ${product.sku}`,
+            `• Price: ${finalPrice.toLocaleString('en-US')} EGP`,
+            ``,
+            `Could you please confirm availability and delivery details? Thank you!`,
+          ].join('\n')
+      : isFlagshipCustom
+        ? [
+            `أهلاً بفريق ${storeBrand}،`,
+            ``,
+            `حابب أطلب المنتج الرئيسي (مجسم خاص بشكلي وصوتي):`,
+            `• الإصدار: ${selectedVariant?.option_value || localizedProduct.name}`,
+            `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
+            ``,
+            `ومعايا الصورة الواضحة والتسجيل الصوتي (حتى 10 ثواني) جاهزين للإرسال دلوقتي.`,
+          ].join('\n')
+        : [
+            `أهلاً بفريق ${storeBrand}،`,
+            ``,
+            `حابب أستفسر عن المنتج ده:`,
+            `• المنتج: ${localizedProduct.name}`,
+            `• الكود: ${product.sku}`,
+            `• السعر: ${finalPrice.toLocaleString('en-US')} ج.م`,
+            ``,
+            `يا ريت تبلغوني بتوفره وتفاصيل التوصيل، وشكراً ليكم.`,
+          ].join('\n');
   const whatsappInquiry = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(inquiryMessage)}`;
 
   const handleBuyNow = () => {
@@ -245,7 +267,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     settings?.shipping.deliveryEstimate.trim() !== DEFAULT_STORE_SETTINGS.shipping.deliveryEstimate.trim();
 
   const deliveryWindowText = customDeliveryEstimate
-    ? settings!.shipping.deliveryEstimate
+    ? getLocalizedStoreSettingText('deliveryEstimate', settings!.shipping.deliveryEstimate, lang)
     : lang === 'en'
     ? t('deliveryEstimateDefault')
     : settings?.shipping.deliveryEstimate || t('deliveryEstimateDefault');
@@ -273,7 +295,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   return (
     <div className="store-container py-5 sm:py-9 lg:py-10 pb-24 lg:pb-16">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 sm:gap-2 text-[11px] text-neutral-500 mb-5 sm:mb-8 overflow-x-auto no-scrollbar">
+      <nav aria-label={t('aria.breadcrumb')} className="flex items-center gap-1.5 sm:gap-2 text-[11px] text-neutral-500 mb-5 sm:mb-8 overflow-x-auto no-scrollbar">
         <a href="/shop" onClick={spaLink('/shop')} className="inline-flex items-center gap-1.5 hover:text-[#111111] min-h-[36px] shrink-0 transition-colors">
           <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
           <span>{t('catalogCrumb')}</span>
@@ -307,7 +329,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
-              aria-label="Zoom image"
+              aria-label={t('aria.zoomImage')}
               className="w-full h-full flex items-center justify-center cursor-zoom-in p-4 sm:p-6"
             >
               <ResilientImage
@@ -349,7 +371,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
-              aria-label="Zoom image"
+              aria-label={t('aria.zoomImage')}
               className="absolute bottom-3 end-3 sm:bottom-4 sm:end-4 w-11 h-11 rounded-none bg-white/95 border border-neutral-300 flex items-center justify-center text-[#111111] hover:border-[#111111] cursor-pointer transition-colors"
             >
               <ZoomIn className="w-4 h-4" strokeWidth={1.5} />
@@ -491,7 +513,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--brand-accent)] font-semibold">
                   {lang === 'ar' ? 'قالب خاص يُنحت بشكلك' : 'BESPOKE LIKENESS CANVAS'}
                 </span>
-                <span className="text-[10px] font-mono text-neutral-400">2b SAYS STUDIO</span>
+                <span className="text-[10px] font-mono text-neutral-400">
+                  {lang === 'ar' ? 'استوديو 2b SAYS' : '2b SAYS STUDIO'}
+                </span>
               </div>
               <p className="text-xs text-neutral-600 leading-relaxed">
                 {lang === 'ar'
@@ -531,7 +555,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  aria-label="Decrease quantity"
+                  aria-label={t('aria.decreaseQty')}
                   className="w-11 h-full flex items-center justify-center text-[#111111] hover:bg-neutral-100 cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -541,7 +565,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   type="button"
                   onClick={() => setQuantity((q) => Math.min(Math.max(1, product.stock_quantity), q + 1))}
                   disabled={quantity >= product.stock_quantity}
-                  aria-label="Increase quantity"
+                  aria-label={t('aria.increaseQty')}
                   className="w-11 h-full flex items-center justify-center text-[#111111] hover:bg-neutral-100 disabled:opacity-40 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -735,7 +759,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           <button
             type="button"
             onClick={() => setZoomOpen(false)}
-            aria-label="Close"
+            aria-label={t('aria.close')}
             className="absolute top-4 end-4 z-10 w-11 h-11 rounded-none bg-white border border-neutral-300 text-[#111111] hover:border-[#111111] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" strokeWidth={1.4} />

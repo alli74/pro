@@ -422,6 +422,10 @@ export function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<
     headers: {
       'Content-Type': 'application/json',
       'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cache-Control': 'no-store',
       'X-App-Runtime': 'cloudflare-pages-d1',
       ...(extraHeaders || {}),

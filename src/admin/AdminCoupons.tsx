@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Edit2, Plus, Trash2, X } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
+import { getLocalizedCategoryText, getLocalizedProductText, translateServerError } from '../i18n';
 import type { Category, Coupon, Product } from '../types';
 
 interface CouponFormState {
@@ -26,23 +27,6 @@ function parseCouponDateBoundary(raw: string, bound: 'start' | 'end'): number {
   return new Date(trimmed).getTime();
 }
 
-function getCouponComputedState(c: Coupon): { label: string; tone: string } {
-  if (!c.is_active) {
-    return { label: 'Disabled', tone: 'text-zinc-500 dark:text-zinc-400' };
-  }
-  const now = Date.now();
-  if (c.starts_at && parseCouponDateBoundary(c.starts_at, 'start') > now) {
-    return { label: 'Scheduled', tone: 'text-amber-600 dark:text-amber-400' };
-  }
-  if (c.expires_at && parseCouponDateBoundary(c.expires_at, 'end') < now) {
-    return { label: 'Expired', tone: 'text-red-600 dark:text-red-400' };
-  }
-  if (c.max_uses !== null && c.used_count >= c.max_uses) {
-    return { label: 'Limit Reached', tone: 'text-amber-600 dark:text-amber-400' };
-  }
-  return { label: 'Valid Now', tone: 'text-emerald-600 dark:text-emerald-400' };
-}
-
 export function AdminCoupons() {
   const { adminFetch } = useAdminApi();
   const { can } = useAdminPermissions();
@@ -51,7 +35,7 @@ export function AdminCoupons() {
   const canDelete = can('coupons.delete');
   const canViewCategories = can('categories.view');
   const canViewProducts = can('products.view');
-  const { showToast, refreshStore, categories: storeCategories, products: storeProducts } = useStore();
+  const { showToast, refreshStore, categories: storeCategories, products: storeProducts, lang, t } = useStore();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [categories, setCategories] = useState<Category[]>(storeCategories);
   const [products, setProducts] = useState<Product[]>(storeProducts);
@@ -59,6 +43,23 @@ export function AdminCoupons() {
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<CouponFormState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Coupon | null>(null);
+
+  const getCouponComputedState = (c: Coupon): { code: string; label: string; tone: string } => {
+    if (!c.is_active) {
+      return { code: 'disabled', label: t('admin.coupons.statusDisabled'), tone: 'text-zinc-500 dark:text-zinc-400' };
+    }
+    const now = Date.now();
+    if (c.starts_at && parseCouponDateBoundary(c.starts_at, 'start') > now) {
+      return { code: 'scheduled', label: t('admin.coupons.statusScheduled'), tone: 'text-amber-600 dark:text-amber-400' };
+    }
+    if (c.expires_at && parseCouponDateBoundary(c.expires_at, 'end') < now) {
+      return { code: 'expired', label: t('admin.coupons.statusExpired'), tone: 'text-red-600 dark:text-red-400' };
+    }
+    if (c.max_uses !== null && c.used_count >= c.max_uses) {
+      return { code: 'limit', label: t('admin.coupons.statusLimitReached'), tone: 'text-amber-600 dark:text-amber-400' };
+    }
+    return { code: 'valid', label: t('admin.coupons.statusActive'), tone: 'text-emerald-600 dark:text-emerald-400' };
+  };
 
   const load = async () => {
     setLoading(true);
@@ -72,7 +73,7 @@ export function AdminCoupons() {
       setCategories(cats);
       setProducts(prods);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load coupons.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.coupons.loadFailed'), lang), 'error');
     } finally {
       setLoading(false);
     }
@@ -119,34 +120,34 @@ export function AdminCoupons() {
 
     const code = editing.code.trim().toUpperCase();
     if (!code) {
-      showToast('Coupon code is required.', 'error');
+      showToast(t('admin.coupons.codeRequired'), 'error');
       return;
     }
 
     const discountValue = Number(editing.discount_value);
     if (!Number.isFinite(discountValue) || discountValue <= 0) {
-      showToast('Discount value must be greater than 0.', 'error');
+      showToast(t('admin.coupons.valuePositive'), 'error');
       return;
     }
     if (editing.discount_type === 'percentage' && discountValue > 100) {
-      showToast('Percentage discount cannot exceed 100%.', 'error');
+      showToast(t('admin.coupons.pctMax100'), 'error');
       return;
     }
 
     const minOrder = editing.min_order_amount.trim() === '' ? 0 : Number(editing.min_order_amount);
     if (!Number.isFinite(minOrder) || minOrder < 0) {
-      showToast('Minimum order amount must be 0 or greater.', 'error');
+      showToast(t('admin.coupons.minOrderNonNeg'), 'error');
       return;
     }
 
     const maxUses = editing.max_uses.trim() === '' ? null : Math.floor(Number(editing.max_uses));
     if (maxUses !== null && (!Number.isFinite(maxUses) || maxUses < 1)) {
-      showToast('Max uses must be at least 1 or left blank.', 'error');
+      showToast(t('admin.coupons.maxUsesValid'), 'error');
       return;
     }
 
     if (editing.starts_at && editing.expires_at && editing.expires_at < editing.starts_at) {
-      showToast('End date must be on or after the start date.', 'error');
+      showToast(t('admin.coupons.endAfterStart'), 'error');
       return;
     }
 
@@ -170,19 +171,19 @@ export function AdminCoupons() {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
-        showToast(`Coupon ${code} updated.`);
+        showToast(t('admin.coupons.updated', { code }));
       } else {
         await adminFetch('/api/admin/coupons', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        showToast(`Coupon ${code} created.`);
+        showToast(t('admin.coupons.created', { code }));
       }
       setEditing(null);
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to save coupon.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.coupons.saveFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -197,11 +198,15 @@ export function AdminCoupons() {
         method: 'PUT',
         body: JSON.stringify({ is_active: nextActive }),
       });
-      showToast(`Coupon ${c.code} ${nextActive ? 'enabled' : 'disabled'}.`);
+      showToast(
+        nextActive
+          ? t('admin.coupons.enabledToast', { code: c.code })
+          : t('admin.coupons.disabledToast', { code: c.code })
+      );
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to update coupon status.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.coupons.toggleFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -212,12 +217,12 @@ export function AdminCoupons() {
     setSaving(true);
     try {
       await adminFetch(`/api/admin/coupons/${deleteTarget.id}`, { method: 'DELETE' });
-      showToast(`Coupon ${deleteTarget.code} deleted.`);
+      showToast(t('admin.coupons.deleted', { code: deleteTarget.code }));
       setDeleteTarget(null);
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to delete coupon.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.coupons.deleteFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -227,22 +232,31 @@ export function AdminCoupons() {
     const parts: string[] = [];
     if (c.category_id) {
       const cat = categories.find((x) => x.id === c.category_id);
-      parts.push(`Category: ${cat?.name || `#${c.category_id}`}`);
+      const catName = cat
+        ? getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+            name_en: cat.name_en,
+            description_en: cat.description_en,
+          }).name
+        : `#${c.category_id}`;
+      parts.push(t('admin.coupons.scopeCategory', { name: catName }));
     }
     if (c.product_id) {
       const prod = products.find((x) => x.id === c.product_id);
-      parts.push(`Product: ${prod?.name || `#${c.product_id}`}`);
+      const prodName = prod ? getLocalizedProductText(prod, lang).name : `#${c.product_id}`;
+      parts.push(t('admin.coupons.scopeProduct', { name: prodName }));
     }
-    return parts.length > 0 ? parts.join(' + ') : 'Entire Store';
+    return parts.length > 0 ? parts.join(' + ') : t('admin.coupons.entireStore');
   };
 
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">Discounts & Coupons</h1>
+          <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">
+            {t('admin.coupons.title')}
+          </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Create percentage or fixed EGP promo codes with minimum order thresholds, expiry dates, and usage limits.
+            {t('admin.coupons.subtitle')}
           </p>
         </div>
         {canCreate && (
@@ -253,7 +267,7 @@ export function AdminCoupons() {
             style={{ backgroundColor: 'var(--brand-accent)' }}
           >
             <Plus className="w-4 h-4" />
-            <span>Create Coupon</span>
+            <span>{t('admin.coupons.createBtn')}</span>
           </button>
         )}
       </div>
@@ -262,11 +276,11 @@ export function AdminCoupons() {
       <div className="md:hidden space-y-3">
         {loading ? (
           <div className="p-8 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">
-            Loading coupons...
+            {t('admin.coupons.loading')}
           </div>
         ) : coupons.length === 0 ? (
           <div className="p-8 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3 text-xs">
-            <p className="text-zinc-500">No promo codes created yet.</p>
+            <p className="text-zinc-500">{t('admin.coupons.emptyTitle')}</p>
             {canCreate && (
               <button
                 type="button"
@@ -275,7 +289,7 @@ export function AdminCoupons() {
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Create First Coupon</span>
+                <span>{t('admin.coupons.createFirstBtn')}</span>
               </button>
             )}
           </div>
@@ -293,16 +307,20 @@ export function AdminCoupons() {
                     <p className="text-[11px] text-zinc-500 mt-0.5 truncate max-w-[200px]">{getScopeLabel(c)}</p>
                   </div>
                   <span className="px-2.5 py-1 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-extrabold tabular-nums shrink-0">
-                    {c.discount_type === 'percentage' ? `${c.discount_value}%` : `${c.discount_value.toLocaleString()} EGP`}
+                    {c.discount_type === 'percentage'
+                      ? `${c.discount_value}%`
+                      : `${c.discount_value.toLocaleString()} ${t('currency')}`}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500 pt-2 border-t border-zinc-100 dark:border-zinc-800 tabular-nums">
-                  <span>Min: {c.min_order_amount.toLocaleString()} EGP</span>
                   <span>
-                    Uses: {c.used_count} / {c.max_uses ?? '∞'}
+                    {t('admin.coupons.colMinOrder')}: {c.min_order_amount.toLocaleString()} {t('currency')}
                   </span>
-                  {computed.label !== 'Valid Now' && computed.label !== 'Disabled' && (
+                  <span>
+                    {t('admin.coupons.colUsage')}: {c.used_count} / {c.max_uses ?? '∞'}
+                  </span>
+                  {computed.code !== 'valid' && computed.code !== 'disabled' && (
                     <span className={`font-semibold ${computed.tone}`}>{computed.label}</span>
                   )}
                 </div>
@@ -318,7 +336,7 @@ export function AdminCoupons() {
                           : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
                       }`}
                     >
-                      {c.is_active ? 'Active' : 'Disabled'}
+                      {c.is_active ? t('admin.coupons.statusActive') : t('admin.coupons.statusDisabled')}
                     </button>
                   ) : (
                     <span
@@ -328,7 +346,7 @@ export function AdminCoupons() {
                           : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
                       }`}
                     >
-                      {c.is_active ? 'Active' : 'Disabled'}
+                      {c.is_active ? t('admin.coupons.statusActive') : t('admin.coupons.statusDisabled')}
                     </span>
                   )}
                   {canEdit && (
@@ -338,14 +356,14 @@ export function AdminCoupons() {
                       className="min-h-[42px] px-3.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center gap-1 cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
+                      <span>{t('common.edit')}</span>
                     </button>
                   )}
                   {canDelete && (
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(c)}
-                      aria-label="Delete coupon"
+                      aria-label={t('admin.coupons.deleteTitle')}
                       className="min-h-[42px] min-w-[42px] px-3 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 inline-flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -364,27 +382,27 @@ export function AdminCoupons() {
           <table className="w-full text-start text-xs">
             <thead className="bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
               <tr>
-                <th className="p-3.5 text-start">Code</th>
-                <th className="p-3.5 text-start">Discount</th>
-                <th className="p-3.5 text-start">Scope</th>
-                <th className="p-3.5 text-end">Min Order</th>
-                <th className="p-3.5 text-end">Usage</th>
-                <th className="p-3.5 text-start">Schedule</th>
-                <th className="p-3.5 text-start">Status</th>
-                <th className="p-3.5 text-end">Actions</th>
+                <th className="p-3.5 text-start">{t('admin.coupons.colCode')}</th>
+                <th className="p-3.5 text-start">{t('admin.coupons.colDiscount')}</th>
+                <th className="p-3.5 text-start">{t('admin.coupons.colScope')}</th>
+                <th className="p-3.5 text-end">{t('admin.coupons.colMinOrder')}</th>
+                <th className="p-3.5 text-end">{t('admin.coupons.colUsage')}</th>
+                <th className="p-3.5 text-start">{t('admin.coupons.colSchedule')}</th>
+                <th className="p-3.5 text-start">{t('admin.coupons.colStatus')}</th>
+                <th className="p-3.5 text-end">{t('admin.coupons.colActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center text-zinc-500">
-                    Loading coupons...
+                    {t('admin.coupons.loading')}
                   </td>
                 </tr>
               ) : coupons.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-10 text-center space-y-3">
-                    <p className="text-zinc-500">No promo codes created yet.</p>
+                    <p className="text-zinc-500">{t('admin.coupons.emptyTitle')}</p>
                     {canCreate && (
                       <button
                         type="button"
@@ -393,7 +411,7 @@ export function AdminCoupons() {
                         style={{ backgroundColor: 'var(--brand-accent)' }}
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Create First Coupon</span>
+                        <span>{t('admin.coupons.createFirstBtn')}</span>
                       </button>
                     )}
                   </td>
@@ -407,11 +425,11 @@ export function AdminCoupons() {
                       <td className="p-3.5 tabular-nums font-semibold text-zinc-800 dark:text-zinc-200">
                         {c.discount_type === 'percentage'
                           ? `${c.discount_value}%`
-                          : `${c.discount_value.toLocaleString()} EGP`}
+                          : `${c.discount_value.toLocaleString()} ${t('currency')}`}
                       </td>
                       <td className="p-3.5 text-zinc-600 dark:text-zinc-300 max-w-[180px] truncate">{getScopeLabel(c)}</td>
                       <td className="p-3.5 text-end tabular-nums text-zinc-600 dark:text-zinc-300">
-                        {c.min_order_amount.toLocaleString()} EGP
+                        {c.min_order_amount.toLocaleString()} {t('currency')}
                       </td>
                       <td className="p-3.5 text-end tabular-nums text-zinc-600 dark:text-zinc-300">
                         {c.used_count} / {c.max_uses ?? '∞'}
@@ -419,7 +437,7 @@ export function AdminCoupons() {
                       <td className="p-3.5 font-mono text-zinc-500">
                         {c.starts_at || c.expires_at
                           ? `${(c.starts_at || '...').slice(0, 10)} → ${(c.expires_at || '...').slice(0, 10)}`
-                          : 'Always valid'}
+                          : t('admin.coupons.alwaysOn')}
                       </td>
                       <td className="p-3.5">
                         <div className="flex items-center gap-2">
@@ -433,7 +451,7 @@ export function AdminCoupons() {
                                   : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
                               }`}
                             >
-                              {c.is_active ? 'Active' : 'Disabled'}
+                              {c.is_active ? t('admin.coupons.statusActive') : t('admin.coupons.statusDisabled')}
                             </button>
                           ) : (
                             <span
@@ -443,10 +461,10 @@ export function AdminCoupons() {
                                   : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
                               }`}
                             >
-                              {c.is_active ? 'Active' : 'Disabled'}
+                              {c.is_active ? t('admin.coupons.statusActive') : t('admin.coupons.statusDisabled')}
                             </span>
                           )}
-                          {computed.label !== 'Valid Now' && computed.label !== 'Disabled' && (
+                          {computed.code !== 'valid' && computed.code !== 'disabled' && (
                             <span className={`text-[11px] font-semibold ${computed.tone}`}>{computed.label}</span>
                           )}
                         </div>
@@ -457,7 +475,7 @@ export function AdminCoupons() {
                             <button
                               type="button"
                               onClick={() => openEdit(c)}
-                              title="Edit Coupon"
+                              title={t('admin.coupons.editTitle')}
                               className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -467,7 +485,7 @@ export function AdminCoupons() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(c)}
-                              title="Delete Coupon"
+                              title={t('admin.coupons.deleteTitle')}
                               className="p-1.5 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -493,12 +511,12 @@ export function AdminCoupons() {
           >
             <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
               <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white truncate">
-                {editing.id ? `Edit Coupon: ${editing.code}` : 'Create Coupon'}
+                {editing.id ? `${t('admin.coupons.editTitle')}: ${editing.code}` : t('admin.coupons.newTitle')}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                aria-label="Close"
+                aria-label={t('aria.close')}
                 className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950 dark:hover:text-white cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
@@ -508,18 +526,23 @@ export function AdminCoupons() {
             <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-4">
               <div className="grid grid-cols-1 min-[375px]:grid-cols-2 gap-3">
                 <div className="min-[375px]:col-span-2">
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Coupon Code *</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.coupons.codeLabel')}
+                  </label>
                   <input
                     type="text"
                     required
+                    dir="ltr"
                     value={editing.code}
                     onChange={(e) => setEditing({ ...editing, code: e.target.value.toUpperCase() })}
-                    placeholder="PLAY20"
+                    placeholder={t('admin.coupons.codePlaceholder')}
                     className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono uppercase text-zinc-950 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Discount Type</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.coupons.typeLabel')}
+                  </label>
                   <select
                     value={editing.discount_type}
                     onChange={(e) =>
@@ -527,13 +550,15 @@ export function AdminCoupons() {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                   >
-                    <option value="percentage">Percentage (%)</option>
-                    <option value="fixed">Fixed Amount (EGP)</option>
+                    <option value="percentage">{t('admin.coupons.typePercentage')}</option>
+                    <option value="fixed">{t('admin.coupons.typeFixed')}</option>
                   </select>
                 </div>
                 <div>
                   <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Discount Value * {editing.discount_type === 'percentage' ? '(1 - 100%)' : '(EGP)'}
+                    {editing.discount_type === 'percentage'
+                      ? t('admin.coupons.valueLabelPct')
+                      : t('admin.coupons.valueLabelFixed')}
                   </label>
                   <input
                     type="number"
@@ -547,7 +572,9 @@ export function AdminCoupons() {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Min Order (EGP)</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.coupons.minOrderLabel')}
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -559,19 +586,21 @@ export function AdminCoupons() {
                 </div>
                 <div>
                   <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Max Uses (Blank = Unlimited)
+                    {t('admin.coupons.maxUsesLabel')}
                   </label>
                   <input
                     type="number"
                     min={1}
                     value={editing.max_uses}
                     onChange={(e) => setEditing({ ...editing, max_uses: e.target.value })}
-                    placeholder="Unlimited"
+                    placeholder={t('admin.coupons.maxUsesPlaceholder')}
                     className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 tabular-nums text-zinc-950 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Start Date</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.coupons.startDateLabel')}
+                  </label>
                   <input
                     type="date"
                     value={editing.starts_at}
@@ -580,7 +609,9 @@ export function AdminCoupons() {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">End Date</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.coupons.endDateLabel')}
+                  </label>
                   <input
                     type="date"
                     value={editing.expires_at}
@@ -589,7 +620,9 @@ export function AdminCoupons() {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Category Scope</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.coupons.categoryScopeLabel')}
+                  </label>
                   <select
                     value={editing.category_id ?? ''}
                     onChange={(e) =>
@@ -597,16 +630,21 @@ export function AdminCoupons() {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                   >
-                    <option value="">All Categories</option>
+                    <option value="">{t('admin.coupons.allCategories')}</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {getLocalizedCategoryText(c.slug, c.name, c.description, lang, {
+                          name_en: c.name_en,
+                          description_en: c.description_en,
+                        }).name}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Product Scope</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.coupons.productScopeLabel')}
+                  </label>
                   <select
                     value={editing.product_id ?? ''}
                     onChange={(e) =>
@@ -614,10 +652,10 @@ export function AdminCoupons() {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                   >
-                    <option value="">All Products</option>
+                    <option value="">{t('admin.coupons.allProducts')}</option>
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name}
+                        {getLocalizedProductText(p, lang).name}
                       </option>
                     ))}
                   </select>
@@ -630,7 +668,7 @@ export function AdminCoupons() {
                   checked={Boolean(editing.is_active)}
                   onChange={(e) => setEditing({ ...editing, is_active: e.target.checked ? 1 : 0 })}
                 />
-                <span className="font-semibold">Coupon Active (Customers can redeem at checkout)</span>
+                <span className="font-semibold">{t('admin.coupons.activeCheckbox')}</span>
               </label>
             </div>
 
@@ -640,7 +678,7 @@ export function AdminCoupons() {
                 onClick={() => setEditing(null)}
                 className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
@@ -648,7 +686,7 @@ export function AdminCoupons() {
                 className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-5 py-2 rounded-lg font-display font-bold text-white cursor-pointer disabled:opacity-60"
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
-                {saving ? 'Saving...' : 'Save Coupon'}
+                {saving ? t('common.saving') : t('common.save')}
               </button>
             </div>
           </form>
@@ -658,9 +696,11 @@ export function AdminCoupons() {
       {deleteTarget && canDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
-            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">Delete Coupon?</h3>
+            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+              {t('admin.coupons.deleteTitle')}
+            </h3>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Permanently delete promo code <strong className="font-mono">{deleteTarget.code}</strong>? Customers will no longer be able to apply it.
+              {t('admin.coupons.deleteConfirm', { code: deleteTarget.code })}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -668,14 +708,14 @@ export function AdminCoupons() {
                 onClick={() => setDeleteTarget(null)}
                 className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={confirmDelete}
                 className="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer"
               >
-                Confirm Delete
+                {t('common.confirmDelete')}
               </button>
             </div>
           </div>

@@ -125,11 +125,30 @@ const ALLOWED_PAYMENT_STATUSES: PaymentStatus[] = [
 const ALLOWED_REFUND_STATUSES: RefundStatus[] = ['none', 'requested', 'approved', 'executed'];
 
 const ALLOWED_VOICE_STATUSES: VoiceStatus[] = [
+  'not_needed',
   'awaiting_audio',
   'audio_received',
-  'audio_embedded',
-  'not_required',
+  'installed_tested',
 ];
+
+function normalizeVoiceStatusInput(raw: unknown, fallback: VoiceStatus = 'awaiting_audio'): VoiceStatus {
+  const s = String(raw ?? '').trim();
+  if (s === 'audio_embedded') return 'installed_tested';
+  if (s === 'not_required') return 'not_needed';
+  return ALLOWED_VOICE_STATUSES.includes(s as VoiceStatus) ? (s as VoiceStatus) : fallback;
+}
+
+function parseNumericInput(val: unknown): number {
+  if (typeof val === 'number') return val;
+  if (val === null || val === undefined) return NaN;
+  const ascii = String(val)
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٬،,]/g, '')
+    .trim();
+  if (!ascii) return NaN;
+  return Number(ascii);
+}
 
 const ALLOWED_ORDER_SOURCES: OrderSource[] = [
   'website',
@@ -195,6 +214,74 @@ function getLifecycleStageForOrderStatus(status: OrderStatus): WhatsAppMessageSt
 
 // Lightweight per-isolate sliding-window rate limiter (zero KV/D1 cost; complements Cloudflare WAF Rules)
 const edgeRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+const MIN_ADMIN_PASSWORD_LEN = 8;
+const MAX_ADMIN_PASSWORD_LEN = 128;
+const LOGIN_LOCKOUT_MAX_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_WINDOW_MS = 10 * 60 * 1000;
+const DUMMY_PBKDF2_HASH =
+  'pbkdf2:100000:000102030405060708090a0b0c0d0e0f:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
+
+const edgeAccountLoginFailures = new Map<string, { failures: number; lockedUntil: number; lastFailedAt: number }>();
+
+function checkAccountLockoutD1(email: string): number {
+  const key = email.trim().toLowerCase();
+  if (!key) return 0;
+  const now = Date.now();
+  const entry = edgeAccountLoginFailures.get(key);
+  if (!entry) return 0;
+  if (entry.lockedUntil > now) {
+    return Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000));
+  }
+  if (now - entry.lastFailedAt > LOGIN_LOCKOUT_WINDOW_MS) {
+    edgeAccountLoginFailures.delete(key);
+  }
+  return 0;
+}
+
+function recordAccountLoginFailureD1(email: string): { locked: boolean; retryAfterSec: number; failures: number } {
+  const key = email.trim().toLowerCase();
+  if (!key) return { locked: false, retryAfterSec: 0, failures: 0 };
+  const now = Date.now();
+  if (edgeAccountLoginFailures.size > 2000) {
+    for (const [k, v] of edgeAccountLoginFailures.entries()) {
+      if (now - v.lastFailedAt > LOGIN_LOCKOUT_WINDOW_MS && v.lockedUntil <= now) {
+        edgeAccountLoginFailures.delete(k);
+      }
+    }
+  }
+  const existing = edgeAccountLoginFailures.get(key);
+  const resetWindow =
+    !existing || now - existing.lastFailedAt > LOGIN_LOCKOUT_WINDOW_MS || (existing.lockedUntil > 0 && existing.lockedUntil <= now);
+  const failures = resetWindow ? 1 : existing.failures + 1;
+  const locked = failures >= LOGIN_LOCKOUT_MAX_ATTEMPTS;
+  const lockedUntil = locked ? now + LOGIN_LOCKOUT_WINDOW_MS : 0;
+  edgeAccountLoginFailures.set(key, { failures, lockedUntil, lastFailedAt: now });
+  return {
+    locked,
+    retryAfterSec: locked ? Math.ceil(LOGIN_LOCKOUT_WINDOW_MS / 1000) : 0,
+    failures,
+  };
+}
+
+function clearAccountLoginFailuresD1(email: string): void {
+  const key = email.trim().toLowerCase();
+  if (key) edgeAccountLoginFailures.delete(key);
+}
+
+function generateSecureTwoDigits(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(10 + (buf[0] % 90));
+}
+
+function safeDecodeParam(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
 
 function checkEdgeRateLimit(request: Request, bucket: string, maxRequests: number, windowMs: number): Response | null {
   const now = Date.now();
@@ -332,7 +419,26 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown>> 
 
 const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
 const SAFE_PROOF_PATH_RE = /^\/uploads\/proofs\/[a-zA-Z0-9._-]+$/;
+const SAFE_HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const MAX_INLINE_PROOF_DATA_URL_LEN = 2_000_000;
+
+function isSafeImageUrlD1(raw: string): boolean {
+  const val = String(raw || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+  if (!val) return true;
+  if (DANGEROUS_SCHEME_RE.test(val) && !SAFE_RASTER_DATA_IMAGE_RE.test(val)) return false;
+  if (val.startsWith('/') && !val.startsWith('//') && !val.includes('..')) {
+    return true;
+  }
+  if (/^https?:\/\//i.test(val)) {
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }
+  return val.length <= MAX_INLINE_PROOF_DATA_URL_LEN && SAFE_RASTER_DATA_IMAGE_RE.test(val);
+}
 
 function hasValidImageSignature(bytes: Uint8Array, mime: string): boolean {
   if (mime === 'application/pdf') {
@@ -551,6 +657,39 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       decodeURIComponent(pathname);
     } catch {
       return jsonResponse({ error: 'Malformed URL path.' }, 400);
+    }
+
+    // Strict same-origin enforcement on Admin API routes (blocks cross-origin browser requests & preflights)
+    if (pathname.startsWith('/api/admin/')) {
+      const originHeader = (request.headers.get('Origin') || request.headers.get('origin') || '').trim();
+      if (originHeader) {
+        let originAllowed = false;
+        try {
+          const originUrl = new URL(originHeader);
+          const reqHost = urlObj.host.toLowerCase();
+          const canonicalOrigin = (env.CANONICAL_ORIGIN || '').trim();
+          let canonicalHost = '';
+          if (canonicalOrigin) {
+            try {
+              canonicalHost = new URL(canonicalOrigin).host.toLowerCase();
+            } catch {
+              canonicalHost = '';
+            }
+          }
+          const originHost = originUrl.host.toLowerCase();
+          originAllowed =
+            (originUrl.protocol === 'https:' || originUrl.protocol === 'http:') &&
+            (originHost === reqHost || (Boolean(canonicalHost) && originHost === canonicalHost));
+        } catch {
+          originAllowed = false;
+        }
+        if (!originAllowed) {
+          return jsonResponse({ error: 'Cross-origin admin requests are not permitted.' }, 403);
+        }
+      }
+      if (method === 'OPTIONS') {
+        return new Response(null, { status: 204 });
+      }
     }
 
     // Health endpoint (also acts as Cloudflare runtime detector for frontend apiFetch)
@@ -1012,6 +1151,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           );
           if (matchedVar) unitPrice += Number(matchedVar.price_delta);
         }
+        unitPrice = Math.max(0, roundMoney(unitPrice));
         subtotal += unitPrice * qty;
         productIds.push(prod.id);
         categoryIds.push(prod.category_id);
@@ -1232,7 +1372,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           if (matchedVar) unitPrice += Number(matchedVar.price_delta);
         }
 
-        const lineTotal = unitPrice * qty;
+        unitPrice = Math.max(0, roundMoney(unitPrice));
+        const lineTotal = roundMoney(unitPrice * qty);
         subtotal += lineTotal;
         resolvedItems.push({
           productId,
@@ -1352,14 +1493,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           customerId = Number(custRes.meta.last_row_id);
         }
       } catch (custErr) {
+        console.error('Checkout customer upsert failed:', custErr);
         await rollbackReservedStock();
-        return jsonResponse(
-          { error: custErr instanceof Error ? custErr.message : 'Unable to save customer profile.' },
-          500
-        );
+        return jsonResponse({ error: 'Unable to save customer profile.' }, 500);
       }
 
-      const randSuffix = String(Math.floor(10 + Math.random() * 90));
+      const randSuffix = generateSecureTwoDigits();
       const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}${randSuffix}`;
       const paymentStatus: PaymentStatus = 'pending';
       const orderStatus: OrderStatus = 'new';
@@ -1528,6 +1667,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
     const orderPdfPostMatch = pathname.match(/^\/api\/store\/orders\/([^/]+)\/pdf$/);
     if (method === 'POST' && orderPdfPostMatch) {
+      const limited = checkEdgeRateLimit(request, 'order_pdf', 30, 15 * 60 * 1000);
+      if (limited) return limited;
+
       let formData: FormData;
       try {
         formData = await request.formData();
@@ -1535,7 +1677,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         return jsonResponse({ error: 'Order number and verification key are required.' }, 400);
       }
 
-      const orderNumber = decodeURIComponent(orderPdfPostMatch[1]).trim();
+      const decodedOrder = safeDecodeParam(orderPdfPostMatch[1]);
+      if (!decodedOrder) {
+        return jsonResponse({ error: 'Invalid order number.' }, 400);
+      }
+      const orderNumber = decodedOrder.trim();
       const idempotencyKey = String(formData.get('idempotencyKey') || '').trim();
       const file = formData.get('file');
 
@@ -1780,8 +1926,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return jsonResponse({ error: 'Please provide a valid admin email.' }, 400);
       }
-      if (password.length < 6) {
-        return jsonResponse({ error: 'Password must be at least 6 characters.' }, 400);
+      if (password.length < MIN_ADMIN_PASSWORD_LEN) {
+        return jsonResponse({ error: 'Password must be at least 8 characters.' }, 400);
+      }
+      if (password.length > MAX_ADMIN_PASSWORD_LEN) {
+        return jsonResponse({ error: 'Password cannot exceed 128 characters.' }, 400);
       }
 
       const hash = await hashPassword(password);
@@ -1815,8 +1964,21 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (limited) return limited;
 
       const b = await readJsonBody(request);
-      const email = String(b.email || '').trim().toLowerCase();
+      const email = String(b.email || '').trim().toLowerCase().slice(0, 160);
       const password = String(b.password || '');
+
+      if (password.length > MAX_ADMIN_PASSWORD_LEN) {
+        return jsonResponse({ error: 'Password cannot exceed 128 characters.' }, 400);
+      }
+
+      const lockoutRetrySec = email ? checkAccountLockoutD1(email) : 0;
+      if (lockoutRetrySec > 0) {
+        return jsonResponse(
+          { error: 'Too many failed login attempts for this account. Please wait 10 minutes and try again.' },
+          429,
+          { 'Retry-After': String(lockoutRetrySec) }
+        );
+      }
 
       // Optional Cloudflare Pages Secret passcode fallback
       if (
@@ -1868,14 +2030,37 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           is_active: number;
         }>();
 
-      if (!userRow || !(await verifyPassword(password, userRow.password_hash))) {
+      const passwordMatches = userRow
+        ? await verifyPassword(password, userRow.password_hash)
+        : (await verifyPassword(password, DUMMY_PBKDF2_HASH), false);
+
+      if (!userRow || !passwordMatches) {
+        const failState = recordAccountLoginFailureD1(email);
         await logSecurityAuditD1(db, null, email || 'Unknown', 'login_failed', 'auth', email || 'unknown', 'Failed admin sign-in attempt', 'warning');
+        if (failState.locked) {
+          await logSecurityAuditD1(
+            db,
+            userRow?.id ?? null,
+            email || 'Unknown',
+            'account_locked',
+            'auth',
+            email || 'unknown',
+            `Account temporarily locked after ${failState.failures} consecutive failed sign-in attempts`,
+            'critical'
+          );
+          return jsonResponse(
+            { error: 'Too many failed login attempts for this account. Please wait 10 minutes and try again.' },
+            429,
+            { 'Retry-After': String(failState.retryAfterSec) }
+          );
+        }
         return jsonResponse({ error: 'Invalid email or password.' }, 401);
       }
       if (!userRow.is_active) {
         await logSecurityAuditD1(db, userRow.id, userRow.name, 'login_failed', 'user', userRow.email, 'Blocked sign-in for disabled account', 'warning');
         return jsonResponse({ error: 'This staff account has been disabled.' }, 403);
       }
+      clearAccountLoginFailuresD1(email);
 
       await db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(userRow.id).run();
       const customRoles = userRow.custom_role_id ? await loadCustomRolesFromD1(db) : [];
@@ -2143,6 +2328,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
     // ==========================================
 
     if (method === 'POST' && pathname === '/api/admin/upload') {
+      const limited = checkEdgeRateLimit(request, 'admin_upload', 60, 15 * 60 * 1000);
+      if (limited) return limited;
       const auth = await authenticateAdminRequest(request, env, db, [
         'products.media_upload',
         'products.create',
@@ -2304,13 +2491,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const slugExists = await db.prepare('SELECT id FROM products WHERE slug = ?').bind(baseSlug).first();
       const slug = slugExists ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 
-      const regularPrice = Number(b.regular_price);
+      const regularPrice = parseNumericInput(b.regular_price);
       const salePrice =
-        b.sale_price !== null && b.sale_price !== '' && b.sale_price !== undefined ? Number(b.sale_price) : null;
-      if (Number.isNaN(regularPrice) || regularPrice < 0) {
+        b.sale_price !== null && b.sale_price !== '' && b.sale_price !== undefined ? parseNumericInput(b.sale_price) : null;
+      if (!Number.isFinite(regularPrice) || regularPrice < 0 || regularPrice > MAX_MONEY_AMOUNT) {
         return jsonResponse({ error: 'Valid regular price is required.' }, 400);
       }
-      if (salePrice !== null && (Number.isNaN(salePrice) || salePrice < 0)) {
+      if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > MAX_MONEY_AMOUNT)) {
         return jsonResponse({ error: 'Invalid sale price.' }, 400);
       }
       if (salePrice !== null && salePrice > regularPrice) {
@@ -2321,6 +2508,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         ? (b.images as string[]).map((u) => String(u).replace(INVISIBLE_URL_CHARS_RE, '').trim()).filter(Boolean)
         : [];
       const mainImage = String(b.main_image || imagesInput[0] || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+      const allCandidateImages = mainImage ? [mainImage, ...imagesInput.filter((u) => u !== mainImage)] : imagesInput;
+      if (allCandidateImages.some((u) => !isSafeImageUrlD1(u))) {
+        return jsonResponse({ error: 'One or more product image URLs are invalid.' }, 400);
+      }
       const status = ['published', 'draft', 'hidden'].includes(String(b.status))
         ? (String(b.status) as Product['status'])
         : 'published';
@@ -2331,19 +2522,22 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const info = await db
         .prepare(`
           INSERT INTO products (
-            name, slug, sku, category_id, short_description, full_description,
+            name, name_en, slug, sku, category_id, short_description, short_description_en, full_description, full_description_en,
             regular_price, sale_price, cost_price, stock_quantity, low_stock_threshold, status,
             is_featured, is_new_arrival, is_best_seller, is_demo, main_image,
-            specifications_json, dimensions, materials, care_info, tags_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            specifications_json, dimensions, dimensions_en, materials, materials_en, care_info, care_info_en, tags_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .bind(
           name,
+          String(b.name_en || '').trim(),
           slug,
           sku,
           b.category_id ? Number(b.category_id) : null,
           String(b.short_description || ''),
+          String(b.short_description_en || '').trim(),
           String(b.full_description || ''),
+          String(b.full_description_en || '').trim(),
           regularPrice,
           salePrice,
           costPrice,
@@ -2357,8 +2551,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           mainImage,
           JSON.stringify(Array.isArray(b.specifications) ? b.specifications : []),
           String(b.dimensions || ''),
+          String(b.dimensions_en || '').trim(),
           String(b.materials || ''),
+          String(b.materials_en || '').trim(),
           String(b.care_info || ''),
+          String(b.care_info_en || '').trim(),
           JSON.stringify(Array.isArray(b.tags) ? b.tags : [])
         )
         .run();
@@ -2378,6 +2575,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (Array.isArray(b.variants)) {
         for (const v of b.variants as Array<Record<string, unknown>>) {
           if (v.option_value) {
+            const rawDelta = Number(v.price_delta) || 0;
+            const boundedDelta = Number.isFinite(rawDelta)
+              ? Math.max(-regularPrice, Math.min(MAX_MONEY_AMOUNT, roundMoney(rawDelta)))
+              : 0;
             subStmts.push(
               db
                 .prepare(
@@ -2387,7 +2588,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
                   productId,
                   String(v.name || 'Option'),
                   String(v.option_value),
-                  Number(v.price_delta) || 0,
+                  boundedDelta,
                   Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
                   String(v.sku_suffix || '')
                 )
@@ -2435,19 +2636,22 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const info = await db
         .prepare(`
           INSERT INTO products (
-            name, slug, sku, category_id, short_description, full_description,
+            name, name_en, slug, sku, category_id, short_description, short_description_en, full_description, full_description_en,
             regular_price, sale_price, stock_quantity, low_stock_threshold, status,
             is_featured, is_new_arrival, is_best_seller, is_demo, main_image,
-            specifications_json, dimensions, materials, care_info, tags_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+            specifications_json, dimensions, dimensions_en, materials, materials_en, care_info, care_info_en, tags_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .bind(
           `${String(existing.name)} (Copy)`,
+          existing.name_en ? `${String(existing.name_en)} (Copy)` : '',
           newSlug,
           newSku,
           existing.category_id !== undefined ? (existing.category_id as number | null) : null,
           String(existing.short_description || ''),
+          String(existing.short_description_en || ''),
           String(existing.full_description || ''),
+          String(existing.full_description_en || ''),
           Number(existing.regular_price),
           existing.sale_price !== undefined ? (existing.sale_price as number | null) : null,
           Number(existing.stock_quantity || 0),
@@ -2458,8 +2662,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           String(existing.main_image || ''),
           String(existing.specifications_json || '[]'),
           String(existing.dimensions || ''),
+          String(existing.dimensions_en || ''),
           String(existing.materials || ''),
+          String(existing.materials_en || ''),
           String(existing.care_info || ''),
+          String(existing.care_info_en || ''),
           String(existing.tags_json || '[]')
         )
         .run();
@@ -2548,6 +2755,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
               Math.max(0, Math.floor(Number(b.low_stock_threshold))) !== Number(existing.low_stock_threshold)) ||
             (b.status !== undefined && String(b.status) !== String(existing.status)) ||
             (b.main_image !== undefined && String(b.main_image).trim() !== String(existing.main_image || '')) ||
+            (b.name_en !== undefined && String(b.name_en).trim() !== String(existing.name_en || '')) ||
+            (b.short_description_en !== undefined && String(b.short_description_en).trim() !== String(existing.short_description_en || '')) ||
+            (b.full_description_en !== undefined && String(b.full_description_en).trim() !== String(existing.full_description_en || '')) ||
+            (b.dimensions_en !== undefined && String(b.dimensions_en).trim() !== String(existing.dimensions_en || '')) ||
+            (b.materials_en !== undefined && String(b.materials_en).trim() !== String(existing.materials_en || '')) ||
+            (b.care_info_en !== undefined && String(b.care_info_en).trim() !== String(existing.care_info_en || '')) ||
             Array.isArray(b.images) ||
             Array.isArray(b.variants);
           if (nonCostChanged) {
@@ -2589,33 +2802,40 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         const dupSlug = await db.prepare('SELECT id FROM products WHERE slug = ? AND id != ?').bind(slug, id).first();
         if (dupSlug) return jsonResponse({ error: 'A product with this slug already exists.' }, 400);
 
-        const regularPrice = Number(b.regular_price ?? existing.regular_price);
-        if (Number.isNaN(regularPrice) || regularPrice < 0) {
+        const regularPrice = parseNumericInput(b.regular_price ?? existing.regular_price);
+        if (!Number.isFinite(regularPrice) || regularPrice < 0 || regularPrice > MAX_MONEY_AMOUNT) {
           return jsonResponse({ error: 'Valid regular price is required.' }, 400);
         }
 
         const salePrice =
           b.sale_price !== undefined
             ? b.sale_price !== null && b.sale_price !== ''
-              ? Number(b.sale_price)
+              ? parseNumericInput(b.sale_price)
               : null
             : existing.sale_price !== undefined
             ? (existing.sale_price as number | null)
             : null;
-        if (salePrice !== null && (Number.isNaN(salePrice) || salePrice < 0)) {
+        if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > MAX_MONEY_AMOUNT)) {
           return jsonResponse({ error: 'Invalid sale price.' }, 400);
         }
         if (salePrice !== null && salePrice > regularPrice) {
           return jsonResponse({ error: 'Sale price cannot exceed regular price.' }, 400);
         }
 
-        const stockQty = Math.max(0, Math.floor(Number(b.stock_quantity ?? existing.stock_quantity)));
+        const parsedStock = parseNumericInput(b.stock_quantity ?? existing.stock_quantity);
+        if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+          return jsonResponse({ error: 'Valid non-negative stock quantity is required.' }, 400);
+        }
+        const stockQty = Math.max(0, Math.floor(parsedStock));
         const prevStock = Number(existing.stock_quantity);
-        const lowThreshold = Math.max(0, Math.floor(Number(b.low_stock_threshold ?? existing.low_stock_threshold)));
+        const lowThreshold = Math.max(0, Math.floor(parseNumericInput(b.low_stock_threshold ?? existing.low_stock_threshold) || 0));
         const mainImage = String(b.main_image ?? existing.main_image ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
         const imagesInput: string[] | null = Array.isArray(b.images)
           ? (b.images as string[]).map((u) => String(u).replace(INVISIBLE_URL_CHARS_RE, '').trim()).filter(Boolean)
           : null;
+        if ((mainImage && !isSafeImageUrlD1(mainImage)) || (imagesInput && imagesInput.some((u) => !isSafeImageUrlD1(u)))) {
+          return jsonResponse({ error: 'One or more product image URLs are invalid.' }, 400);
+        }
         const categoryId =
           b.category_id !== undefined
             ? b.category_id
@@ -2636,20 +2856,23 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           db
             .prepare(`
               UPDATE products SET
-                name = ?, slug = ?, sku = ?, category_id = ?, short_description = ?, full_description = ?,
+                name = ?, name_en = ?, slug = ?, sku = ?, category_id = ?, short_description = ?, short_description_en = ?, full_description = ?, full_description_en = ?,
                 regular_price = ?, sale_price = ?, cost_price = ?, stock_quantity = ?, low_stock_threshold = ?, status = ?,
                 is_featured = ?, is_new_arrival = ?, is_best_seller = ?, is_demo = ?, main_image = ?,
-                specifications_json = ?, dimensions = ?, materials = ?, care_info = ?, tags_json = ?,
+                specifications_json = ?, dimensions = ?, dimensions_en = ?, materials = ?, materials_en = ?, care_info = ?, care_info_en = ?, tags_json = ?,
                 updated_at = datetime('now')
               WHERE id = ?
             `)
             .bind(
               name,
+              b.name_en !== undefined ? String(b.name_en).trim() : String(existing.name_en || ''),
               slug,
               sku,
               categoryId,
               String(b.short_description ?? existing.short_description ?? ''),
+              b.short_description_en !== undefined ? String(b.short_description_en).trim() : String(existing.short_description_en || ''),
               String(b.full_description ?? existing.full_description ?? ''),
+              b.full_description_en !== undefined ? String(b.full_description_en).trim() : String(existing.full_description_en || ''),
               regularPrice,
               salePrice,
               costPrice,
@@ -2665,8 +2888,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
                 ? JSON.stringify(b.specifications)
                 : String(existing.specifications_json || '[]'),
               String(b.dimensions ?? existing.dimensions ?? ''),
+              b.dimensions_en !== undefined ? String(b.dimensions_en).trim() : String(existing.dimensions_en || ''),
               String(b.materials ?? existing.materials ?? ''),
+              b.materials_en !== undefined ? String(b.materials_en).trim() : String(existing.materials_en || ''),
               String(b.care_info ?? existing.care_info ?? ''),
+              b.care_info_en !== undefined ? String(b.care_info_en).trim() : String(existing.care_info_en || ''),
               b.tags !== undefined ? JSON.stringify(b.tags) : String(existing.tags_json || '[]'),
               id
             ),
@@ -2688,6 +2914,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           stmts.push(db.prepare('DELETE FROM product_variants WHERE product_id = ?').bind(id));
           for (const v of b.variants as Array<Record<string, unknown>>) {
             if (v.option_value) {
+              const rawDelta = Number(v.price_delta) || 0;
+              const boundedDelta = Number.isFinite(rawDelta)
+                ? Math.max(-regularPrice, Math.min(MAX_MONEY_AMOUNT, roundMoney(rawDelta)))
+                : 0;
               stmts.push(
                 db
                   .prepare(
@@ -2697,7 +2927,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
                     id,
                     String(v.name || 'Option'),
                     String(v.option_value),
-                    Number(v.price_delta) || 0,
+                    boundedDelta,
                     Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
                     String(v.sku_suffix || '')
                   )
@@ -2792,9 +3022,23 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const isVisible = b.is_visible === false || b.is_visible === 0 || b.is_visible === '0' ? 0 : 1;
       const sortOrder = Number.isFinite(Number(b.sort_order)) ? Number(b.sort_order) : 0;
 
+      const categoryImageUrl = String(b.image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+      if (categoryImageUrl && !isSafeImageUrlD1(categoryImageUrl)) {
+        return jsonResponse({ error: 'Invalid category image URL.' }, 400);
+      }
+
       const res = await db
-        .prepare('INSERT INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(name, slug, String(b.description || ''), String(b.image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim(), sortOrder, isVisible)
+        .prepare('INSERT INTO categories (name, name_en, slug, description, description_en, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(
+          name,
+          String(b.name_en || '').trim(),
+          slug,
+          String(b.description || ''),
+          String(b.description_en || '').trim(),
+          categoryImageUrl,
+          sortOrder,
+          isVisible
+        )
         .run();
 
       const catId = Number(res.meta.last_row_id);
@@ -2834,13 +3078,20 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           ? Number(b.sort_order ?? existing.sort_order)
           : Number(existing.sort_order || 0);
 
+        const categoryImageUrl = String(b.image_url ?? existing.image_url ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+        if (categoryImageUrl && !isSafeImageUrlD1(categoryImageUrl)) {
+          return jsonResponse({ error: 'Invalid category image URL.' }, 400);
+        }
+
         await db
-          .prepare('UPDATE categories SET name = ?, slug = ?, description = ?, image_url = ?, sort_order = ?, is_visible = ? WHERE id = ?')
+          .prepare('UPDATE categories SET name = ?, name_en = ?, slug = ?, description = ?, description_en = ?, image_url = ?, sort_order = ?, is_visible = ? WHERE id = ?')
           .bind(
             name,
+            b.name_en !== undefined ? String(b.name_en).trim() : String(existing.name_en || ''),
             slug,
             String(b.description ?? existing.description ?? ''),
-            String(b.image_url ?? existing.image_url ?? '').replace(INVISIBLE_URL_CHARS_RE, '').trim(),
+            b.description_en !== undefined ? String(b.description_en).trim() : String(existing.description_en || ''),
+            categoryImageUrl,
             sortOrder,
             isVisible,
             id
@@ -3090,8 +3341,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const paymentStatus: PaymentStatus = ALLOWED_PAYMENT_STATUSES.includes(rawPaymentStatus) ? rawPaymentStatus : 'pending';
       const rawOrderStatus = String(b.order_status || 'new') as OrderStatus;
       const orderStatus: OrderStatus = ALLOWED_ORDER_STATUSES.includes(rawOrderStatus) ? rawOrderStatus : 'new';
-      const rawVoiceStatus = String(b.voice_status || 'awaiting_audio') as VoiceStatus;
-      const voiceStatus: VoiceStatus = ALLOWED_VOICE_STATUSES.includes(rawVoiceStatus) ? rawVoiceStatus : 'awaiting_audio';
+      const voiceStatus: VoiceStatus = normalizeVoiceStatusInput(b.voice_status, 'awaiting_audio');
       const voiceNote = String(b.voice_note || '').trim().slice(0, 500);
       const rawOrderSource = String(b.order_source || 'whatsapp') as OrderSource;
       const orderSource: OrderSource = ALLOWED_ORDER_SOURCES.includes(rawOrderSource) ? rawOrderSource : 'whatsapp';
@@ -3117,7 +3367,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         customerId = Number(custRes.meta.last_row_id);
       }
 
-      const randSuffix = String(Math.floor(10 + Math.random() * 90));
+      const randSuffix = generateSecureTwoDigits();
       const orderNumber = `2BS-${new Date().getFullYear().toString().slice(-2)}${String(Date.now()).slice(-6)}${randSuffix}`;
       const validActorId = auth.user.id > 0 ? auth.user.id : null;
 
@@ -3853,10 +4103,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         const shippingCarrier = String(b.shipping_carrier ?? existing.shipping_carrier ?? '').trim();
         const trackingCode = String(b.tracking_code ?? existing.tracking_code ?? '').trim();
         const trackingNote = String(b.tracking_note ?? existing.tracking_note ?? '').trim();
-        const rawVoiceStatus = String(b.voice_status ?? existing.voice_status ?? 'awaiting_audio') as VoiceStatus;
-        const voiceStatus = ALLOWED_VOICE_STATUSES.includes(rawVoiceStatus)
-          ? rawVoiceStatus
-          : (String(existing.voice_status || 'awaiting_audio') as VoiceStatus);
+        const existingVoiceStatus = normalizeVoiceStatusInput(existing.voice_status, 'awaiting_audio');
+        const voiceStatus = normalizeVoiceStatusInput(b.voice_status ?? existingVoiceStatus, existingVoiceStatus);
         const voiceNote = String(b.voice_note ?? existing.voice_note ?? '').trim();
 
         let codSettled =
@@ -4734,7 +4982,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       for (const sec of sections) {
         const content = (sec.content && typeof sec.content === 'object' ? sec.content : {}) as Record<string, unknown>;
         if (typeof content.imageUrl === 'string') {
-          content.imageUrl = content.imageUrl.replace(INVISIBLE_URL_CHARS_RE, '').trim();
+          const cleanImg = content.imageUrl.replace(INVISIBLE_URL_CHARS_RE, '').trim();
+          if (cleanImg && !isSafeImageUrlD1(cleanImg)) {
+            return jsonResponse({ error: 'Invalid homepage section image URL.' }, 400);
+          }
+          content.imageUrl = cleanImg;
         }
         for (const linkField of ['primaryCtaLink', 'secondaryCtaLink', 'ctaLink'] as const) {
           const val = content[linkField];
@@ -4754,12 +5006,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         db
           .prepare(`
             UPDATE homepage_sections
-            SET title = ?, subtitle = ?, content_json = ?, sort_order = ?, is_visible = ?, updated_at = datetime('now')
+            SET title = ?, title_en = ?, subtitle = ?, subtitle_en = ?, content_json = ?, sort_order = ?, is_visible = ?, updated_at = datetime('now')
             WHERE section_key = ?
           `)
           .bind(
             String(sec.title || ''),
+            String(sec.title_en || '').trim(),
             String(sec.subtitle || ''),
+            String(sec.subtitle_en || '').trim(),
             JSON.stringify(sec.content || {}),
             Number(sec.sort_order ?? index + 1),
             sec.is_visible ? 1 : 0,
@@ -4786,24 +5040,41 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
     if (method === 'PUT' && pathname.startsWith('/api/admin/cms/')) {
       const auth = await authenticateAdminRequest(request, env, db, 'cms.edit');
       if ('error' in auth) return auth.error;
-      const slug = slugify(decodeURIComponent(pathname.slice('/api/admin/cms/'.length)));
+      const decodedSlug = safeDecodeParam(pathname.slice('/api/admin/cms/'.length));
+      if (!decodedSlug) return jsonResponse({ error: 'Invalid CMS page slug.' }, 400);
+      const slug = slugify(decodedSlug);
       const b = await readJsonBody(request);
       const title = String(b.title || '').trim();
       if (!title) return jsonResponse({ error: 'Page title is required.' }, 400);
       const heroImageUrl = String(b.hero_image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
+      if (heroImageUrl && !isSafeImageUrlD1(heroImageUrl)) {
+        return jsonResponse({ error: 'Invalid hero image URL.' }, 400);
+      }
 
       await db
         .prepare(`
-          INSERT INTO cms_pages (slug, title, subtitle, body_markdown, hero_image_url, updated_at)
-          VALUES (?, ?, ?, ?, ?, datetime('now'))
+          INSERT INTO cms_pages (slug, title, title_en, subtitle, subtitle_en, body_markdown, body_markdown_en, hero_image_url, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
           ON CONFLICT(slug) DO UPDATE SET
             title = excluded.title,
+            title_en = excluded.title_en,
             subtitle = excluded.subtitle,
+            subtitle_en = excluded.subtitle_en,
             body_markdown = excluded.body_markdown,
+            body_markdown_en = excluded.body_markdown_en,
             hero_image_url = excluded.hero_image_url,
             updated_at = datetime('now')
         `)
-        .bind(slug, title, String(b.subtitle || '').trim(), String(b.body_markdown || ''), heroImageUrl)
+        .bind(
+          slug,
+          title,
+          String(b.title_en || '').trim(),
+          String(b.subtitle || '').trim(),
+          String(b.subtitle_en || '').trim(),
+          String(b.body_markdown || ''),
+          String(b.body_markdown_en || ''),
+          heroImageUrl
+        )
         .run();
 
       await purgeStorefrontEdgeCache(
@@ -4818,7 +5089,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
     if (method === 'DELETE' && pathname.startsWith('/api/admin/cms/')) {
       const auth = await authenticateAdminRequest(request, env, db, 'cms.delete');
       if ('error' in auth) return auth.error;
-      const slug = slugify(decodeURIComponent(pathname.slice('/api/admin/cms/'.length)));
+      const decodedSlug = safeDecodeParam(pathname.slice('/api/admin/cms/'.length));
+      if (!decodedSlug) return jsonResponse({ error: 'Invalid CMS page slug.' }, 400);
+      const slug = slugify(decodedSlug);
       const protectedSlugs = new Set(['about-us', 'contact-us', 'privacy-policy', 'terms-conditions', 'shipping-policy', 'return-policy']);
       if (protectedSlugs.has(slug)) {
         return jsonResponse({ error: 'Core storefront policy pages cannot be deleted.' }, 400);
@@ -5271,6 +5544,29 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         mergedGeneral.whatsapp = rawPayment.whatsappNumber;
       }
 
+      const mergedAppearance = canEditGeneral
+        ? { ...current.appearance, ...(incoming.appearance || {}) }
+        : { ...current.appearance };
+      const mergedSeo = canEditGeneral ? { ...current.seo, ...(incoming.seo || {}) } : { ...current.seo };
+
+      if (canEditGeneral) {
+        if (mergedGeneral.logoUrl) {
+          mergedGeneral.logoUrl = String(mergedGeneral.logoUrl).replace(INVISIBLE_URL_CHARS_RE, '').trim();
+          if (mergedGeneral.logoUrl && !isSafeImageUrlD1(mergedGeneral.logoUrl)) {
+            return jsonResponse({ error: 'Invalid store logo image URL.' }, 400);
+          }
+        }
+        if (mergedSeo.ogImage) {
+          mergedSeo.ogImage = String(mergedSeo.ogImage).replace(INVISIBLE_URL_CHARS_RE, '').trim();
+          if (mergedSeo.ogImage && !isSafeImageUrlD1(mergedSeo.ogImage)) {
+            return jsonResponse({ error: 'Invalid SEO social image URL.' }, 400);
+          }
+        }
+        if (mergedAppearance.accentColor && !SAFE_HEX_COLOR_RE.test(String(mergedAppearance.accentColor).trim())) {
+          return jsonResponse({ error: 'Accent color must be a valid 6-digit hex color (e.g. #EC4858).' }, 400);
+        }
+      }
+
       const merged: StoreSettings = {
         general: mergedGeneral,
         payment: rawPayment,
@@ -5281,8 +5577,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
               governorateRates: incoming.shipping?.governorateRates || current.shipping.governorateRates,
             }
           : current.shipping,
-        appearance: canEditGeneral ? { ...current.appearance, ...(incoming.appearance || {}) } : { ...current.appearance },
-        seo: canEditGeneral ? { ...current.seo, ...(incoming.seo || {}) } : { ...current.seo },
+        appearance: mergedAppearance,
+        seo: mergedSeo,
       };
 
       await db
@@ -5404,7 +5700,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
     if (customRoleIdMatch) {
       const auth = await authenticateAdminRequest(request, env, db, 'roles.manage');
       if ('error' in auth) return auth.error;
-      const roleId = decodeURIComponent(customRoleIdMatch[1]).trim();
+      const decodedRoleId = safeDecodeParam(customRoleIdMatch[1]);
+      if (!decodedRoleId) return jsonResponse({ error: 'Invalid role ID.' }, 400);
+      const roleId = decodedRoleId.trim();
       const existing = await db.prepare('SELECT * FROM custom_roles WHERE id = ?').bind(roleId).first<Record<string, unknown>>();
       if (!existing) return jsonResponse({ error: 'Custom role not found.' }, 404);
 
@@ -5549,8 +5847,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const customRoleId = b.custom_role_id ? String(b.custom_role_id).trim() : null;
       const overrides = sanitizePermissionOverrides(b.permission_overrides);
 
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || password.length < 6) {
-        return jsonResponse({ error: 'Name, valid email, and password (6+ chars) are required.' }, 400);
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || password.length < MIN_ADMIN_PASSWORD_LEN) {
+        return jsonResponse({ error: 'Name, valid email, and password (8+ chars) are required.' }, 400);
+      }
+      if (password.length > MAX_ADMIN_PASSWORD_LEN) {
+        return jsonResponse({ error: 'Password cannot exceed 128 characters.' }, 400);
       }
       if (!isValidAdminRole(role)) {
         return jsonResponse({ error: 'Invalid role selected.' }, 400);
@@ -5683,8 +5984,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         const shouldRevoke = isActive === 0 || (id !== auth.user.id && (Boolean(newPassword) || accessChanged));
 
         if (newPassword) {
-          if (newPassword.length < 6) {
-            return jsonResponse({ error: 'Password must be at least 6 characters.' }, 400);
+          if (newPassword.length < MIN_ADMIN_PASSWORD_LEN) {
+            return jsonResponse({ error: 'Password must be at least 8 characters.' }, 400);
+          }
+          if (newPassword.length > MAX_ADMIN_PASSWORD_LEN) {
+            return jsonResponse({ error: 'Password cannot exceed 128 characters.' }, 400);
           }
           const hash = await hashPassword(newPassword);
           await db
@@ -5906,9 +6210,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
 
     return jsonResponse({ error: `API route not found: ${method} ${pathname}` }, 404);
   } catch (err) {
-    return jsonResponse(
-      { error: err instanceof Error ? err.message : 'Unexpected server error.' },
-      500
-    );
+    console.error('Unhandled API error:', err);
+    return jsonResponse({ error: 'Internal server error.' }, 500);
   }
 };

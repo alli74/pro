@@ -3,6 +3,7 @@ import { ExternalLink, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { clearCmsPageCache } from '../pages/SecondaryPages';
+import { getLocalizedCmsPage, hasEnglishTranslation, translateServerError } from '../i18n';
 import { stripInvisibleUrlChars } from '../utils/urlSafety';
 import type { CmsPage } from '../types';
 
@@ -20,7 +21,7 @@ export function AdminCmsPages() {
   const { can } = useAdminPermissions();
   const canEdit = can('cms.edit');
   const canDelete = can('cms.delete');
-  const { showToast, refreshStore, navigate } = useStore();
+  const { showToast, refreshStore, navigate, lang, t } = useStore();
   const [pages, setPages] = useState<CmsPage[]>([]);
   const [activeSlug, setActiveSlug] = useState('about-us');
   const [loading, setLoading] = useState(true);
@@ -40,7 +41,7 @@ export function AdminCmsPages() {
         setActiveSlug(rows[0].slug);
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load CMS pages.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.cms.loadFailed'), lang), 'error');
     } finally {
       setLoading(false);
     }
@@ -66,9 +67,9 @@ export function AdminCmsPages() {
       fd.append('file', file);
       const res = await adminFetch<{ url: string }>('/api/admin/upload', { method: 'POST', body: fd });
       setPages((prev) => prev.map((p) => (p.slug === targetSlug ? { ...p, hero_image_url: res.url } : p)));
-      showToast('Page image uploaded.');
+      showToast(t('admin.cms.imageUploaded'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Image upload failed.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.cms.uploadFailed'), lang), 'error');
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -80,7 +81,7 @@ export function AdminCmsPages() {
     if (!current || saving || uploading) return;
     const cleanTitle = String(current.title || '').trim();
     if (!cleanTitle) {
-      showToast('Page title is required.', 'error');
+      showToast(t('admin.cms.titleRequired'), 'error');
       return;
     }
     setSaving(true);
@@ -90,15 +91,18 @@ export function AdminCmsPages() {
         body: JSON.stringify({
           ...current,
           title: cleanTitle,
+          title_en: String(current.title_en || '').trim(),
+          subtitle_en: String(current.subtitle_en || '').trim(),
+          body_markdown_en: String(current.body_markdown_en || ''),
           hero_image_url: stripInvisibleUrlChars(current.hero_image_url),
         }),
       });
       setPages((prev) => prev.map((p) => (p.slug === current.slug ? saved : p)));
       clearCmsPageCache(saved.slug);
       await refreshStore(true);
-      showToast(`Saved "${saved.title}".`);
+      showToast(t('admin.cms.saved', { title: saved.title }));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Save failed', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.cms.saveFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -117,9 +121,9 @@ export function AdminCmsPages() {
       }
       setDeleteTarget(null);
       await refreshStore(true);
-      showToast(`Deleted "${deleteTarget.title}".`);
+      showToast(t('admin.cms.deleted'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to delete page.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.cms.deleteFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -134,7 +138,7 @@ export function AdminCmsPages() {
       .replace(/[^a-z0-9\u0600-\u06FF]+/g, '-')
       .replace(/(^-|-$)/g, '');
     if (!cleanTitle || !cleanSlug) {
-      showToast('Please provide a valid page title and slug.', 'error');
+      showToast(t('admin.cms.slugTitleRequired'), 'error');
       return;
     }
     setSaving(true);
@@ -143,8 +147,11 @@ export function AdminCmsPages() {
         method: 'PUT',
         body: JSON.stringify({
           title: cleanTitle,
+          title_en: '',
           subtitle: '',
+          subtitle_en: '',
           body_markdown: '',
+          body_markdown_en: '',
           hero_image_url: '',
         }),
       });
@@ -158,9 +165,9 @@ export function AdminCmsPages() {
       setNewTitle('');
       clearCmsPageCache(created.slug);
       await refreshStore(true);
-      showToast(`Page "${created.title}" created.`);
+      showToast(t('admin.cms.created', { title: created.title }));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to create page.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.cms.createFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -170,10 +177,8 @@ export function AdminCmsPages() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display admin-page-title font-bold text-zinc-950">Content Pages (CMS)</h1>
-          <p className="text-xs text-zinc-500">
-            Edit About Us, Contact Us, Privacy Policy, Terms, Shipping, Returns, or custom pages.
-          </p>
+          <h1 className="font-display admin-page-title font-bold text-zinc-950">{t('admin.cms.title')}</h1>
+          <p className="text-xs text-zinc-500">{t('admin.cms.subtitle')}</p>
         </div>
         {canEdit ? (
           <button
@@ -183,11 +188,11 @@ export function AdminCmsPages() {
             style={{ backgroundColor: 'var(--brand-accent)' }}
           >
             <Plus className="w-4 h-4" />
-            <span>New CMS Page</span>
+            <span>{t('admin.cms.newBtn')}</span>
           </button>
         ) : (
           <span className="inline-flex items-center px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500">
-            View-only access
+            {t('admin.settings.viewOnly')}
           </span>
         )}
       </div>
@@ -197,21 +202,51 @@ export function AdminCmsPages() {
       ) : (
         <div className="grid xl:grid-cols-12 gap-4 sm:gap-6 items-start">
           <div className="xl:col-span-3 flex xl:flex-col gap-1.5 overflow-x-auto no-scrollbar p-2 rounded-xl bg-white border border-zinc-200">
-            {pages.map((p) => (
-              <button
-                key={p.slug}
-                type="button"
-                onClick={() => setActiveSlug(p.slug)}
-                className={`shrink-0 xl:shrink xl:w-full text-start px-3.5 py-2.5 rounded-lg text-xs font-semibold cursor-pointer min-h-[44px] ${
-                  activeSlug === p.slug
-                    ? 'bg-zinc-950 text-white'
-                    : 'text-zinc-700 hover:bg-zinc-100'
-                }`}
-              >
-                <span className="block truncate">{p.title}</span>
-                <span className="block text-[10px] font-mono opacity-60 truncate">/{p.slug}</span>
-              </button>
-            ))}
+            {pages.map((p) => {
+              const loc = getLocalizedCmsPage(p, lang);
+              const enReady = hasEnglishTranslation('cms', p);
+              return (
+                <button
+                  key={p.slug}
+                  type="button"
+                  onClick={() => setActiveSlug(p.slug)}
+                  className={`shrink-0 xl:shrink xl:w-full text-start px-3.5 py-2.5 rounded-lg text-xs font-semibold cursor-pointer min-h-[44px] ${
+                    activeSlug === p.slug ? 'bg-zinc-950 text-white' : 'text-zinc-700 hover:bg-zinc-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="block truncate">{loc.title}</span>
+                    {CORE_CMS_SLUGS.has(p.slug) && (
+                      <span
+                        className={`text-[9px] px-1.5 py-0.5 rounded shrink-0 ${
+                          activeSlug === p.slug ? 'bg-white/15 text-white' : 'bg-zinc-100 text-zinc-500'
+                        }`}
+                      >
+                        {t('admin.cms.coreBadge')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-0.5">
+                    <span className="block text-[10px] font-mono opacity-60 truncate" dir="ltr">
+                      /{p.slug}
+                    </span>
+                    <span
+                      className={`text-[9px] font-semibold shrink-0 ${
+                        enReady
+                          ? activeSlug === p.slug
+                            ? 'text-emerald-300'
+                            : 'text-emerald-600'
+                          : activeSlug === p.slug
+                          ? 'text-amber-300'
+                          : 'text-amber-600'
+                      }`}
+                    >
+                      {enReady ? 'EN ✓' : 'EN !'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           {current && (
@@ -221,7 +256,22 @@ export function AdminCmsPages() {
               className="xl:col-span-9 p-4 sm:p-6 rounded-xl bg-white border border-zinc-200 space-y-4 text-xs min-w-0"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
-                <span className="font-mono text-zinc-500 break-all">/page/{current.slug}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-zinc-500 break-all" dir="ltr">
+                    /page/{current.slug}
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
+                      hasEnglishTranslation('cms', current)
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}
+                  >
+                    {hasEnglishTranslation('cms', current)
+                      ? t('admin.translationReady')
+                      : t('admin.translationMissing')}
+                  </span>
+                </div>
                 <div className="flex items-center gap-3">
                   {canDelete && !CORE_CMS_SLUGS.has(current.slug) && (
                     <button
@@ -230,7 +280,7 @@ export function AdminCmsPages() {
                       className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline cursor-pointer min-h-[36px]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete Page</span>
+                      <span>{t('admin.cms.deletePageBtn')}</span>
                     </button>
                   )}
                   <button
@@ -239,48 +289,84 @@ export function AdminCmsPages() {
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:underline cursor-pointer min-h-[36px]"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>View Live Page</span>
+                    <span>{t('admin.cms.previewBtn')}</span>
                   </button>
                 </div>
               </div>
 
               <fieldset disabled={!canEdit} className="space-y-4 min-w-0">
-                <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Page Title</label>
-                  <input
-                    type="text"
-                    required
-                    value={current.title}
-                    onChange={(e) => updateField('title', e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
-                  />
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t('admin.cms.pageTitleLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={current.title}
+                      onChange={(e) => updateField('title', e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t('admin.cms.pageTitleEnLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={current.title_en || ''}
+                      onChange={(e) => updateField('title_en', e.target.value)}
+                      placeholder="English page title"
+                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Subtitle</label>
-                  <input
-                    type="text"
-                    value={current.subtitle}
-                    onChange={(e) => updateField('subtitle', e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
-                  />
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t('admin.cms.subtitleLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      value={current.subtitle}
+                      onChange={(e) => updateField('subtitle', e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t('admin.cms.subtitleEnLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={current.subtitle_en || ''}
+                      onChange={(e) => updateField('subtitle_en', e.target.value)}
+                      placeholder="English subtitle"
+                      className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white disabled:opacity-75"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Header Image (Optional)
+                    {t('admin.cms.heroImageLabel')}
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
+                      dir="ltr"
                       value={current.hero_image_url}
                       onChange={(e) => updateField('hero_image_url', e.target.value)}
+                      placeholder={t('admin.cms.heroImagePlaceholder')}
                       className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white disabled:opacity-75"
                     />
                     {canEdit && (
                       <label className="px-3.5 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
                         <Upload className="w-3.5 h-3.5" />
-                        <span>Upload</span>
+                        <span>{uploading ? t('common.uploading') : t('common.upload')}</span>
                         <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
                       </label>
                     )}
@@ -288,11 +374,28 @@ export function AdminCmsPages() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Page Body Content</label>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.cms.bodyLabel')}
+                  </label>
                   <textarea
-                    rows={10}
+                    rows={8}
                     value={current.body_markdown}
                     onChange={(e) => updateField('body_markdown', e.target.value)}
+                    placeholder={t('admin.cms.bodyPlaceholder')}
+                    className="w-full p-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white leading-relaxed disabled:opacity-75"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.cms.bodyEnLabel')}
+                  </label>
+                  <textarea
+                    rows={8}
+                    dir="ltr"
+                    value={current.body_markdown_en || ''}
+                    onChange={(e) => updateField('body_markdown_en', e.target.value)}
+                    placeholder="Write English page content here (Markdown supported)..."
                     className="w-full p-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-white leading-relaxed disabled:opacity-75"
                   />
                 </div>
@@ -307,7 +410,13 @@ export function AdminCmsPages() {
                     style={{ backgroundColor: 'var(--brand-accent)' }}
                   >
                     <Save className="w-4 h-4" />
-                    <span>{uploading ? 'Uploading image...' : saving ? 'Saving...' : 'Save Page'}</span>
+                    <span>
+                      {uploading
+                        ? t('admin.settings.uploadingImage')
+                        : saving
+                        ? t('common.saving')
+                        : t('admin.cms.savePageBtn')}
+                    </span>
                   </button>
                 </div>
               )}
@@ -324,34 +433,35 @@ export function AdminCmsPages() {
             className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white border border-zinc-200 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 pb-safe-lg space-y-4 text-xs"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold text-zinc-950">Create New CMS Page</h2>
+              <h2 className="font-display text-lg font-bold text-zinc-950">{t('admin.cms.newModalTitle')}</h2>
               <button
                 type="button"
                 onClick={() => setNewPageOpen(false)}
                 className="w-10 h-10 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 cursor-pointer shrink-0"
-                aria-label="Close modal"
+                aria-label={t('aria.closeModal')}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div>
-              <label className="block font-semibold text-zinc-700 mb-1">Page Title *</label>
+              <label className="block font-semibold text-zinc-700 mb-1">{t('admin.cms.newTitleLabel')}</label>
               <input
                 type="text"
                 required
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="e.g. Custom Orders Guide"
+                placeholder={t('admin.cms.newTitlePlaceholder')}
                 className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-zinc-950"
               />
             </div>
             <div>
-              <label className="block font-semibold text-zinc-700 mb-1">URL Slug</label>
+              <label className="block font-semibold text-zinc-700 mb-1">{t('admin.cms.newSlugLabel')}</label>
               <input
                 type="text"
+                dir="ltr"
                 value={newSlug}
                 onChange={(e) => setNewSlug(e.target.value)}
-                placeholder="custom-orders-guide"
+                placeholder={t('admin.cms.newSlugPlaceholder')}
                 className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white font-mono text-zinc-950"
               />
             </div>
@@ -361,7 +471,7 @@ export function AdminCmsPages() {
                 onClick={() => setNewPageOpen(false)}
                 className="flex-1 sm:flex-none px-4 min-h-[44px] sm:min-h-[40px] rounded-lg border border-zinc-300 text-zinc-700 cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
@@ -369,7 +479,7 @@ export function AdminCmsPages() {
                 className="flex-1 sm:flex-none px-5 min-h-[44px] sm:min-h-[40px] rounded-lg font-display font-bold text-white cursor-pointer"
                 style={{ backgroundColor: 'var(--brand-accent)' }}
               >
-                {saving ? 'Creating...' : 'Create Page'}
+                {saving ? t('common.saving') : t('admin.cms.createOpenBtn')}
               </button>
             </div>
           </form>
@@ -379,9 +489,11 @@ export function AdminCmsPages() {
       {deleteTarget && canDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
-            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">Delete Custom Page?</h3>
+            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+              {t('admin.cms.deleteModalTitle')}
+            </h3>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Permanently remove <strong>{deleteTarget.title}</strong> (<span className="font-mono">/page/{deleteTarget.slug}</span>)?
+              {t('admin.cms.deleteConfirm', { title: deleteTarget.title })}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -389,7 +501,7 @@ export function AdminCmsPages() {
                 onClick={() => setDeleteTarget(null)}
                 className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -397,7 +509,7 @@ export function AdminCmsPages() {
                 onClick={() => void handleDeletePage()}
                 className="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                Confirm Delete
+                {saving ? t('common.deleting') : t('common.confirmDelete')}
               </button>
             </div>
           </div>

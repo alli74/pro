@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Copy, Download, Loader2, Printer, QrCode, Save, SlidersHorizontal, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
-import { getPaymentStatusLabel } from '../i18n';
+import { getPaymentStatusLabel, translateServerError } from '../i18n';
 import { exportOrderElementToPdf } from '../utils/orderReportPdf';
 import { OrderReportSheet, PAYMENT_METHOD_OPTIONS } from './OrderReportSheet';
 import type { Order, PaymentPlan, PaymentStatus } from '../types';
@@ -34,7 +34,7 @@ export function OrderReportModal({
   const [saving, setSaving] = useState(false);
   const [copiedOrderNum, setCopiedOrderNum] = useState(false);
 
-  const [paymentMethod, setPaymentMethod] = useState<string>('instapay');
+  const [paymentMethod, setPaymentMethod] = useState<string>('whatsapp');
   const [customMethodLabel, setCustomMethodLabel] = useState<string>('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pending');
   const [hidePaymentStatus, setHidePaymentStatus] = useState<boolean>(false);
@@ -54,7 +54,7 @@ export function OrderReportModal({
 
     initializedOrderIdRef.current = order.id;
     setCopiedOrderNum(false);
-    setPaymentMethod(order.payment_method || 'instapay');
+    setPaymentMethod(order.payment_method || 'whatsapp');
     setCustomMethodLabel(order.payment_method_label || '');
     setPaymentStatus(order.payment_status || 'pending');
     setHidePaymentStatus(false);
@@ -132,7 +132,7 @@ export function OrderReportModal({
       onOrderUpdated?.(updated);
       showToast(isAr ? 'تم حفظ بيانات الدفع وتحديث التقرير.' : 'Payment details saved.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Save failed', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('errors.saveFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -177,7 +177,7 @@ export function OrderReportModal({
         }
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'PDF export failed', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('errors.pdfExportFailed'), lang), 'error');
     } finally {
       setDownloading(false);
     }
@@ -245,7 +245,7 @@ export function OrderReportModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('aria.close')}
               className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-zinc-200 flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-50 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -308,7 +308,7 @@ export function OrderReportModal({
                 type="text"
                 value={customMethodLabel}
                 onChange={(e) => setCustomMethodLabel(e.target.value)}
-                placeholder={isAr ? 'مثال: فودافون كاش / كاش...' : 'e.g. InstaPay Deposit...'}
+                placeholder={isAr ? 'مثال: فودافون كاش / كاش...' : 'e.g. Vodafone Cash / Bank Transfer...'}
                 className="w-full h-9 px-2.5 rounded-lg border border-zinc-300 bg-white text-xs text-zinc-950 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950"
               />
             </div>

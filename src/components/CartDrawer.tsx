@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { getLocalizedProductText } from '../i18n';
 import { MatchedProductThumb } from './MatchedProductThumb';
 
 export function CartDrawer() {
@@ -12,6 +13,7 @@ export function CartDrawer() {
     setCartDrawerOpen,
     updateCartQuantity,
     removeFromCart,
+    products,
     settings,
     navigate,
     lang,
@@ -66,7 +68,7 @@ export function CartDrawer() {
           <button
             type="button"
             onClick={() => setCartDrawerOpen(false)}
-            aria-label="Close"
+            aria-label={t('aria.close')}
             className="w-11 h-11 -me-2 flex items-center justify-center text-neutral-500 hover:text-[#111111] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" strokeWidth={1.35} />
@@ -120,12 +122,15 @@ export function CartDrawer() {
               </button>
             </div>
           ) : (
-            cart.map((item) => (
+            cart.map((item) => {
+              const liveProduct = products.find((p) => p.id === item.productId);
+              const displayName = liveProduct ? getLocalizedProductText(liveProduct, lang).name : item.name;
+              return (
               <div key={`${item.productId}-${item.variantLabel || 'default'}`} className="py-4 sm:py-5 flex gap-3 sm:gap-4">
                 <MatchedProductThumb
                   asButton
                   src={item.image}
-                  alt={item.name}
+                  alt={displayName}
                   onClick={() => {
                     setCartDrawerOpen(false);
                     navigate(`/product/${item.slug}`);
@@ -144,12 +149,12 @@ export function CartDrawer() {
                         }}
                         className="text-xs sm:text-sm font-medium text-[#111111] text-start line-clamp-2 hover:text-[var(--brand-accent)] transition-colors cursor-pointer leading-snug"
                       >
-                        {item.name}
+                        {displayName}
                       </button>
                       <button
                         type="button"
                         onClick={() => removeFromCart(item.productId, item.variantLabel)}
-                        aria-label={`Remove ${item.name}`}
+                        aria-label={`${lang === 'ar' ? 'إزالة' : 'Remove'} ${displayName}`}
                         className="-mt-1.5 -me-1.5 w-9 h-9 flex items-center justify-center text-neutral-400 hover:text-[var(--brand-accent)] transition-colors cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-4 h-4" strokeWidth={1.5} />
@@ -166,7 +171,7 @@ export function CartDrawer() {
                       <button
                         type="button"
                         onClick={() => updateCartQuantity(item.productId, item.variantLabel, item.quantity - 1)}
-                        aria-label="Decrease"
+                        aria-label={t('aria.decreaseQty')}
                         className="w-9 h-9 flex items-center justify-center text-[#111111] hover:bg-neutral-100 cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" />
@@ -178,7 +183,7 @@ export function CartDrawer() {
                         type="button"
                         onClick={() => updateCartQuantity(item.productId, item.variantLabel, item.quantity + 1)}
                         disabled={item.quantity >= item.maxStock}
-                        aria-label="Increase"
+                        aria-label={t('aria.increaseQty')}
                         className="w-9 h-9 flex items-center justify-center text-[#111111] hover:bg-neutral-100 disabled:opacity-40 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -198,7 +203,8 @@ export function CartDrawer() {
                   </div>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 

@@ -44,7 +44,7 @@ export type PaymentMethod =
   | 'bank_transfer'
   | 'other';
 export type PaymentPlan = 'deposit_50' | 'full_100';
-export type VoiceStatus = 'awaiting_audio' | 'audio_received' | 'audio_embedded' | 'not_required';
+export type VoiceStatus = 'not_needed' | 'awaiting_audio' | 'audio_received' | 'installed_tested';
 export type OrderSource =
   | 'website'
   | 'storefront'
@@ -167,13 +167,16 @@ export interface ProductSpec {
 export interface Product {
   id: number;
   name: string;
+  name_en?: string;
   slug: string;
   sku: string;
   category_id: number | null;
   category_name?: string;
   category_slug?: string;
   short_description: string;
+  short_description_en?: string;
   full_description: string;
+  full_description_en?: string;
   regular_price: number;
   sale_price: number | null;
   cost_price?: number;
@@ -189,8 +192,11 @@ export interface Product {
   variants: ProductVariant[];
   specifications: ProductSpec[];
   dimensions: string;
+  dimensions_en?: string;
   materials: string;
+  materials_en?: string;
   care_info: string;
+  care_info_en?: string;
   tags: string[];
   sales_count: number;
   views_count: number;
@@ -276,7 +282,9 @@ export interface HomepageSection {
   id: number;
   section_key: string;
   title: string;
+  title_en?: string;
   subtitle: string;
+  subtitle_en?: string;
   content: Record<string, unknown>;
   sort_order: number;
   is_visible: number;

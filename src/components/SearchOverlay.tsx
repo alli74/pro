@@ -227,7 +227,7 @@ export function SearchOverlay({
                   setQuery('');
                   inputRef.current?.focus();
                 }}
-                aria-label="Clear search"
+                aria-label={t('aria.clearSearch')}
                 className="w-9 h-9 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -247,7 +247,7 @@ export function SearchOverlay({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close search"
+            aria-label={t('aria.closeSearch')}
             className="w-11 h-11 border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-[#111111] hover:border-[#111111] cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
@@ -311,7 +311,7 @@ export function SearchOverlay({
                               setQuery(item.term);
                               inputRef.current?.focus();
                             }}
-                            aria-label={`Fill ${item.term}`}
+                            aria-label={`${lang === 'ar' ? 'تعبئة' : 'Fill'} ${item.term}`}
                             className="w-9 h-9 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer"
                           >
                             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -365,7 +365,10 @@ export function SearchOverlay({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {categories.map((cat) => {
-                    const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                    const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                      name_en: cat.name_en,
+                      description_en: cat.description_en,
+                    });
                     return (
                       <button
                         key={cat.id}
@@ -402,8 +405,12 @@ export function SearchOverlay({
               <div className="divide-y divide-neutral-200/80">
                 {productSuggestions.map((product, pIdx) => {
                   const localized = getLocalizedProductText(product, lang);
+                  const matchedCat = categories.find((c) => c.slug === product.category_slug);
                   const localizedCat = product.category_name
-                    ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang).name
+                    ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang, {
+                        name_en: matchedCat?.name_en,
+                        description_en: matchedCat?.description_en,
+                      }).name
                     : t('collectibleFallback');
                   const hasDiscount = product.sale_price !== null && product.sale_price < product.regular_price;
                   const finalPrice = hasDiscount ? product.sale_price! : product.regular_price;

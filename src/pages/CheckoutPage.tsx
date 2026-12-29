@@ -3,7 +3,7 @@ import { ChevronDown, MessageCircle, Mic, ShieldCheck, ShoppingBag, Tag } from '
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { MatchedProductThumb } from '../components/MatchedProductThumb';
-import { getGovernorateLabel } from '../i18n';
+import { getGovernorateLabel, translateServerError } from '../i18n';
 import { buildCheckoutCustomerWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
 import { safeImageSrc } from '../utils/urlSafety';
 import type { Order, PaymentPlan } from '../types';
@@ -31,6 +31,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>('deposit_50');
 
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
 
   const whatsappEnabled = settings?.payment.whatsappEnabled !== false;
@@ -145,13 +146,15 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
       setAppliedCoupon({ code: data.code, discountAmount: data.discountAmount });
       showToast(`${t('couponAppliedToast')} ${data.code} (-${data.discountAmount.toLocaleString()} ${t('currency')})`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Coupon error', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : 'Coupon error', lang), 'error');
     } finally {
       setCouponLoading(false);
     }
   };
 
   const submitOrder = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await apiFetch('/api/store/orders', {
@@ -191,7 +194,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
         createdOrder.pdf_report_url = pdfUrl;
       }
 
-      const waMsg = buildCheckoutCustomerWhatsAppMessage(createdOrder, settings?.general.storeName);
+      const waMsg = buildCheckoutCustomerWhatsAppMessage(createdOrder, settings?.general.storeName, lang);
       const waUrl = buildWhatsAppLink(whatsappNumber, waMsg);
 
       try {
@@ -205,8 +208,9 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
       showToast(t('whatsappOpenHint'), 'info');
       navigate(`/order-confirmation/${encodeURIComponent(createdOrder.order_number)}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Checkout failed.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : 'Checkout failed.', lang), 'error');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -268,7 +272,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
             className="w-6 h-[30px] object-contain bg-[#F3F0EE] ring-1 ring-neutral-900/10 shrink-0"
           />
           <p className="text-[10px] font-mono tracking-[0.2em] text-neutral-500">
-            {settings?.general.storeName || '2b SAYS'} · CHECKOUT
+            {settings?.general.storeName || '2b SAYS'} · {lang === 'ar' ? 'إتمام الطلب' : 'CHECKOUT'}
           </p>
         </div>
         <h1 className="font-display fluid-page-title font-normal text-[#111111] tracking-tight mt-1">{t('checkoutTitle')}</h1>

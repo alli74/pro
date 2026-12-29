@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
-import { getGovernorateLabel, getOrderStatusLabel, getPaymentStatusLabel } from '../i18n';
+import { getGovernorateLabel, getOrderStatusLabel, getPaymentStatusLabel, translateServerError } from '../i18n';
 import { OrderReportModal } from '../components/OrderReportModal';
 import { BulkOrderReportModal } from '../components/BulkOrderReportModal';
 import { ManualOrderModal } from './ManualOrderModal';
@@ -277,13 +277,16 @@ export function AdminOrders() {
         setSelectedOrder((prev) => (prev ? rows.find((r) => r.id === prev.id) || prev : null));
       } catch (err) {
         if (!silent) {
-          showToast(err instanceof Error ? err.message : 'Failed to load orders', 'error');
+          showToast(
+            translateServerError(err instanceof Error ? err.message : '', lang) || t('errors.requestFailed'),
+            'error'
+          );
         }
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [adminFetch, canCustomersView, dateFrom, dateTo, page, paymentFilter, paymentStatusFilter, search, showToast, sortBy, statusFilter, voiceFilter]
+    [adminFetch, canCustomersView, dateFrom, dateTo, lang, page, paymentFilter, paymentStatusFilter, search, showToast, sortBy, statusFilter, t, voiceFilter]
   );
 
   useEffect(() => {
@@ -674,7 +677,10 @@ export function AdminOrders() {
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('errors.requestFailed'),
+        'error'
+      );
     } finally {
       setDeleting(false);
     }
@@ -1770,7 +1776,7 @@ export function AdminOrders() {
                           className="w-32 h-36 bg-zinc-100 rounded-lg border border-zinc-200 flex flex-col items-center justify-center gap-2 shrink-0 text-zinc-800 hover:bg-zinc-200/70 transition-colors"
                         >
                           <FileText className="w-8 h-8 text-red-600" />
-                          <span className="text-[11px] font-bold">PDF Receipt</span>
+                          <span className="text-[11px] font-bold">{isAr ? 'إيصال PDF' : 'PDF Receipt'}</span>
                         </a>
                       ) : (
                         <button
@@ -2394,7 +2400,7 @@ export function AdminOrders() {
                   type="button"
                   onClick={() => setProofLightboxUrl(null)}
                   className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 cursor-pointer"
-                  aria-label="Close"
+                  aria-label={t('aria.close')}
                 >
                   <X className="w-4 h-4" />
                 </button>

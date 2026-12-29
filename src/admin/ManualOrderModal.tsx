@@ -3,7 +3,7 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useAdminApi } from './adminApi';
 import { PAYMENT_METHOD_OPTIONS } from '../components/OrderReportSheet';
-import { getGovernorateLabel, getOrderStatusLabel, getPaymentStatusLabel } from '../i18n';
+import { getGovernorateLabel, getOrderStatusLabel, getPaymentStatusLabel, translateServerError } from '../i18n';
 import type { Order, OrderSource, OrderStatus, PaymentPlan, PaymentStatus, Product, VoiceStatus } from '../types';
 
 interface DraftLineItem {
@@ -282,7 +282,11 @@ export function ManualOrderModal({
       onCreated(created);
       onClose();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to create order', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) ||
+          (isAr ? 'تعذر إنشاء الطلب.' : 'Failed to create order.'),
+        'error'
+      );
     } finally {
       setSubmitting(false);
     }

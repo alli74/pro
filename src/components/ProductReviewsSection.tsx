@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CheckCircle2, Loader2, PenLine, Star, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { translateServerError, type Lang } from '../i18n';
 import { apiFetch } from '../lib/localApi';
 import { REVIEW_AVATARS, type ReviewAvatarId } from '../lib/reviewAvatars';
 import { ReviewAvatar } from './ReviewAvatar';
@@ -69,14 +70,19 @@ function getRatingDescriptor(rating: number, isAr: boolean): string {
 export function StarDisplay({
   rating,
   size = 'sm',
+  lang = 'ar',
 }: {
   rating: number;
   size?: 'xs' | 'sm' | 'md';
+  lang?: Lang;
 }) {
   const cls = size === 'xs' ? 'w-3.5 h-3.5' : size === 'md' ? 'w-5 h-5' : 'w-4 h-4';
   const rounded = Math.round(rating);
   return (
-    <span className="inline-flex items-center gap-0.5" aria-label={`${rating} out of 5 stars`}>
+    <span
+      className="inline-flex items-center gap-0.5"
+      aria-label={lang === 'ar' ? `${rating} من 5 نجوم` : `${rating} out of 5 stars`}
+    >
       {[1, 2, 3, 4, 5].map((star) => (
         <Star
           key={star}
@@ -250,11 +256,14 @@ export function ProductReviewsSection({
       setMessage('');
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : isAr
-          ? 'حدث خطأ أثناء إرسال التقييم. يرجى المحاولة مرة أخرى.'
-          : 'Something went wrong while submitting your review. Please try again.'
+        translateServerError(
+          err instanceof Error
+            ? err.message
+            : isAr
+            ? 'حدث خطأ أثناء إرسال التقييم. يرجى المحاولة مرة أخرى.'
+            : 'Something went wrong while submitting your review. Please try again.',
+          lang
+        )
       );
       submitLockRef.current = false;
     } finally {
@@ -301,7 +310,7 @@ export function ProductReviewsSection({
               <span className="text-xs text-neutral-400 ms-1">/ 5</span>
             </div>
             <div className="space-y-1.5">
-              <StarDisplay rating={averageRating} size="md" />
+              <StarDisplay rating={averageRating} size="md" lang={lang} />
               <p className="text-xs text-neutral-500 tabular-nums">
                 {totalReviews > 0
                   ? isAr
@@ -393,7 +402,7 @@ export function ProductReviewsSection({
                       <div>
                         <p className="text-sm font-semibold text-[#111111] leading-snug">{rev.customer_name}</p>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <StarDisplay rating={rev.rating} size="xs" />
+                          <StarDisplay rating={rev.rating} size="xs" lang={lang} />
                           <span className="text-[11px] font-mono text-neutral-500 tabular-nums">
                             {rev.rating}.0 / 5
                           </span>
@@ -585,7 +594,11 @@ export function ProductReviewsSection({
                             type="button"
                             role="radio"
                             aria-checked={rating === star}
-                            aria-label={`${star} ${star === 1 ? 'star' : 'stars'}`}
+                            aria-label={
+                              isAr
+                                ? `${star} ${star === 1 ? 'نجمة' : 'نجوم'}`
+                                : `${star} ${star === 1 ? 'star' : 'stars'}`
+                            }
                             onMouseEnter={() => setHoverRating(star)}
                             onFocus={() => setHoverRating(star)}
                             onBlur={() => setHoverRating(0)}

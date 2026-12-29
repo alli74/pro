@@ -5,7 +5,13 @@ import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
 import { ResilientImage } from '../components/ResilientImage';
 import HeroFigurine3D from '../components/HeroFigurine3D';
-import { getLocalizedCategoryText, getLocalizedProductText, getLocalizedSectionText } from '../i18n';
+import {
+  getLocalizedCategoryText,
+  getLocalizedProductText,
+  getLocalizedSectionText,
+  getLocalizedStoreSettingText,
+  translateServerError,
+} from '../i18n';
 import { DEFAULT_STORE_SETTINGS, FIGURINE_IMAGES } from '../lib/localStoreSeed';
 import { useProductImageBackground } from '../utils/imageBgSampler';
 import { safeExternalHref } from '../utils/urlSafety';
@@ -88,7 +94,7 @@ export function HomePage() {
       setNewsletterEmail('');
       showToast(t('newsletterSuccess'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : t('newsletterFail'), 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('newsletterFail'), lang), 'error');
     } finally {
       setSubscribing(false);
     }
@@ -214,7 +220,8 @@ export function HomePage() {
       sec.title,
       sec.subtitle,
       sec.content || {},
-      lang
+      lang,
+      { title_en: sec.title_en, subtitle_en: sec.subtitle_en }
     );
     const content = localized.content || {};
 
@@ -576,7 +583,7 @@ export function HomePage() {
                   <span>
                     {settings?.shipping.deliveryEstimate?.trim() &&
                     settings.shipping.deliveryEstimate.trim() !== DEFAULT_STORE_SETTINGS.shipping.deliveryEstimate.trim()
-                      ? settings.shipping.deliveryEstimate
+                      ? getLocalizedStoreSettingText('deliveryEstimate', settings.shipping.deliveryEstimate, lang)
                       : lang === 'ar'
                       ? 'تُصنع خصيصًا خلال 8 إلى 10 أيام'
                       : 'MADE TO ORDER IN 8 TO 10 DAYS'}
@@ -590,7 +597,10 @@ export function HomePage() {
                 {categories.length > 0 && (
                   <div className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar pb-0.5">
                     {categories.slice(0, 5).map((cat) => {
-                      const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                      const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                        name_en: cat.name_en,
+                        description_en: cat.description_en,
+                      });
                       const catHref = `/shop?category=${encodeURIComponent(cat.slug)}`;
                       return (
                         <a
@@ -660,7 +670,10 @@ export function HomePage() {
               {/* Group 1: Audio Figurines Lookbook Tiles */}
               <div className={`${keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'} grid grid-cols-2 gap-3 sm:gap-5 lg:gap-6`}>
                 {figurineCats.map((cat, idx) => {
-                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                    name_en: cat.name_en,
+                    description_en: cat.description_en,
+                  });
                   const catHref = `/shop?category=${encodeURIComponent(cat.slug)}`;
                   return (
                     <a
@@ -711,7 +724,11 @@ export function HomePage() {
                     keychainCat.slug,
                     keychainCat.name,
                     keychainCat.description,
-                    lang
+                    lang,
+                    {
+                      name_en: keychainCat.name_en,
+                      description_en: keychainCat.description_en,
+                    }
                   );
                   const kcHref = `/shop?category=${encodeURIComponent(keychainCat.slug)}`;
                   return (

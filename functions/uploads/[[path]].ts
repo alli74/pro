@@ -80,6 +80,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, w
   const headers: Record<string, string> = {
     'Content-Type': media.contentType || 'application/octet-stream',
     'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Referrer-Policy': 'no-referrer',
     'Content-Disposition': 'inline',
     'X-App-Runtime': 'cloudflare-pages-d1',
   };
@@ -89,6 +91,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, w
   } else {
     headers['Cache-Control'] = 'private, no-store';
     headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive';
+    headers['Cross-Origin-Resource-Policy'] = 'same-origin';
   }
 
   const response = new Response(body, { status: 200, headers });

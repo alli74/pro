@@ -842,14 +842,32 @@ async function fileToCompactDataUrl(file: File, allowPdf = false): Promise<strin
   }
 }
 
+function parseNumericInputLocal(val: unknown): number {
+  if (typeof val === 'number') return val;
+  if (val === null || val === undefined) return NaN;
+  const ascii = String(val)
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٬،,]/g, '')
+    .trim();
+  if (!ascii) return NaN;
+  return Number(ascii);
+}
+
 function findMatchingVariant(prod: Product, variantLabel: string): ProductVariant | undefined {
   const clean = variantLabel.trim();
   if (!clean || !prod.variants?.length) return undefined;
-  const direct = prod.variants.find((v) => v.option_value === clean);
+  const cleanLower = clean.toLowerCase();
+  const matchesVariant = (v: ProductVariant) => {
+    const val = (v.option_value || '').trim();
+    const composed = v.name ? `${v.name.trim()}: ${val}` : val;
+    return val === clean || composed === clean || val.toLowerCase() === cleanLower || composed.toLowerCase() === cleanLower;
+  };
+  const direct = prod.variants.find(matchesVariant);
   if (direct) return direct;
   // Also match English localized variant label so English storefront orders preserve price_delta
   const enProd = getLocalizedProductText(prod, 'en');
-  const enIdx = (enProd.variants || []).findIndex((v) => v.option_value === clean);
+  const enIdx = (enProd.variants || []).findIndex(matchesVariant);
   if (enIdx >= 0 && prod.variants[enIdx]) {
     return prod.variants[enIdx];
   }
@@ -2324,10 +2342,10 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const slug = db.products.some((p) => p.slug === baseSlug)
       ? `${baseSlug}-${Date.now().toString().slice(-4)}`
       : baseSlug;
-    const regularPrice = Number(b.regular_price);
+    const regularPrice = parseNumericInputLocal(b.regular_price);
     const salePrice =
-      b.sale_price !== null && b.sale_price !== '' && b.sale_price !== undefined ? Number(b.sale_price) : null;
-    if (Number.isNaN(regularPrice) || regularPrice < 0) {
+      b.sale_price !== null && b.sale_price !== '' && b.sale_price !== undefined ? parseNumericInputLocal(b.sale_price) : null;
+    if (!Number.isFinite(regularPrice) || regularPrice < 0) {
       return jsonRes({ error: 'Valid regular price is required.' }, 400);
     }
 
@@ -2361,11 +2379,14 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const created: Product = {
       id: productId,
       name,
+      name_en: String(b.name_en || '').trim(),
       slug,
       sku,
       category_id: b.category_id ? Number(b.category_id) : null,
       short_description: String(b.short_description || ''),
+      short_description_en: String(b.short_description_en || '').trim(),
       full_description: String(b.full_description || ''),
+      full_description_en: String(b.full_description_en || '').trim(),
       regular_price: regularPrice,
       sale_price: salePrice,
       cost_price: b.cost_price !== undefined && b.cost_price !== '' && b.cost_price !== null ? Math.max(0, Number(b.cost_price) || 0) : 0,
@@ -2383,8 +2404,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       variants,
       specifications: Array.isArray(b.specifications) ? (b.specifications as Product['specifications']) : [],
       dimensions: String(b.dimensions || ''),
+      dimensions_en: String(b.dimensions_en || '').trim(),
       materials: String(b.materials || ''),
+      materials_en: String(b.materials_en || '').trim(),
       care_info: String(b.care_info || ''),
+      care_info_en: String(b.care_info_en || '').trim(),
       tags: Array.isArray(b.tags) ? (b.tags as string[]) : [],
       sales_count: 0,
       views_count: 0,
@@ -2411,6 +2435,7 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       ...existing,
       id: newId,
       name: `${existing.name} (Copy)`,
+      name_en: existing.name_en ? `${existing.name_en} (Copy)` : '',
       slug: `${existing.slug}-copy-${Date.now().toString().slice(-4)}`,
       sku: `${existing.sku}-C${Date.now().toString().slice(-3)}`,
       status: 'draft',
@@ -2459,26 +2484,29 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         return jsonRes({ error: 'A product with this slug already exists.' }, 400);
       }
 
-      const regularPrice = Number(b.regular_price ?? existing.regular_price);
+      const regularPrice = parseNumericInputLocal(b.regular_price ?? existing.regular_price);
       const salePrice =
         b.sale_price !== undefined
           ? b.sale_price !== null && b.sale_price !== ''
-            ? Number(b.sale_price)
+            ? parseNumericInputLocal(b.sale_price)
             : null
           : existing.sale_price;
-      const stockQty = Math.max(0, Math.floor(Number(b.stock_quantity ?? existing.stock_quantity)));
+      const stockQty = Math.max(0, Math.floor(parseNumericInputLocal(b.stock_quantity ?? existing.stock_quantity) || 0));
       const prevStock = existing.stock_quantity;
       const mainImage = String(b.main_image ?? existing.main_image);
       const imagesInput: string[] | null = Array.isArray(b.images) ? (b.images as string[]).filter(Boolean) : null;
       const now = nowIso();
 
       existing.name = name;
+      if (b.name_en !== undefined) existing.name_en = String(b.name_en).trim();
       existing.slug = slug;
       existing.sku = sku;
       existing.category_id =
         b.category_id !== undefined ? (b.category_id ? Number(b.category_id) : null) : existing.category_id;
       existing.short_description = String(b.short_description ?? existing.short_description);
+      if (b.short_description_en !== undefined) existing.short_description_en = String(b.short_description_en).trim();
       existing.full_description = String(b.full_description ?? existing.full_description);
+      if (b.full_description_en !== undefined) existing.full_description_en = String(b.full_description_en).trim();
       existing.regular_price = regularPrice;
       existing.sale_price = salePrice;
       if (b.cost_price !== undefined) {
@@ -2499,8 +2527,11 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       existing.main_image = mainImage;
       if (b.specifications !== undefined) existing.specifications = b.specifications as Product['specifications'];
       existing.dimensions = String(b.dimensions ?? existing.dimensions);
+      if (b.dimensions_en !== undefined) existing.dimensions_en = String(b.dimensions_en).trim();
       existing.materials = String(b.materials ?? existing.materials);
+      if (b.materials_en !== undefined) existing.materials_en = String(b.materials_en).trim();
       existing.care_info = String(b.care_info ?? existing.care_info);
+      if (b.care_info_en !== undefined) existing.care_info_en = String(b.care_info_en).trim();
       if (b.tags !== undefined) existing.tags = b.tags as string[];
       existing.updated_at = now;
 
@@ -2597,8 +2628,10 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const created: Category = {
       id: db.nextIds.category++,
       name,
+      name_en: String(b.name_en || '').trim(),
       slug,
       description: String(b.description || ''),
+      description_en: String(b.description_en || '').trim(),
       image_url: String(b.image_url || ''),
       sort_order: Number.isFinite(Number(b.sort_order)) ? Number(b.sort_order) : 0,
       is_visible: isVisible,
@@ -2635,8 +2668,10 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
           : existing.is_visible;
 
       existing.name = name;
+      if (b.name_en !== undefined) existing.name_en = String(b.name_en).trim();
       existing.slug = slug;
       existing.description = String(b.description ?? existing.description);
+      if (b.description_en !== undefined) existing.description_en = String(b.description_en).trim();
       existing.image_url = String(b.image_url ?? existing.image_url);
       existing.sort_order = Number.isFinite(Number(b.sort_order ?? existing.sort_order))
         ? Number(b.sort_order ?? existing.sort_order)
@@ -3862,7 +3897,9 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       const target = db.homepageSections.find((s) => s.section_key === String(sec.section_key));
       if (target) {
         target.title = String(sec.title || '');
+        if (sec.title_en !== undefined) target.title_en = String(sec.title_en || '').trim();
         target.subtitle = String(sec.subtitle || '');
+        if (sec.subtitle_en !== undefined) target.subtitle_en = String(sec.subtitle_en || '').trim();
         target.content = (sec.content as Record<string, unknown>) || {};
         target.sort_order = Number(sec.sort_order ?? index + 1);
         target.is_visible = sec.is_visible ? 1 : 0;
@@ -3889,17 +3926,33 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     if (!title) return jsonRes({ error: 'Page title is required.' }, 400);
     const subtitle = String(b.subtitle || '').trim();
     const body_markdown = String(b.body_markdown || '');
+    const title_en = b.title_en !== undefined ? String(b.title_en || '').trim() : undefined;
+    const subtitle_en = b.subtitle_en !== undefined ? String(b.subtitle_en || '').trim() : undefined;
+    const body_markdown_en = b.body_markdown_en !== undefined ? String(b.body_markdown_en || '') : undefined;
     const hero_image_url = String(b.hero_image_url || '');
     const now = nowIso();
     let page = db.cmsPages.find((p) => p.slug === slug);
     if (page) {
       page.title = title;
+      if (title_en !== undefined) page.title_en = title_en;
       page.subtitle = subtitle;
+      if (subtitle_en !== undefined) page.subtitle_en = subtitle_en;
       page.body_markdown = body_markdown;
+      if (body_markdown_en !== undefined) page.body_markdown_en = body_markdown_en;
       page.hero_image_url = hero_image_url;
       page.updated_at = now;
     } else {
-      page = { slug, title, subtitle, body_markdown, hero_image_url, updated_at: now };
+      page = {
+        slug,
+        title,
+        title_en: title_en ?? '',
+        subtitle,
+        subtitle_en: subtitle_en ?? '',
+        body_markdown,
+        body_markdown_en: body_markdown_en ?? '',
+        hero_image_url,
+        updated_at: now,
+      };
       db.cmsPages.push(page);
     }
     logActivity(db, auth.session.userId, auth.session.name, 'cms_updated', 'cms_page', slug, title);

@@ -164,7 +164,10 @@ export function ShopPage() {
     if (category === 'all') return '';
     const cat = categories.find((c) => c.slug === category);
     if (!cat) return category;
-    return getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang).name;
+    return getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+      name_en: cat.name_en,
+      description_en: cat.description_en,
+    }).name;
   }, [category, categories, lang]);
 
   const activeFilterCount =
@@ -209,7 +212,10 @@ export function ShopPage() {
             {categories
               .filter((c) => c.slug !== 'keychains')
               .map((cat) => {
-                const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                  name_en: cat.name_en,
+                  description_en: cat.description_en,
+                });
                 const catUrl = `/shop?category=${encodeURIComponent(cat.slug)}`;
                 const isSelected = category === cat.slug;
                 return (
@@ -250,7 +256,10 @@ export function ShopPage() {
               {categories
                 .filter((c) => c.slug === 'keychains')
                 .map((cat) => {
-                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                    name_en: cat.name_en,
+                    description_en: cat.description_en,
+                  });
                   const catUrl = `/shop?category=${encodeURIComponent(cat.slug)}`;
                   const isSelected = category === cat.slug;
                   return (
@@ -451,7 +460,10 @@ export function ShopPage() {
             {t('allCollections')}
           </a>
           {categories.map((cat) => {
-            const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+            const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+              name_en: cat.name_en,
+              description_en: cat.description_en,
+            });
             const catUrl = `/shop?category=${encodeURIComponent(cat.slug)}`;
             const active = category === cat.slug;
             return (
@@ -522,7 +534,7 @@ export function ShopPage() {
                     setSearch('');
                     setDropdownOpen(true);
                   }}
-                  aria-label="Clear search"
+                  aria-label={t('aria.clearSearch')}
                   className="absolute end-0 w-11 h-11 flex items-center justify-center text-neutral-400 hover:text-[#111111] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -728,7 +740,7 @@ export function ShopPage() {
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                aria-label="Close"
+                aria-label={t('aria.close')}
                 className="w-11 h-11 -me-2 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
               >
                 <X className="w-5 h-5" strokeWidth={1.35} />

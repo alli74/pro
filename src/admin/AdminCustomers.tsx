@@ -12,13 +12,13 @@ import {
 } from 'lucide-react';
 import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
-import { getOrderStatusLabel } from '../i18n';
+import { getOrderStatusLabel, translateServerError } from '../i18n';
 import type { Customer, CustomerSegment } from '../types';
 
 export function AdminCustomers() {
   const { adminFetch } = useAdminApi();
   const { can } = useAdminPermissions();
-  const { showToast, lang } = useStore();
+  const { showToast, lang, t } = useStore();
   const isAr = lang === 'ar';
   const canPii = can('customers.pii');
   const canSpend = can('customers.spend_metrics');
@@ -128,7 +128,10 @@ export function AdminCustomers() {
       );
       showToast(isAr ? 'تم حفظ تصنيف وملاحظة العميل بنجاح.' : 'Customer tag & note saved.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Save failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('errors.saveFailed'),
+        'error'
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -396,7 +399,7 @@ export function AdminCustomers() {
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                aria-label="Close"
+                aria-label={t('aria.close')}
                 className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />

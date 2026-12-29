@@ -4,12 +4,13 @@ import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
 import { stripInvisibleUrlChars } from '../utils/urlSafety';
+import { hasEnglishTranslation, translateServerError } from '../i18n';
 import type { Category, Product, ProductSpec } from '../types';
 
 export function AdminProducts() {
   const { adminFetch } = useAdminApi();
   const { can } = useAdminPermissions();
-  const { showToast, refreshStore, lang } = useStore();
+  const { showToast, refreshStore, lang, t } = useStore();
   const isAr = lang === 'ar';
 
   const canCreate = can('products.create');
@@ -61,7 +62,10 @@ export function AdminProducts() {
       setProducts(prods);
       setCategories(cats);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load products', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('errors.requestFailed'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
@@ -75,11 +79,14 @@ export function AdminProducts() {
     setShowAdvanced(false);
     setEditing({
       name: '',
+      name_en: '',
       slug: '',
       sku: `2BS-${String(Date.now()).slice(-4)}`,
       category_id: categories[0]?.id || null,
       short_description: '',
+      short_description_en: '',
       full_description: '',
+      full_description_en: '',
       regular_price: 1500,
       sale_price: null,
       cost_price: 0,
@@ -92,8 +99,11 @@ export function AdminProducts() {
       is_demo: 0,
       main_image: '',
       dimensions: '',
+      dimensions_en: '',
       materials: '',
+      materials_en: '',
       care_info: '',
+      care_info_en: '',
     });
     setGalleryUrls([]);
     setSpecs([]);
@@ -132,9 +142,12 @@ export function AdminProducts() {
       } else {
         setGalleryUrls((prev) => (prev.includes(res.url) ? prev : [...prev, res.url]));
       }
-      showToast('Image uploaded.');
+      showToast(t('admin.products.imageUploaded'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.uploadFailed'),
+        'error'
+      );
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -181,6 +194,12 @@ export function AdminProducts() {
       const payload: Record<string, unknown> = {
         ...editing,
         name: trimmedName,
+        name_en: String(editing.name_en || '').trim(),
+        short_description_en: String(editing.short_description_en || '').trim(),
+        full_description_en: String(editing.full_description_en || '').trim(),
+        dimensions_en: String(editing.dimensions_en || '').trim(),
+        materials_en: String(editing.materials_en || '').trim(),
+        care_info_en: String(editing.care_info_en || '').trim(),
         sku: trimmedSku,
         main_image: cleanMainImage,
         images: syncedImages,
@@ -188,7 +207,7 @@ export function AdminProducts() {
         variants: variants
           .filter((v) => v.option_value.trim())
           .map((v) => ({
-            name: v.name.trim() || 'Option',
+            name: v.name.trim() || (isAr ? 'خيار' : 'Option'),
             option_value: v.option_value.trim(),
             price_delta: Number(v.price_delta) || 0,
             stock_quantity: Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
@@ -196,7 +215,7 @@ export function AdminProducts() {
           })),
         tags: tagsInput
           .split(/[,،]/)
-          .map((t) => t.trim())
+          .map((tg) => tg.trim())
           .filter(Boolean),
       };
       if (!canEditCost) {
@@ -208,19 +227,22 @@ export function AdminProducts() {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
-        showToast('Product updated.');
+        showToast(t('admin.products.updated'));
       } else {
         await adminFetch('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        showToast('Product created.');
+        showToast(t('admin.products.created'));
       }
       setEditing(null);
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Save failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.saveFailed'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -231,11 +253,14 @@ export function AdminProducts() {
     setActionBusy(true);
     try {
       await adminFetch(`/api/admin/products/${p.id}/duplicate`, { method: 'POST' });
-      showToast(`Duplicated "${p.name}".`);
+      showToast(t('admin.products.duplicated', { name: p.name }));
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Duplicate failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.duplicateFailed'),
+        'error'
+      );
     } finally {
       setActionBusy(false);
     }
@@ -250,11 +275,14 @@ export function AdminProducts() {
         method: 'PUT',
         body: JSON.stringify({ status: nextStatus }),
       });
-      showToast(`Product ${nextStatus === 'published' ? 'published' : 'hidden'}.`);
+      showToast(nextStatus === 'published' ? t('admin.products.publishedToast') : t('admin.products.hiddenToast'));
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Update failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.updateFailed'),
+        'error'
+      );
     } finally {
       setActionBusy(false);
     }
@@ -265,12 +293,15 @@ export function AdminProducts() {
     setActionBusy(true);
     try {
       await adminFetch(`/api/admin/products/${deleteTarget.id}`, { method: 'DELETE' });
-      showToast('Product deleted.');
+      showToast(t('admin.products.deleted'));
       setDeleteTarget(null);
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.deleteFailed'),
+        'error'
+      );
     } finally {
       setActionBusy(false);
     }
@@ -284,13 +315,16 @@ export function AdminProducts() {
         method: 'POST',
         body: JSON.stringify({ ids: selectedIds, action: confirmBulk.action }),
       });
-      showToast(`Bulk action completed on ${selectedIds.length} products.`);
+      showToast(t('admin.products.bulkDone', { count: selectedIds.length }));
       setSelectedIds([]);
       setConfirmBulk(null);
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Bulk action failed', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.bulkFailed'),
+        'error'
+      );
     } finally {
       setActionBusy(false);
     }
@@ -482,9 +516,20 @@ export function AdminProducts() {
                         : 'Hidden'}
                     </span>
                   </div>
-                  <p className="text-[11px] font-mono text-zinc-500 mt-0.5 truncate">
-                    {p.sku} · {p.category_name || (isAr ? 'عام' : 'Uncategorized')}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                    <p className="text-[11px] font-mono text-zinc-500 truncate">
+                      {p.sku} · {p.category_name || (isAr ? 'عام' : 'Uncategorized')}
+                    </p>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        hasEnglishTranslation('product', p)
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
+                    >
+                      {hasEnglishTranslation('product', p) ? t('admin.translationReady') : t('admin.translationMissing')}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -620,15 +665,28 @@ export function AdminProducts() {
                           <ResilientImage src={p.main_image} alt={p.name} className="w-full h-full object-cover" />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-semibold text-zinc-950 dark:text-white truncate max-w-[200px]">{p.name}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-semibold text-zinc-950 dark:text-white truncate max-w-[200px]">{p.name}</p>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                                hasEnglishTranslation('product', p)
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              }`}
+                            >
+                              {hasEnglishTranslation('product', p)
+                                ? t('admin.translationReady')
+                                : t('admin.translationMissing')}
+                            </span>
+                          </div>
                           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                             {[
-                              p.is_demo ? 'Demo' : null,
-                              p.is_featured ? 'Featured' : null,
-                              p.is_best_seller ? 'Best Seller' : null,
+                              p.is_demo ? (isAr ? 'تجريبي' : 'Demo') : null,
+                              p.is_featured ? (isAr ? 'مميز' : 'Featured') : null,
+                              p.is_best_seller ? (isAr ? 'الأكثر مبيعاً' : 'Best Seller') : null,
                             ]
                               .filter(Boolean)
-                              .join(' / ') || 'Standard'}
+                              .join(' / ') || (isAr ? 'عادي' : 'Standard')}
                           </p>
                         </div>
                       </div>
@@ -683,7 +741,8 @@ export function AdminProducts() {
                             <button
                               type="button"
                               onClick={() => openEdit(p)}
-                              title="Edit"
+                              title={isAr ? 'تعديل' : 'Edit'}
+                              aria-label={isAr ? 'تعديل' : 'Edit'}
                               className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
                             >
                               <Edit2 className="w-4 h-4" />
@@ -693,7 +752,8 @@ export function AdminProducts() {
                             <button
                               type="button"
                               onClick={() => handleToggleVisibility(p)}
-                              title={p.status === 'published' ? 'Hide' : 'Publish'}
+                              title={p.status === 'published' ? (isAr ? 'إخفاء' : 'Hide') : isAr ? 'نشر' : 'Publish'}
+                              aria-label={p.status === 'published' ? (isAr ? 'إخفاء' : 'Hide') : isAr ? 'نشر' : 'Publish'}
                               className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
                             >
                               {p.status === 'published' ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -703,7 +763,8 @@ export function AdminProducts() {
                             <button
                               type="button"
                               onClick={() => handleDuplicate(p)}
-                              title="Duplicate"
+                              title={isAr ? 'نسخ' : 'Duplicate'}
+                              aria-label={isAr ? 'نسخ' : 'Duplicate'}
                               className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
                             >
                               <Copy className="w-4 h-4" />
@@ -713,7 +774,8 @@ export function AdminProducts() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(p)}
-                              title="Delete"
+                              title={isAr ? 'حذف' : 'Delete'}
+                              aria-label={isAr ? 'حذف' : 'Delete'}
                               className="p-1.5 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -946,12 +1008,15 @@ export function AdminProducts() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Slug</label>
+                        <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                          {t('admin.products.slugLabel')}
+                        </label>
                         <input
                           type="text"
+                          dir="ltr"
                           value={editing.slug || ''}
                           onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
-                          placeholder="Auto-generated if blank"
+                          placeholder={t('admin.categories.slugPlaceholder')}
                           className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-xs text-zinc-950 dark:text-white"
                         />
                       </div>
@@ -999,228 +1064,325 @@ export function AdminProducts() {
                         <div className="flex flex-wrap gap-2">
                           {galleryUrls.map((url, idx) => (
                             <div key={idx} className="relative w-14 h-14 rounded-lg overflow-hidden border border-zinc-300 dark:border-zinc-700">
-                              <img
-                                src={url}
-                                alt=""
-                                onClick={() => setEditing({ ...editing, main_image: url })}
-                                title="Click to set as main image"
-                                className="w-full h-full object-cover cursor-pointer"
-                              />
-                              {editing.main_image === url && (
-                                <span className="absolute bottom-0 inset-x-0 bg-black/75 text-[9px] text-white text-center py-0.5">
-                                  Main
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextGallery = galleryUrls.filter((_, i) => i !== idx);
-                                  setGalleryUrls(nextGallery);
-                                  if (editing.main_image === url) {
-                                    setEditing({ ...editing, main_image: nextGallery[0] || '' });
-                                  }
-                                }}
-                                className="absolute top-0.5 right-0.5 w-5 h-5 rounded bg-black/70 text-white flex items-center justify-center text-[10px] cursor-pointer"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          ))}
+                                <img
+                                  src={url}
+                                  alt=""
+                                  onClick={() => setEditing({ ...editing, main_image: url })}
+                                  title={isAr ? 'اضغط لتعيينها كصورة رئيسية' : 'Click to set as main image'}
+                                  className="w-full h-full object-cover cursor-pointer"
+                                />
+                                {editing.main_image === url && (
+                                  <span className="absolute bottom-0 inset-x-0 bg-black/75 text-[9px] text-white text-center py-0.5">
+                                    {t('admin.products.mainBadge')}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  aria-label={isAr ? 'حذف الصورة' : 'Remove image'}
+                                  onClick={() => {
+                                    const nextGallery = galleryUrls.filter((_, i) => i !== idx);
+                                    setGalleryUrls(nextGallery);
+                                    if (editing.main_image === url) {
+                                      setEditing({ ...editing, main_image: nextGallery[0] || '' });
+                                    }
+                                  }}
+                                  className="absolute top-0.5 end-0.5 w-5 h-5 rounded bg-black/70 text-white flex items-center justify-center text-[10px] cursor-pointer"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t('admin.products.dimensionsLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            value={editing.dimensions || ''}
+                            onChange={(e) => setEditing({ ...editing, dimensions: e.target.value })}
+                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
+                          />
                         </div>
-                      )}
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Dimensions</label>
-                        <input
-                          type="text"
-                          value={editing.dimensions || ''}
-                          onChange={(e) => setEditing({ ...editing, dimensions: e.target.value })}
-                          className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Materials</label>
-                        <input
-                          type="text"
-                          value={editing.materials || ''}
-                          onChange={(e) => setEditing({ ...editing, materials: e.target.value })}
-                          className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Care Instructions</label>
-                        <input
-                          type="text"
-                          value={editing.care_info || ''}
-                          onChange={(e) => setEditing({ ...editing, care_info: e.target.value })}
-                          className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Tags (comma separated)</label>
-                        <input
-                          type="text"
-                          value={tagsInput}
-                          onChange={(e) => setTagsInput(e.target.value)}
-                          placeholder="كوميدي, تريند, هدية, ميدالية"
-                          className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Variants */}
-                    <div className="space-y-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Product Variants (Optional)</label>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setVariants((prev) => [
-                              ...prev,
-                              { name: 'Edition', option_value: '', price_delta: 0, stock_quantity: 5, sku_suffix: '' },
-                            ])
-                          }
-                          className="text-xs font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
-                        >
-                          + Add Variant
-                        </button>
-                      </div>
-                      {variants.map((v, idx) => (
-                        <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t('admin.products.materialsLabel')}
+                          </label>
                           <input
                             type="text"
-                            value={v.name}
-                            onChange={(e) =>
-                              setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)))
-                            }
-                            placeholder="Group"
-                            className="col-span-3 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                            value={editing.materials || ''}
+                            onChange={(e) => setEditing({ ...editing, materials: e.target.value })}
+                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
                           />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t('admin.products.careLabel')}
+                          </label>
                           <input
                             type="text"
-                            value={v.option_value}
-                            onChange={(e) =>
-                              setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, option_value: e.target.value } : r)))
-                            }
-                            placeholder="Option"
-                            className="col-span-4 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                            value={editing.care_info || ''}
+                            onChange={(e) => setEditing({ ...editing, care_info: e.target.value })}
+                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
                           />
-                          <input
-                            type="number"
-                            step="any"
-                            value={v.price_delta}
-                            onChange={(e) =>
-                              setVariants((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, price_delta: Number(e.target.value) } : r))
-                              )
-                            }
-                            placeholder="+/- EGP"
-                            className="col-span-2 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs tabular-nums text-zinc-950 dark:text-white"
-                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t('admin.products.tagsLabel')}
+                          </label>
                           <input
                             type="text"
-                            value={v.sku_suffix}
-                            onChange={(e) =>
-                              setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, sku_suffix: e.target.value } : r)))
-                            }
-                            placeholder="-V2"
-                            className="col-span-2 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-zinc-950 dark:text-white"
+                            value={tagsInput}
+                            onChange={(e) => setTagsInput(e.target.value)}
+                            placeholder={isAr ? 'كوميدي، تريند، هدية، ميدالية' : 'comedy, trend, gift, keychain'}
+                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
                           />
+                        </div>
+                      </div>
+
+                      {/* Optional English Translation Fields */}
+                      <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+                        <p className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
+                          {t('admin.englishFieldsTitle')}
+                        </p>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t('admin.products.nameEnLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={editing.name_en || ''}
+                            onChange={(e) => setEditing({ ...editing, name_en: e.target.value })}
+                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t('admin.products.shortDescEnLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={editing.short_description_en || ''}
+                            onChange={(e) => setEditing({ ...editing, short_description_en: e.target.value })}
+                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                            {t('admin.products.fullDescEnLabel')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            dir="ltr"
+                            value={editing.full_description_en || ''}
+                            onChange={(e) => setEditing({ ...editing, full_description_en: e.target.value })}
+                            className="w-full p-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                          />
+                        </div>
+                        <div className="grid sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              {t('admin.products.dimensionsLabel')} (EN)
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editing.dimensions_en || ''}
+                              onChange={(e) => setEditing({ ...editing, dimensions_en: e.target.value })}
+                              className="w-full h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              {t('admin.products.materialsLabel')} (EN)
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editing.materials_en || ''}
+                              onChange={(e) => setEditing({ ...editing, materials_en: e.target.value })}
+                              className="w-full h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              {t('admin.products.careLabel')} (EN)
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editing.care_info_en || ''}
+                              onChange={(e) => setEditing({ ...editing, care_info_en: e.target.value })}
+                              className="w-full h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Variants */}
+                      <div className="space-y-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                            {isAr ? 'خيارات ومتغيرات المنتج (اختياري)' : 'Product Variants (Optional)'}
+                          </label>
                           <button
                             type="button"
-                            onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
-                            className="col-span-1 h-9 flex items-center justify-center text-zinc-400 hover:text-red-500 cursor-pointer"
+                            onClick={() =>
+                              setVariants((prev) => [
+                                ...prev,
+                                { name: isAr ? 'الإصدار' : 'Edition', option_value: '', price_delta: 0, stock_quantity: 5, sku_suffix: '' },
+                              ])
+                            }
+                            className="text-xs font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
                           >
-                            ×
+                            {isAr ? '+ إضافة خيار' : '+ Add Variant'}
                           </button>
                         </div>
-                      ))}
-                    </div>
-
-                    {/* Specifications */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Specifications</label>
-                        <button
-                          type="button"
-                          onClick={() => setSpecs((prev) => [...prev, { label: '', value: '' }])}
-                          className="text-xs font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
-                        >
-                          + Add Row
-                        </button>
+                        {variants.map((v, idx) => (
+                          <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                            <input
+                              type="text"
+                              value={v.name}
+                              onChange={(e) =>
+                                setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)))
+                              }
+                              placeholder={isAr ? 'المجموعة' : 'Group'}
+                              className="col-span-3 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              value={v.option_value}
+                              onChange={(e) =>
+                                setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, option_value: e.target.value } : r)))
+                              }
+                              placeholder={isAr ? 'الخيار' : 'Option'}
+                              className="col-span-4 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
+                            />
+                            <input
+                              type="number"
+                              step="any"
+                              value={v.price_delta}
+                              onChange={(e) =>
+                                setVariants((prev) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, price_delta: Number(e.target.value) } : r))
+                                )
+                              }
+                              placeholder={isAr ? '+/- ج.م' : '+/- EGP'}
+                              className="col-span-2 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs tabular-nums text-zinc-950 dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={v.sku_suffix}
+                              onChange={(e) =>
+                                setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, sku_suffix: e.target.value } : r)))
+                              }
+                              placeholder="-V2"
+                              className="col-span-2 h-9 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-zinc-950 dark:text-white"
+                            />
+                            <button
+                              type="button"
+                              aria-label={isAr ? 'حذف الخيار' : 'Remove variant'}
+                              onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                              className="col-span-1 h-9 flex items-center justify-center text-zinc-400 hover:text-red-500 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
                       </div>
-                      {specs.map((sp, idx) => (
-                        <div key={idx} className="flex gap-2">
-                          <input
-                            type="text"
-                            value={sp.label}
-                            onChange={(e) =>
-                              setSpecs((prev) => prev.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r)))
-                            }
-                            placeholder="Label"
-                            className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                          />
-                          <input
-                            type="text"
-                            value={sp.value}
-                            onChange={(e) =>
-                              setSpecs((prev) => prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
-                            }
-                            placeholder="Value"
-                            className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
-                          />
+
+                      {/* Specifications */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                            {isAr ? 'المواصفات الفنية' : 'Specifications'}
+                          </label>
                           <button
                             type="button"
-                            onClick={() => setSpecs((prev) => prev.filter((_, i) => i !== idx))}
-                            className="px-2 text-zinc-400 hover:text-red-500"
+                            onClick={() => setSpecs((prev) => [...prev, { label: '', value: '' }])}
+                            className="text-xs font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
                           >
-                            ×
+                            {isAr ? '+ إضافة صف' : '+ Add Row'}
                           </button>
                         </div>
-                      ))}
-                    </div>
+                        {specs.map((sp, idx) => (
+                          <div key={idx} className="flex gap-2">
+                            <input
+                              type="text"
+                              value={sp.label}
+                              onChange={(e) =>
+                                setSpecs((prev) => prev.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r)))
+                              }
+                              placeholder={isAr ? 'المواصفة' : 'Label'}
+                              className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              value={sp.value}
+                              onChange={(e) =>
+                                setSpecs((prev) => prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                              }
+                              placeholder={isAr ? 'القيمة' : 'Value'}
+                              className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-zinc-950 dark:text-white"
+                            />
+                            <button
+                              type="button"
+                              aria-label={isAr ? 'حذف الصف' : 'Remove row'}
+                              onClick={() => setSpecs((prev) => prev.filter((_, i) => i !== idx))}
+                              className="px-2 text-zinc-400 hover:text-red-500 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
 
-                    {/* Flags */}
-                    <div className="grid grid-cols-2 sm:flex flex-wrap gap-3 sm:gap-5 pt-1">
-                      <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(editing.is_featured)}
-                          onChange={(e) => setEditing({ ...editing, is_featured: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>Featured Product</span>
-                      </label>
-                      <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(editing.is_new_arrival)}
-                          onChange={(e) => setEditing({ ...editing, is_new_arrival: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>New Arrival</span>
-                      </label>
-                      <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(editing.is_best_seller)}
-                          onChange={(e) => setEditing({ ...editing, is_best_seller: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>Best Seller</span>
-                      </label>
-                      <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(editing.is_demo)}
-                          onChange={(e) => setEditing({ ...editing, is_demo: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>Demo Flag</span>
-                      </label>
+                      {/* Flags */}
+                      <div className="grid grid-cols-2 sm:flex flex-wrap gap-3 sm:gap-5 pt-1">
+                        <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(editing.is_featured)}
+                            onChange={(e) => setEditing({ ...editing, is_featured: e.target.checked ? 1 : 0 })}
+                          />
+                          <span>{isAr ? 'منتج مميز' : 'Featured Product'}</span>
+                        </label>
+                        <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(editing.is_new_arrival)}
+                            onChange={(e) => setEditing({ ...editing, is_new_arrival: e.target.checked ? 1 : 0 })}
+                          />
+                          <span>{isAr ? 'وصل حديثاً' : 'New Arrival'}</span>
+                        </label>
+                        <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(editing.is_best_seller)}
+                            onChange={(e) => setEditing({ ...editing, is_best_seller: e.target.checked ? 1 : 0 })}
+                          />
+                          <span>{isAr ? 'الأكثر مبيعاً' : 'Best Seller'}</span>
+                        </label>
+                        <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(editing.is_demo)}
+                            onChange={(e) => setEditing({ ...editing, is_demo: e.target.checked ? 1 : 0 })}
+                          />
+                          <span>{isAr ? 'علامة تجريبي' : 'Demo Flag'}</span>
+                        </label>
+                      </div>
                     </div>
-                  </div>
                 )}
               </div>
             </div>
@@ -1260,18 +1422,28 @@ export function AdminProducts() {
       {deleteTarget && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
-            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">Delete Product?</h3>
+            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+              {isAr ? 'حذف المنتج؟' : 'Delete Product?'}
+            </h3>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Permanently remove <strong>{deleteTarget.name}</strong> ({deleteTarget.sku}) from the store catalog?
+              {isAr ? (
+                <>
+                  هل تريد حذف <strong>{deleteTarget.name}</strong> ({deleteTarget.sku}) نهائياً من كتالوج المتجر؟
+                </>
+              ) : (
+                <>
+                  Permanently remove <strong>{deleteTarget.name}</strong> ({deleteTarget.sku}) from the store catalog?
+                </>
+              )}
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 disabled={actionBusy}
                 onClick={() => setDeleteTarget(null)}
-                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 disabled:opacity-50"
+                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 disabled:opacity-50 cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -1279,7 +1451,7 @@ export function AdminProducts() {
                 onClick={handleDelete}
                 className="px-3.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                {actionBusy ? 'Deleting...' : 'Confirm Delete'}
+                {actionBusy ? t('common.deleting') : isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
               </button>
             </div>
           </div>
@@ -1289,18 +1461,28 @@ export function AdminProducts() {
       {confirmBulk && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
-            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">Confirm Bulk Action</h3>
+            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+              {isAr ? 'تأكيد الإجراء الجماعي' : 'Confirm Bulk Action'}
+            </h3>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              {confirmBulk.label} for <strong>{selectedIds.length}</strong> selected products?
+              {isAr ? (
+                <>
+                  {confirmBulk.label} لعدد <strong>{selectedIds.length}</strong> منتج محدد؟
+                </>
+              ) : (
+                <>
+                  {confirmBulk.label} for <strong>{selectedIds.length}</strong> selected products?
+                </>
+              )}
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 disabled={actionBusy}
                 onClick={() => setConfirmBulk(null)}
-                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 disabled:opacity-50"
+                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 disabled:opacity-50 cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -1308,7 +1490,7 @@ export function AdminProducts() {
                 onClick={executeBulkAction}
                 className="px-3.5 py-2 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                {actionBusy ? 'Processing...' : 'Proceed'}
+                {actionBusy ? (isAr ? 'جاري التنفيذ...' : 'Processing...') : isAr ? 'متابعة' : 'Proceed'}
               </button>
             </div>
           </div>

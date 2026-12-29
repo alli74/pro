@@ -455,6 +455,14 @@ function toAsciiDigits(raw: string): string {
   return String(raw ?? '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
 }
 
+function parseNumericInput(val: unknown): number {
+  if (typeof val === 'number') return val;
+  if (val === null || val === undefined) return NaN;
+  const normalized = toAsciiDigits(String(val)).replace(/[٬،,]/g, '').trim();
+  if (!normalized) return NaN;
+  return Number(normalized);
+}
+
 function normalizePhoneDigits(phone: string): string {
   return toAsciiDigits(phone).replace(/\D/g, '');
 }
@@ -638,11 +646,64 @@ function slugify(input: string): string {
   );
 }
 
+const MIN_ADMIN_PASSWORD_LEN = 8;
+const MAX_ADMIN_PASSWORD_LEN = 128;
+const LOGIN_LOCKOUT_MAX_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_WINDOW_MS = 10 * 60 * 1000;
+
+const accountLoginFailures = new Map<string, { failures: number; lockedUntil: number; lastFailedAt: number }>();
+
+function checkAccountLockout(email: string): number {
+  const key = email.trim().toLowerCase();
+  if (!key) return 0;
+  const now = Date.now();
+  const entry = accountLoginFailures.get(key);
+  if (!entry) return 0;
+  if (entry.lockedUntil > now) {
+    return Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000));
+  }
+  if (now - entry.lastFailedAt > LOGIN_LOCKOUT_WINDOW_MS) {
+    accountLoginFailures.delete(key);
+  }
+  return 0;
+}
+
+function recordAccountLoginFailure(email: string): { locked: boolean; retryAfterSec: number; failures: number } {
+  const key = email.trim().toLowerCase();
+  if (!key) return { locked: false, retryAfterSec: 0, failures: 0 };
+  const now = Date.now();
+  if (accountLoginFailures.size > 2000) {
+    for (const [k, v] of accountLoginFailures.entries()) {
+      if (now - v.lastFailedAt > LOGIN_LOCKOUT_WINDOW_MS && v.lockedUntil <= now) {
+        accountLoginFailures.delete(k);
+      }
+    }
+  }
+  const existing = accountLoginFailures.get(key);
+  const resetWindow = !existing || now - existing.lastFailedAt > LOGIN_LOCKOUT_WINDOW_MS || existing.lockedUntil > 0 && existing.lockedUntil <= now;
+  const failures = resetWindow ? 1 : existing.failures + 1;
+  const locked = failures >= LOGIN_LOCKOUT_MAX_ATTEMPTS;
+  const lockedUntil = locked ? now + LOGIN_LOCKOUT_WINDOW_MS : 0;
+  accountLoginFailures.set(key, { failures, lockedUntil, lastFailedAt: now });
+  return {
+    locked,
+    retryAfterSec: locked ? Math.ceil(LOGIN_LOCKOUT_WINDOW_MS / 1000) : 0,
+    failures,
+  };
+}
+
+function clearAccountLoginFailures(email: string): void {
+  const key = email.trim().toLowerCase();
+  if (key) accountLoginFailures.delete(key);
+}
+
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
   return `scrypt:${salt}:${derived}`;
 }
+
+const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 
 function verifyPassword(password: string, storedHash: string): boolean {
   const parts = storedHash.split(':');
@@ -1144,10 +1205,16 @@ function getMergedSettings(db: StoreDatabase): StoreSettings {
 function findMatchingVariant(prod: Product, variantLabel: string): ProductVariant | undefined {
   const clean = variantLabel.trim();
   if (!clean || !prod.variants?.length) return undefined;
-  const direct = prod.variants.find((v) => v.option_value === clean);
+  const cleanLower = clean.toLowerCase();
+  const matchesVariant = (v: ProductVariant) => {
+    const val = (v.option_value || '').trim();
+    const composed = v.name ? `${v.name.trim()}: ${val}` : val;
+    return val === clean || composed === clean || val.toLowerCase() === cleanLower || composed.toLowerCase() === cleanLower;
+  };
+  const direct = prod.variants.find(matchesVariant);
   if (direct) return direct;
   const enProd = getLocalizedProductText(prod, 'en');
-  const enIdx = (enProd.variants || []).findIndex((v) => v.option_value === clean);
+  const enIdx = (enProd.variants || []).findIndex(matchesVariant);
   if (enIdx >= 0 && prod.variants[enIdx]) {
     return prod.variants[enIdx];
   }
@@ -1419,7 +1486,7 @@ function parseCouponInput(db: StoreDatabase, b: Record<string, unknown>, fallbac
   if (!code) throw new Error('Coupon code is required.');
   const rawType = String(b.discount_type ?? fallback?.discount_type ?? 'percentage');
   const discountType: 'percentage' | 'fixed' = rawType === 'fixed' ? 'fixed' : 'percentage';
-  const discountValue = Number(b.discount_value ?? fallback?.discount_value);
+  const discountValue = parseNumericInput(b.discount_value ?? fallback?.discount_value);
   if (!Number.isFinite(discountValue) || discountValue <= 0) {
     throw new Error('Discount value must be greater than 0.');
   }
@@ -1427,14 +1494,14 @@ function parseCouponInput(db: StoreDatabase, b: Record<string, unknown>, fallbac
     throw new Error('Percentage discount cannot exceed 100%.');
   }
   const minOrderAmount =
-    b.min_order_amount !== undefined ? Number(b.min_order_amount) : Number(fallback?.min_order_amount ?? 0);
+    b.min_order_amount !== undefined ? parseNumericInput(b.min_order_amount) : Number(fallback?.min_order_amount ?? 0);
   if (!Number.isFinite(minOrderAmount) || minOrderAmount < 0) {
     throw new Error('Minimum order amount cannot be negative.');
   }
   let maxUses: number | null = null;
   const maxUsesRaw = b.max_uses !== undefined ? b.max_uses : fallback?.max_uses;
   if (maxUsesRaw !== null && maxUsesRaw !== undefined && maxUsesRaw !== '') {
-    const parsedMax = Math.floor(Number(maxUsesRaw));
+    const parsedMax = Math.floor(parseNumericInput(maxUsesRaw));
     if (!Number.isFinite(parsedMax) || parsedMax < 1) {
       throw new Error('Max uses must be at least 1 or left blank for unlimited.');
     }
@@ -1542,6 +1609,7 @@ function requireAdmin(
         path: `${req.method} ${req.path}`,
       }
     );
+    saveDb(authDb, 'production');
     res.status(403).json({
       error: 'Insufficient permissions for this action',
       code: 'PERMISSION_DENIED',
@@ -1688,9 +1756,47 @@ async function startServer() {
     next();
   });
 
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    next();
+  });
   app.use('/api', express.json({ limit: '2mb' }));
   app.use('/api/admin', (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
+    const originHeader = String(req.headers.origin || '').trim();
+    if (originHeader) {
+      let originAllowed = false;
+      try {
+        const originUrl = new URL(originHeader);
+        const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+          .split(',')[0]
+          .trim()
+          .toLowerCase();
+        const canonicalOrigin = String(process.env.CANONICAL_ORIGIN || '').trim();
+        let canonicalHost = '';
+        if (canonicalOrigin) {
+          try {
+            canonicalHost = new URL(canonicalOrigin).host.toLowerCase();
+          } catch {
+            canonicalHost = '';
+          }
+        }
+        const originHost = originUrl.host.toLowerCase();
+        originAllowed =
+          (originUrl.protocol === 'http:' || originUrl.protocol === 'https:') &&
+          ((Boolean(reqHost) && originHost === reqHost) || (Boolean(canonicalHost) && originHost === canonicalHost));
+      } catch {
+        originAllowed = false;
+      }
+      if (!originAllowed) {
+        res.status(403).json({ error: 'Cross-origin admin requests are not permitted.' });
+        return;
+      }
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     const isAuthOrUsers =
       req.path.startsWith('/auth') ||
       req.path.startsWith('/users') ||
@@ -1704,8 +1810,25 @@ async function startServer() {
   });
 
   const authRateLimit = createRateLimiter(20, 15 * 60 * 1000);
+  const adminUploadRateLimit = createRateLimiter(60, 15 * 60 * 1000);
   const publicWriteRateLimit = createRateLimiter(30, 15 * 60 * 1000);
   const publicLookupRateLimit = createRateLimiter(60, 15 * 60 * 1000);
+
+  let pendingViewFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleViewCountFlush = () => {
+    if (pendingViewFlushTimer) return;
+    pendingViewFlushTimer = setTimeout(() => {
+      pendingViewFlushTimer = null;
+      try {
+        saveDb(loadDb('production'), 'production');
+      } catch {
+        // non-fatal background flush
+      }
+    }, 30_000);
+    if (typeof pendingViewFlushTimer.unref === 'function') {
+      pendingViewFlushTimer.unref();
+    }
+  };
 
   // ==========================================
   // HEALTH & SAFE PUBLIC UPLOADS
@@ -1782,14 +1905,21 @@ async function startServer() {
     }
     res.setHeader('Content-Type', contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Referrer-Policy', 'no-referrer');
     if (folder === 'proofs') {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
       res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
       res.setHeader('Content-Disposition', 'inline');
     } else {
       res.setHeader('Cache-Control', 'public, max-age=86400');
     }
     res.sendFile(resolved);
+  });
+
+  app.use('/uploads', (_req, res) => {
+    res.status(404).end();
   });
 
   // ==========================================
@@ -1902,14 +2032,18 @@ async function startServer() {
 
   app.get('/api/store/products/:slug', (req, res) => {
     const db = loadDb();
-    const slug = decodeURIComponent(req.params.slug || '');
+    const slug = safeDecodeParam(req.params.slug || '');
+    if (!slug) {
+      res.status(400).json({ error: 'Invalid product slug' });
+      return;
+    }
     const found = db.products.find((p) => p.slug === slug && p.status === 'published');
     if (!found) {
       res.status(404).json({ error: 'Product not found' });
       return;
     }
     found.views_count = (found.views_count || 0) + 1;
-    saveDb(db);
+    scheduleViewCountFlush();
     const product = hydrateProduct(db, found);
     const related = db.products
       .filter(
@@ -2074,7 +2208,11 @@ async function startServer() {
 
   app.get('/api/store/pages/:slug', (req, res) => {
     const db = loadDb();
-    const slug = decodeURIComponent(req.params.slug || '');
+    const slug = safeDecodeParam(req.params.slug || '');
+    if (!slug) {
+      res.status(400).json({ error: 'Invalid page slug' });
+      return;
+    }
     const page = db.cmsPages.find((p) => p.slug === slug);
     if (!page) {
       res.status(404).json({ error: 'Page not found' });
@@ -2121,6 +2259,7 @@ async function startServer() {
         const variant = findMatchingVariant(prod, variantLabel);
         if (variant) unitPrice += Number(variant.price_delta);
       }
+      unitPrice = Math.max(0, roundMoney(unitPrice));
       subtotal += unitPrice * qty;
       productIds.push(prod.id);
       categoryIds.push(prod.category_id);
@@ -2280,7 +2419,8 @@ async function startServer() {
           const variant = findMatchingVariant(prod, variantLabel);
           if (variant) unitPrice += Number(variant.price_delta);
         }
-        const lineTotal = unitPrice * qty;
+        unitPrice = Math.max(0, roundMoney(unitPrice));
+        const lineTotal = roundMoney(unitPrice * qty);
         subtotal += lineTotal;
         resolvedItems.push({
           productId,
@@ -2706,8 +2846,12 @@ async function startServer() {
       res.status(400).json({ error: 'Please provide a valid admin email.' });
       return;
     }
-    if (password.length < 6) {
-      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (password.length < MIN_ADMIN_PASSWORD_LEN) {
+      res.status(400).json({ error: 'Password must be at least 8 characters.' });
+      return;
+    }
+    if (password.length > MAX_ADMIN_PASSWORD_LEN) {
+      res.status(400).json({ error: 'Password cannot exceed 128 characters.' });
       return;
     }
     const now = nowIso();
@@ -2752,11 +2896,26 @@ async function startServer() {
     const db = loadDb();
     pruneExpiredSessions(db);
     const b = (req.body || {}) as Record<string, unknown>;
-    const email = String(b.email || '').trim().toLowerCase();
+    const email = String(b.email || '').trim().toLowerCase().slice(0, 160);
     const password = String(b.password || '');
+
+    if (password.length > MAX_ADMIN_PASSWORD_LEN) {
+      res.status(400).json({ error: 'Password cannot exceed 128 characters.' });
+      return;
+    }
+
+    const lockoutRetrySec = email ? checkAccountLockout(email) : 0;
+    if (lockoutRetrySec > 0) {
+      res.setHeader('Retry-After', String(lockoutRetrySec));
+      res.status(429).json({
+        error: 'Too many failed login attempts for this account. Please wait 10 minutes and try again.',
+      });
+      return;
+    }
 
     const envPasscode = getEnvAdminPasscode();
     if (envPasscode && password && timingSafeTextEqual(password, envPasscode)) {
+      if (email) clearAccountLoginFailures(email);
       const existingOwner = db.users.find((u) => u.role === 'super_admin' && u.is_active === 1);
       const token = randomToken();
       const userId = existingOwner ? existingOwner.id : 0;
@@ -2790,16 +2949,42 @@ async function startServer() {
     }
 
     const userRow = db.users.find((u) => u.email.toLowerCase() === email);
-    if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+    const passwordMatches = userRow
+      ? verifyPassword(password, userRow.password_hash)
+      : (verifyPassword(password, DUMMY_PASSWORD_HASH), false);
+    if (!userRow || !passwordMatches) {
+      const failState = recordAccountLoginFailure(email);
       logSecurityAudit(db, null, email || 'unknown', 'login_failed', 'auth', email || 'unknown', 'Failed admin login attempt', 'warning');
+      if (failState.locked) {
+        logSecurityAudit(
+          db,
+          userRow?.id ?? null,
+          email || 'unknown',
+          'account_locked',
+          'auth',
+          email || 'unknown',
+          `Account temporarily locked after ${failState.failures} consecutive failed sign-in attempts`,
+          'critical'
+        );
+      }
+      saveDb(db);
+      if (failState.locked) {
+        res.setHeader('Retry-After', String(failState.retryAfterSec));
+        res.status(429).json({
+          error: 'Too many failed login attempts for this account. Please wait 10 minutes and try again.',
+        });
+        return;
+      }
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
     if (!userRow.is_active) {
       logSecurityAudit(db, userRow.id, userRow.name, 'login_blocked_disabled', 'user', String(userRow.id), 'Disabled staff account attempted login', 'warning');
+      saveDb(db);
       res.status(403).json({ error: 'This staff account has been disabled.' });
       return;
     }
+    clearAccountLoginFailures(email);
     userRow.last_login_at = nowIso();
     const token = randomToken();
     const effectivePermissions = getEffectiveSessionPermissions(db, userRow);
@@ -3063,7 +3248,7 @@ async function startServer() {
   // ADMIN IMAGE UPLOAD
   // ==========================================
 
-  app.post('/api/admin/upload', async (req, res) => {
+  app.post('/api/admin/upload', adminUploadRateLimit, async (req, res) => {
     const db = loadDb();
     const session = requireAdmin(req, res, db, [
       'products.media_upload',
@@ -3190,14 +3375,14 @@ async function startServer() {
     const slug = db.products.some((p) => p.slug === baseSlug)
       ? `${baseSlug}-${Date.now().toString().slice(-4)}`
       : baseSlug;
-    const regularPrice = Number(b.regular_price);
+    const regularPrice = parseNumericInput(b.regular_price);
     const salePrice =
-      b.sale_price !== null && b.sale_price !== '' && b.sale_price !== undefined ? Number(b.sale_price) : null;
-    if (!Number.isFinite(regularPrice) || regularPrice < 0) {
+      b.sale_price !== null && b.sale_price !== '' && b.sale_price !== undefined ? parseNumericInput(b.sale_price) : null;
+    if (!Number.isFinite(regularPrice) || regularPrice < 0 || regularPrice > MAX_MONEY_AMOUNT) {
       res.status(400).json({ error: 'Valid regular price is required.' });
       return;
     }
-    if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0)) {
+    if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > MAX_MONEY_AMOUNT)) {
       res.status(400).json({ error: 'Valid sale price is required.' });
       return;
     }
@@ -3228,25 +3413,34 @@ async function startServer() {
     const variants: ProductVariant[] = Array.isArray(b.variants)
       ? (b.variants as Array<Record<string, unknown>>)
           .filter((v) => v.option_value)
-          .map((v) => ({
-            id: db.nextIds.productVariant++,
-            product_id: productId,
-            name: String(v.name || 'Option'),
-            option_value: String(v.option_value),
-            price_delta: Number(v.price_delta) || 0,
-            stock_quantity: Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
-            sku_suffix: String(v.sku_suffix || ''),
-          }))
+          .map((v) => {
+            const rawDelta = Number(v.price_delta) || 0;
+            const boundedDelta = Number.isFinite(rawDelta)
+              ? Math.max(-regularPrice, Math.min(MAX_MONEY_AMOUNT, roundMoney(rawDelta)))
+              : 0;
+            return {
+              id: db.nextIds.productVariant++,
+              product_id: productId,
+              name: String(v.name || 'Option'),
+              option_value: String(v.option_value),
+              price_delta: boundedDelta,
+              stock_quantity: Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
+              sku_suffix: String(v.sku_suffix || ''),
+            };
+          })
       : [];
 
     const created: Product = {
       id: productId,
       name,
+      name_en: String(b.name_en || '').trim(),
       slug,
       sku,
       category_id: b.category_id ? Number(b.category_id) : null,
       short_description: String(b.short_description || ''),
+      short_description_en: String(b.short_description_en || '').trim(),
       full_description: String(b.full_description || ''),
+      full_description_en: String(b.full_description_en || '').trim(),
       regular_price: regularPrice,
       sale_price: salePrice,
       cost_price:
@@ -3254,10 +3448,10 @@ async function startServer() {
         b.cost_price !== undefined &&
         b.cost_price !== '' &&
         b.cost_price !== null
-          ? Math.max(0, Number(b.cost_price) || 0)
+          ? Math.max(0, parseNumericInput(b.cost_price) || 0)
           : 0,
-      stock_quantity: Math.max(0, Math.floor(Number(b.stock_quantity) || 0)),
-      low_stock_threshold: Math.max(0, Math.floor(Number(b.low_stock_threshold) || 5)),
+      stock_quantity: Math.max(0, Math.floor(parseNumericInput(b.stock_quantity) || 0)),
+      low_stock_threshold: Math.max(0, Math.floor(parseNumericInput(b.low_stock_threshold) || 5)),
       status: ['published', 'draft', 'hidden'].includes(String(b.status))
         ? (String(b.status) as Product['status'])
         : 'published',
@@ -3270,8 +3464,11 @@ async function startServer() {
       variants,
       specifications: Array.isArray(b.specifications) ? (b.specifications as Product['specifications']) : [],
       dimensions: String(b.dimensions || ''),
+      dimensions_en: String(b.dimensions_en || '').trim(),
       materials: String(b.materials || ''),
+      materials_en: String(b.materials_en || '').trim(),
       care_info: String(b.care_info || ''),
+      care_info_en: String(b.care_info_en || '').trim(),
       tags: Array.isArray(b.tags) ? (b.tags as string[]) : [],
       sales_count: 0,
       views_count: 0,
@@ -3301,6 +3498,7 @@ async function startServer() {
       ...existing,
       id: newId,
       name: `${existing.name} (Copy)`,
+      name_en: existing.name_en ? `${existing.name_en} (Copy)` : '',
       slug: `${existing.slug}-copy-${Date.now().toString().slice(-4)}`,
       sku: `${existing.sku}-C${Date.now().toString().slice(-3)}`,
       status: 'draft',
@@ -3366,6 +3564,12 @@ async function startServer() {
         (b.dimensions !== undefined && String(b.dimensions) !== existing.dimensions) ||
         (b.materials !== undefined && String(b.materials) !== existing.materials) ||
         (b.care_info !== undefined && String(b.care_info) !== existing.care_info) ||
+        (b.name_en !== undefined && String(b.name_en).trim() !== String(existing.name_en || '')) ||
+        (b.short_description_en !== undefined && String(b.short_description_en).trim() !== String(existing.short_description_en || '')) ||
+        (b.full_description_en !== undefined && String(b.full_description_en).trim() !== String(existing.full_description_en || '')) ||
+        (b.dimensions_en !== undefined && String(b.dimensions_en).trim() !== String(existing.dimensions_en || '')) ||
+        (b.materials_en !== undefined && String(b.materials_en).trim() !== String(existing.materials_en || '')) ||
+        (b.care_info_en !== undefined && String(b.care_info_en).trim() !== String(existing.care_info_en || '')) ||
         (b.specifications !== undefined && JSON.stringify(b.specifications) !== JSON.stringify(existing.specifications)) ||
         (b.tags !== undefined && JSON.stringify(b.tags) !== JSON.stringify(existing.tags)) ||
         Array.isArray(b.images) ||
@@ -3408,18 +3612,18 @@ async function startServer() {
       return;
     }
 
-    const regularPrice = Number(b.regular_price ?? existing.regular_price);
+    const regularPrice = parseNumericInput(b.regular_price ?? existing.regular_price);
     const salePrice =
       b.sale_price !== undefined
         ? b.sale_price !== null && b.sale_price !== ''
-          ? Number(b.sale_price)
+          ? parseNumericInput(b.sale_price)
           : null
         : existing.sale_price;
-    if (!Number.isFinite(regularPrice) || regularPrice < 0) {
+    if (!Number.isFinite(regularPrice) || regularPrice < 0 || regularPrice > MAX_MONEY_AMOUNT) {
       res.status(400).json({ error: 'Valid regular price is required.' });
       return;
     }
-    if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0)) {
+    if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > MAX_MONEY_AMOUNT)) {
       res.status(400).json({ error: 'Valid sale price is required.' });
       return;
     }
@@ -3427,7 +3631,12 @@ async function startServer() {
       res.status(400).json({ error: 'Sale price cannot exceed regular price.' });
       return;
     }
-    const stockQty = Math.max(0, Math.floor(Number(b.stock_quantity ?? existing.stock_quantity)));
+    const parsedStock = parseNumericInput(b.stock_quantity ?? existing.stock_quantity);
+    if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+      res.status(400).json({ error: 'Valid non-negative stock quantity is required.' });
+      return;
+    }
+    const stockQty = Math.max(0, Math.floor(parsedStock));
     const prevStock = existing.stock_quantity;
     const mainImage = String(b.main_image ?? existing.main_image).replace(INVISIBLE_URL_CHARS_RE, '').trim();
     const imagesInput: string[] | null = Array.isArray(b.images)
@@ -3440,21 +3649,24 @@ async function startServer() {
     const now = nowIso();
 
     existing.name = name;
+    if (b.name_en !== undefined) existing.name_en = String(b.name_en).trim();
     existing.slug = slug;
     existing.sku = sku;
     existing.category_id =
       b.category_id !== undefined ? (b.category_id ? Number(b.category_id) : null) : existing.category_id;
     existing.short_description = String(b.short_description ?? existing.short_description);
+    if (b.short_description_en !== undefined) existing.short_description_en = String(b.short_description_en).trim();
     existing.full_description = String(b.full_description ?? existing.full_description);
+    if (b.full_description_en !== undefined) existing.full_description_en = String(b.full_description_en).trim();
     existing.regular_price = regularPrice;
     existing.sale_price = salePrice;
     if (b.cost_price !== undefined && canEditCost) {
-      existing.cost_price = b.cost_price !== '' && b.cost_price !== null ? Math.max(0, Number(b.cost_price) || 0) : 0;
+      existing.cost_price = b.cost_price !== '' && b.cost_price !== null ? Math.max(0, parseNumericInput(b.cost_price) || 0) : 0;
     }
     existing.stock_quantity = stockQty;
     existing.low_stock_threshold = Math.max(
       0,
-      Math.floor(Number(b.low_stock_threshold ?? existing.low_stock_threshold))
+      Math.floor(parseNumericInput(b.low_stock_threshold ?? existing.low_stock_threshold) || 0)
     );
     existing.status = ['published', 'draft', 'hidden'].includes(String(b.status))
       ? (String(b.status) as Product['status'])
@@ -3466,8 +3678,11 @@ async function startServer() {
     existing.main_image = mainImage;
     if (b.specifications !== undefined) existing.specifications = b.specifications as Product['specifications'];
     existing.dimensions = String(b.dimensions ?? existing.dimensions);
+    if (b.dimensions_en !== undefined) existing.dimensions_en = String(b.dimensions_en).trim();
     existing.materials = String(b.materials ?? existing.materials);
+    if (b.materials_en !== undefined) existing.materials_en = String(b.materials_en).trim();
     existing.care_info = String(b.care_info ?? existing.care_info);
+    if (b.care_info_en !== undefined) existing.care_info_en = String(b.care_info_en).trim();
     if (b.tags !== undefined) existing.tags = b.tags as string[];
     existing.updated_at = now;
 
@@ -3485,15 +3700,21 @@ async function startServer() {
     if (Array.isArray(b.variants)) {
       existing.variants = (b.variants as Array<Record<string, unknown>>)
         .filter((v) => v.option_value)
-        .map((v) => ({
-          id: db.nextIds.productVariant++,
-          product_id: id,
-          name: String(v.name || 'Option'),
-          option_value: String(v.option_value),
-          price_delta: Number(v.price_delta) || 0,
-          stock_quantity: Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
-          sku_suffix: String(v.sku_suffix || ''),
-        }));
+        .map((v) => {
+          const rawDelta = Number(v.price_delta) || 0;
+          const boundedDelta = Number.isFinite(rawDelta)
+            ? Math.max(-regularPrice, Math.min(MAX_MONEY_AMOUNT, roundMoney(rawDelta)))
+            : 0;
+          return {
+            id: db.nextIds.productVariant++,
+            product_id: id,
+            name: String(v.name || 'Option'),
+            option_value: String(v.option_value),
+            price_delta: boundedDelta,
+            stock_quantity: Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
+            sku_suffix: String(v.sku_suffix || ''),
+          };
+        });
     }
 
     if (stockQty !== prevStock) {
@@ -3572,8 +3793,10 @@ async function startServer() {
     const created: Category = {
       id: db.nextIds.category++,
       name,
+      name_en: String(b.name_en || '').trim(),
       slug,
       description: String(b.description || ''),
+      description_en: String(b.description_en || '').trim(),
       image_url: imageUrl,
       sort_order: Number.isFinite(Number(b.sort_order)) ? Number(b.sort_order) : 0,
       is_visible: isVisible,
@@ -3620,8 +3843,10 @@ async function startServer() {
       return;
     }
     existing.name = name;
+    if (b.name_en !== undefined) existing.name_en = String(b.name_en).trim();
     existing.slug = slug;
     existing.description = String(b.description ?? existing.description);
+    if (b.description_en !== undefined) existing.description_en = String(b.description_en).trim();
     existing.image_url = nextCategoryImage;
     existing.sort_order = Number.isFinite(Number(b.sort_order ?? existing.sort_order))
       ? Number(b.sort_order ?? existing.sort_order)
@@ -5356,11 +5581,11 @@ async function startServer() {
     const session = requireAdmin(req, res, db, 'inventory.adjust');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
-    const productId = Number(b.productId);
-    const rawStock = Number(b.newStock);
+    const productId = parseNumericInput(b.productId);
+    const rawStock = parseNumericInput(b.newStock);
     const reason = String(b.reason || 'Manual Adjustment').trim() || 'Manual Adjustment';
     const hasThreshold = b.lowStockThreshold !== undefined && b.lowStockThreshold !== '';
-    const rawThreshold = hasThreshold ? Number(b.lowStockThreshold) : null;
+    const rawThreshold = hasThreshold ? parseNumericInput(b.lowStockThreshold) : null;
 
     if (!Number.isInteger(productId) || productId <= 0) {
       res.status(400).json({ error: 'Valid product ID is required.' });
@@ -5460,7 +5685,9 @@ async function startServer() {
       const target = db.homepageSections.find((s) => s.section_key === String(sec.section_key));
       if (target) {
         target.title = String(sec.title || '');
+        if (sec.title_en !== undefined) target.title_en = String(sec.title_en || '').trim();
         target.subtitle = String(sec.subtitle || '');
+        if (sec.subtitle_en !== undefined) target.subtitle_en = String(sec.subtitle_en || '').trim();
         target.content = (sec.content as Record<string, unknown>) || {};
         target.sort_order = Number(sec.sort_order ?? index + 1);
         target.is_visible = sec.is_visible ? 1 : 0;
@@ -5497,6 +5724,9 @@ async function startServer() {
     }
     const subtitle = String(b.subtitle || '').trim();
     const body_markdown = String(b.body_markdown || '');
+    const title_en = b.title_en !== undefined ? String(b.title_en || '').trim() : undefined;
+    const subtitle_en = b.subtitle_en !== undefined ? String(b.subtitle_en || '').trim() : undefined;
+    const body_markdown_en = b.body_markdown_en !== undefined ? String(b.body_markdown_en || '') : undefined;
     const hero_image_url = String(b.hero_image_url || '').replace(INVISIBLE_URL_CHARS_RE, '').trim();
     if (hero_image_url && !isSafeImageUrl(hero_image_url)) {
       res.status(400).json({ error: 'Invalid hero image URL.' });
@@ -5506,12 +5736,25 @@ async function startServer() {
     let page = db.cmsPages.find((p) => p.slug === slug);
     if (page) {
       page.title = title;
+      if (title_en !== undefined) page.title_en = title_en;
       page.subtitle = subtitle;
+      if (subtitle_en !== undefined) page.subtitle_en = subtitle_en;
       page.body_markdown = body_markdown;
+      if (body_markdown_en !== undefined) page.body_markdown_en = body_markdown_en;
       page.hero_image_url = hero_image_url;
       page.updated_at = now;
     } else {
-      page = { slug, title, subtitle, body_markdown, hero_image_url, updated_at: now };
+      page = {
+        slug,
+        title,
+        title_en: title_en ?? '',
+        subtitle,
+        subtitle_en: subtitle_en ?? '',
+        body_markdown,
+        body_markdown_en: body_markdown_en ?? '',
+        hero_image_url,
+        updated_at: now,
+      };
       db.cmsPages.push(page);
     }
     logActivity(db, session.userId, session.name, 'cms_updated', 'cms_page', slug, title);
@@ -6184,8 +6427,12 @@ async function startServer() {
     const customRoleId = b.custom_role_id ? String(b.custom_role_id).trim() : null;
     const permissionOverrides = sanitizePermissionOverrides(b.permission_overrides);
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || password.length < 6) {
-      res.status(400).json({ error: 'Name, valid email, and password (6+ chars) are required.' });
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || password.length < MIN_ADMIN_PASSWORD_LEN) {
+      res.status(400).json({ error: 'Name, valid email, and password (8+ chars) are required.' });
+      return;
+    }
+    if (password.length > MAX_ADMIN_PASSWORD_LEN) {
+      res.status(400).json({ error: 'Password cannot exceed 128 characters.' });
       return;
     }
     if (!isValidAdminRole(role)) {
@@ -6313,8 +6560,12 @@ async function startServer() {
     }
     const newPassword = b.password ? String(b.password) : '';
     if (newPassword) {
-      if (newPassword.length < 6) {
-        res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      if (newPassword.length < MIN_ADMIN_PASSWORD_LEN) {
+        res.status(400).json({ error: 'Password must be at least 8 characters.' });
+        return;
+      }
+      if (newPassword.length > MAX_ADMIN_PASSWORD_LEN) {
+        res.status(400).json({ error: 'Password cannot exceed 128 characters.' });
         return;
       }
       existing.password_hash = hashPassword(newPassword);

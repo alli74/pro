@@ -17,7 +17,13 @@ import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
 import { MatchedProductThumb } from '../components/MatchedProductThumb';
-import { getGovernorateLabel, getLocalizedCmsPage, getOrderStatusLabel, getPaymentStatusLabel } from '../i18n';
+import {
+  getGovernorateLabel,
+  getLocalizedCmsPage,
+  getOrderStatusLabel,
+  getPaymentStatusLabel,
+  translateServerError,
+} from '../i18n';
 import { getPolicyFaqItems } from '../utils/seo';
 import { buildCustomerFollowUpWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
 import type { CmsPage, Order, OrderStatus } from '../types';
@@ -136,7 +142,7 @@ export function TrackOrderPage() {
       if (!res.ok) throw new Error(data.error || 'Order not found.');
       setOrder(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to locate order.');
+      setError(translateServerError(err instanceof Error ? err.message : 'Unable to locate order.', lang));
     } finally {
       setLoading(false);
     }
@@ -199,7 +205,7 @@ export function TrackOrderPage() {
           : 'Replacement payment proof uploaded and submitted for review.'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to upload proof.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : 'Unable to upload proof.', lang), 'error');
     } finally {
       setResubmittingProof(false);
       e.target.value = '';
@@ -629,8 +635,21 @@ export function TrackOrderPage() {
 
                 <div className="pt-2 border-t border-neutral-200 flex items-center justify-between">
                   <span className="text-neutral-500">{t('paymentMethodLabel')}</span>
-                  <span className="font-medium text-[#111111] uppercase">
-                    {order.payment_method} ({getPaymentStatusLabel(order.payment_status, lang)})
+                  <span className="font-medium text-[#111111]">
+                    {order.payment_method === 'whatsapp'
+                      ? lang === 'ar'
+                        ? 'واتساب'
+                        : 'WhatsApp'
+                      : order.payment_method === 'cod'
+                      ? lang === 'ar'
+                        ? 'الدفع عند الاستلام'
+                        : 'Cash on Delivery'
+                      : order.payment_method === 'instapay'
+                      ? lang === 'ar'
+                        ? 'إنستاباي'
+                        : 'InstaPay'
+                      : order.payment_method}{' '}
+                    ({getPaymentStatusLabel(order.payment_status, lang)})
                   </span>
                 </div>
 
@@ -652,7 +671,8 @@ export function TrackOrderPage() {
                         order.order_number,
                         order.customer_name,
                         settings?.general.storeName,
-                        'tracking'
+                        'tracking',
+                        lang
                       )
                     ),
                     totalAmount: order.total_amount,
@@ -933,7 +953,7 @@ export function CmsPageView({ slug }: { slug: string }) {
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-14 lg:py-16 space-y-7 sm:space-y-8">
       <header className="space-y-3 border-b border-neutral-200 pb-6">
-        <nav aria-label="Breadcrumb" className="text-[11px] text-neutral-500 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <nav aria-label={t('aria.breadcrumb')} className="text-[11px] text-neutral-500 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <a href="/" onClick={spaLink('/')} className="hover:text-[#111111] min-h-[36px] inline-flex items-center shrink-0 transition-colors">
             {t('navHome')}
           </a>

@@ -1273,6 +1273,38 @@ async function ensureVoiceDuration10sV1(db: D1Database): Promise<void> {
   }
 }
 
+async function ensureMultilingualSchemaUpgrade(db: D1Database): Promise<void> {
+  const alterStatements = [
+    "ALTER TABLE categories ADD COLUMN name_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE categories ADD COLUMN description_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN name_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN short_description_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN full_description_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN dimensions_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN materials_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN care_info_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE homepage_sections ADD COLUMN title_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE homepage_sections ADD COLUMN subtitle_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE cms_pages ADD COLUMN title_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE cms_pages ADD COLUMN subtitle_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE cms_pages ADD COLUMN body_markdown_en TEXT NOT NULL DEFAULT ''",
+  ];
+  for (const sql of alterStatements) {
+    try {
+      await db.prepare(sql).run();
+    } catch {
+      // Column already exists — safe no-op
+    }
+  }
+  try {
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('i18n_schema_v1', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal migration marker guard
+  }
+}
+
 async function runSchemaAndSeed(db: D1Database): Promise<void> {
   // Fast check: if media_chunks and store_settings already exist and settings are seeded, skip DDL
   try {
@@ -1281,7 +1313,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1329,6 +1361,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('startup_finance_v1')) {
           await ensureStartupFinanceSchemaUpgrade(db);
+        }
+        if (!keys.has('i18n_schema_v1')) {
+          await ensureMultilingualSchemaUpgrade(db);
         }
         return;
       }
@@ -1385,8 +1420,10 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       CREATE TABLE IF NOT EXISTS categories (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        name_en TEXT NOT NULL DEFAULT '',
         slug TEXT NOT NULL UNIQUE,
         description TEXT NOT NULL DEFAULT '',
+        description_en TEXT NOT NULL DEFAULT '',
         image_url TEXT NOT NULL DEFAULT '',
         sort_order INTEGER NOT NULL DEFAULT 0,
         is_visible INTEGER NOT NULL DEFAULT 1,
@@ -1397,11 +1434,14 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       CREATE TABLE IF NOT EXISTS products (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        name_en TEXT NOT NULL DEFAULT '',
         slug TEXT NOT NULL UNIQUE,
         sku TEXT NOT NULL UNIQUE,
         category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
         short_description TEXT NOT NULL DEFAULT '',
+        short_description_en TEXT NOT NULL DEFAULT '',
         full_description TEXT NOT NULL DEFAULT '',
+        full_description_en TEXT NOT NULL DEFAULT '',
         regular_price REAL NOT NULL,
         sale_price REAL,
         cost_price REAL NOT NULL DEFAULT 0,
@@ -1415,8 +1455,11 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         main_image TEXT NOT NULL DEFAULT '',
         specifications_json TEXT NOT NULL DEFAULT '[]',
         dimensions TEXT NOT NULL DEFAULT '',
+        dimensions_en TEXT NOT NULL DEFAULT '',
         materials TEXT NOT NULL DEFAULT '',
+        materials_en TEXT NOT NULL DEFAULT '',
         care_info TEXT NOT NULL DEFAULT '',
+        care_info_en TEXT NOT NULL DEFAULT '',
         tags_json TEXT NOT NULL DEFAULT '[]',
         sales_count INTEGER NOT NULL DEFAULT 0,
         views_count INTEGER NOT NULL DEFAULT 0,
@@ -1629,7 +1672,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         section_key TEXT NOT NULL UNIQUE,
         title TEXT NOT NULL DEFAULT '',
+        title_en TEXT NOT NULL DEFAULT '',
         subtitle TEXT NOT NULL DEFAULT '',
+        subtitle_en TEXT NOT NULL DEFAULT '',
         content_json TEXT NOT NULL DEFAULT '{}',
         sort_order INTEGER NOT NULL DEFAULT 0,
         is_visible INTEGER NOT NULL DEFAULT 1,
@@ -1640,8 +1685,11 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       CREATE TABLE IF NOT EXISTS cms_pages (
         slug TEXT PRIMARY KEY,
         title TEXT NOT NULL,
+        title_en TEXT NOT NULL DEFAULT '',
         subtitle TEXT NOT NULL DEFAULT '',
+        subtitle_en TEXT NOT NULL DEFAULT '',
         body_markdown TEXT NOT NULL DEFAULT '',
+        body_markdown_en TEXT NOT NULL DEFAULT '',
         hero_image_url TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       )
@@ -1717,6 +1765,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensureRbacSchemaUpgrade(db);
   await ensureRbacSchemaV2Upgrade(db);
   await ensureStartupFinanceSchemaUpgrade(db);
+  await ensureMultilingualSchemaUpgrade(db);
   await seedIfEmpty(db);
   await ensureBrandFullParityV3(db);
   await ensureFlagshipCustomFigurineV4(db);

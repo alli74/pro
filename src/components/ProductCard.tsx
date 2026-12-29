@@ -7,12 +7,16 @@ import { ResilientImage } from './ResilientImage';
 import { useProductImageBackground } from '../utils/imageBgSampler';
 
 export function ProductCard({ product }: { product: Product }) {
-  const { navigate, addToCart, toggleWishlist, isWishlisted, settings, lang, t } = useStore();
+  const { categories, navigate, addToCart, toggleWishlist, isWishlisted, settings, lang, t } = useStore();
   const { match: bgMatch, handleSampled, stageStyle } = useProductImageBackground(product.main_image);
   const isFlagshipCustom = product.slug === 'custom-your-figurine';
   const localizedProduct = getLocalizedProductText(product, lang);
+  const matchedCat = categories.find((c) => c.slug === product.category_slug);
   const localizedCatName = product.category_name
-    ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang).name
+    ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang, {
+        name_en: matchedCat?.name_en,
+        description_en: matchedCat?.description_en,
+      }).name
     : isFlagshipCustom
       ? lang === 'ar'
         ? 'تصميم خاص بك'

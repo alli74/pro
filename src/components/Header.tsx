@@ -115,7 +115,7 @@ export function Header() {
                 ? 'text-[13px] font-medium'
                 : 'text-[11px] font-medium uppercase tracking-[0.15em]'
             }`}
-            aria-label="Main navigation"
+            aria-label={t('aria.mainNav')}
           >
             {navLinks.map((link) => {
               const active = route === link.to;
@@ -281,7 +281,7 @@ export function Header() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="Close"
+                aria-label={t('aria.close')}
                 className="w-11 h-11 -me-2 flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer transition-colors"
               >
                 <X className="w-5 h-5" strokeWidth={1.35} />
@@ -325,7 +325,10 @@ export function Header() {
                 </p>
                 <div className="divide-y divide-neutral-100">
                   {categories.map((cat, idx) => {
-                    const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                    const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                      name_en: cat.name_en,
+                      description_en: cat.description_en,
+                    });
                     return (
                       <button
                         key={cat.id}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useAdminApi, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
+import { hasEnglishTranslation, translateServerError, type TranslationKey } from '../i18n';
 import type { HomepageSection } from '../types';
 
 interface FeatureCardItem {
@@ -9,11 +10,23 @@ interface FeatureCardItem {
   description: string;
 }
 
+const SECTION_LABEL_KEYS: Record<string, TranslationKey> = {
+  hero: 'admin.homepage.secHero',
+  categories: 'admin.homepage.secCategories',
+  new_arrivals: 'admin.homepage.secNewArrivals',
+  promo_banner: 'admin.homepage.secPromoBanner',
+  keychains_collection: 'admin.homepage.secKeychains',
+  best_sellers: 'admin.homepage.secBestSellers',
+  featured_products: 'admin.homepage.secFeatured',
+  why_13playx: 'admin.homepage.secWhy',
+  newsletter: 'admin.homepage.secNewsletter',
+};
+
 export function AdminHomepageBuilder() {
   const { adminFetch } = useAdminApi();
   const { can } = useAdminPermissions();
   const canEdit = can('homepage.edit');
-  const { showToast, refreshStore } = useStore();
+  const { showToast, refreshStore, lang, t } = useStore();
   const [sections, setSections] = useState<HomepageSection[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -25,7 +38,7 @@ export function AdminHomepageBuilder() {
       const data = await adminFetch<HomepageSection[]>('/api/admin/homepage');
       setSections(data);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load homepage sections.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.homepage.loadFailed'), lang), 'error');
     } finally {
       setLoading(false);
     }
@@ -71,9 +84,9 @@ export function AdminHomepageBuilder() {
             : s
         )
       );
-      showToast('Banner image uploaded.');
+      showToast(t('admin.homepage.imageUploaded'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Image upload failed.', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.homepage.uploadFailed'), lang), 'error');
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -90,9 +103,9 @@ export function AdminHomepageBuilder() {
       });
       setSections(updated);
       await refreshStore(true);
-      showToast('Homepage layout published to live store.');
+      showToast(t('admin.homepage.published'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Save failed', 'error');
+      showToast(translateServerError(err instanceof Error ? err.message : t('admin.homepage.saveFailed'), lang), 'error');
     } finally {
       setSaving(false);
     }
@@ -102,9 +115,11 @@ export function AdminHomepageBuilder() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">Homepage Builder</h1>
+          <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">
+            {t('admin.homepage.title')}
+          </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Reorder sections, toggle visibility, and edit Hero, Grids, Banner, Features, and Newsletter.
+            {t('admin.homepage.subtitle')}
           </p>
         </div>
         {canEdit ? (
@@ -116,11 +131,17 @@ export function AdminHomepageBuilder() {
             style={{ backgroundColor: 'var(--brand-accent)' }}
           >
             <Save className="w-4 h-4" />
-            <span>{uploading ? 'Uploading image...' : saving ? 'Publishing...' : 'Save & Publish Homepage'}</span>
+            <span>
+              {uploading
+                ? t('admin.homepage.uploadingImage')
+                : saving
+                ? t('admin.homepage.publishingBtn')
+                : t('admin.homepage.publishBtn')}
+            </span>
           </button>
         ) : (
           <span className="inline-flex items-center px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500">
-            View-only access
+            {t('admin.homepage.viewOnly')}
           </span>
         )}
       </div>
@@ -140,6 +161,9 @@ export function AdminHomepageBuilder() {
             const whyItems: FeatureCardItem[] = Array.isArray(sec.content.items)
               ? (sec.content.items as FeatureCardItem[])
               : [];
+            const secLabelKey = SECTION_LABEL_KEYS[sec.section_key];
+            const secDisplayName = secLabelKey ? t(secLabelKey) : sec.section_key.replace(/_/g, ' ');
+            const enReady = hasEnglishTranslation('section', sec);
 
             return (
               <div
@@ -147,10 +171,19 @@ export function AdminHomepageBuilder() {
                 className="p-4 sm:p-5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pb-3 border-b border-zinc-100 dark:border-zinc-800">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                     <span className="font-mono text-xs text-zinc-400">#{idx + 1}</span>
-                    <span className="font-display font-bold text-sm text-zinc-950 dark:text-white capitalize truncate">
-                      {sec.section_key.replace(/_/g, ' ')}
+                    <span className="font-display font-bold text-sm text-zinc-950 dark:text-white truncate">
+                      {secDisplayName}
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
+                        enReady
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
+                    >
+                      {enReady ? t('admin.translationReady') : t('admin.translationMissing')}
                     </span>
                   </div>
 
@@ -162,7 +195,8 @@ export function AdminHomepageBuilder() {
                           onClick={() => moveSection(idx, -1)}
                           disabled={idx === 0}
                           className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 disabled:opacity-30 cursor-pointer"
-                          title="Move Up"
+                          title={t('admin.homepage.moveUp')}
+                          aria-label={t('admin.homepage.moveUp')}
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -171,7 +205,8 @@ export function AdminHomepageBuilder() {
                           onClick={() => moveSection(idx, 1)}
                           disabled={idx === sections.length - 1}
                           className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 disabled:opacity-30 cursor-pointer"
-                          title="Move Down"
+                          title={t('admin.homepage.moveDown')}
+                          aria-label={t('admin.homepage.moveDown')}
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -190,14 +225,16 @@ export function AdminHomepageBuilder() {
                       }`}
                     >
                       {sec.is_visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                      <span>{sec.is_visible ? 'Visible' : 'Hidden'}</span>
+                      <span>{sec.is_visible ? t('admin.homepage.visible') : t('admin.homepage.hidden')}</span>
                     </button>
                   </div>
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Section Title</label>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t('admin.homepage.sectionTitleLabel')}
+                    </label>
                     <input
                       type="text"
                       value={sec.title}
@@ -207,12 +244,38 @@ export function AdminHomepageBuilder() {
                   </div>
                   <div>
                     <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      Subtitle / Description
+                      {t('admin.homepage.sectionTitleEnLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={sec.title_en || ''}
+                      onChange={(e) => updateSection(idx, { title_en: e.target.value })}
+                      placeholder="English section title (optional)"
+                      className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t('admin.homepage.subtitleLabel')}
                     </label>
                     <input
                       type="text"
                       value={sec.subtitle}
                       onChange={(e) => updateSection(idx, { subtitle: e.target.value })}
+                      className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      {t('admin.homepage.subtitleEnLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={sec.subtitle_en || ''}
+                      onChange={(e) => updateSection(idx, { subtitle_en: e.target.value })}
+                      placeholder="English subtitle (optional)"
                       className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                     />
                   </div>
@@ -222,19 +285,21 @@ export function AdminHomepageBuilder() {
                   <div className="grid sm:grid-cols-2 gap-4 text-xs pt-2">
                     <div>
                       <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Legacy / Optional Hero Image URL
+                        {t('admin.homepage.bannerImageLabel')}
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
                           type="text"
+                          dir="ltr"
                           value={String(sec.content.imageUrl || '')}
                           onChange={(e) => updateContent(idx, 'imageUrl', e.target.value)}
+                          placeholder={t('admin.homepage.bannerPlaceholder')}
                           className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
                         />
                         {canEdit && (
                           <label className="px-3 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
                             <Upload className="w-3.5 h-3.5" />
-                            <span>Upload</span>
+                            <span>{t('common.upload')}</span>
                             <input
                               type="file"
                               accept="image/*"
@@ -246,7 +311,9 @@ export function AdminHomepageBuilder() {
                       </div>
                     </div>
                     <div>
-                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Kicker Text</label>
+                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t('admin.homepage.kickerLabel')}
+                      </label>
                       <input
                         type="text"
                         value={String(sec.content.kicker || '')}
@@ -256,18 +323,19 @@ export function AdminHomepageBuilder() {
                     </div>
                     <div>
                       <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Primary Button Label & Link
+                        {t('admin.homepage.primaryCtaLabel')} &amp; {t('admin.homepage.primaryCtaLink')}
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
                           type="text"
                           value={String(sec.content.primaryCtaLabel || '')}
                           onChange={(e) => updateContent(idx, 'primaryCtaLabel', e.target.value)}
-                          placeholder="Label"
+                          placeholder={t('admin.homepage.labelPlaceholder')}
                           className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                         />
                         <input
                           type="text"
+                          dir="ltr"
                           value={String(sec.content.primaryCtaLink || '')}
                           onChange={(e) => updateContent(idx, 'primaryCtaLink', e.target.value)}
                           placeholder="/shop"
@@ -277,18 +345,19 @@ export function AdminHomepageBuilder() {
                     </div>
                     <div>
                       <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Secondary Button Label & Link
+                        {t('admin.homepage.secondaryCtaLabel')} &amp; {t('admin.homepage.secondaryCtaLink')}
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
                           type="text"
                           value={String(sec.content.secondaryCtaLabel || '')}
                           onChange={(e) => updateContent(idx, 'secondaryCtaLabel', e.target.value)}
-                          placeholder="Label"
+                          placeholder={t('admin.homepage.labelPlaceholder')}
                           className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                         />
                         <input
                           type="text"
+                          dir="ltr"
                           value={String(sec.content.secondaryCtaLink || '')}
                           onChange={(e) => updateContent(idx, 'secondaryCtaLink', e.target.value)}
                           placeholder="/track-order"
@@ -302,7 +371,7 @@ export function AdminHomepageBuilder() {
                 {isGridSection && (
                   <div className="pt-2 text-xs">
                     <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      Max Items Shown on Homepage
+                      {t('admin.homepage.maxItemsLabel')}
                     </label>
                     <input
                       type="number"
@@ -320,10 +389,13 @@ export function AdminHomepageBuilder() {
                 {sec.section_key === 'promo_banner' && (
                   <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 text-xs pt-2">
                     <div>
-                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Banner Image URL</label>
+                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t('admin.homepage.bannerImageLabel')}
+                      </label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
                           type="text"
+                          dir="ltr"
                           value={String(sec.content.imageUrl || '')}
                           onChange={(e) => updateContent(idx, 'imageUrl', e.target.value)}
                           className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono text-zinc-950 dark:text-white"
@@ -331,7 +403,7 @@ export function AdminHomepageBuilder() {
                         {canEdit && (
                           <label className="px-3 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 flex items-center justify-center gap-1 font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0">
                             <Upload className="w-3.5 h-3.5" />
-                            <span>Upload</span>
+                            <span>{t('common.upload')}</span>
                             <input
                               type="file"
                               accept="image/*"
@@ -343,7 +415,9 @@ export function AdminHomepageBuilder() {
                       </div>
                     </div>
                     <div>
-                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Badge Kicker Text</label>
+                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t('admin.homepage.badgeLabel')}
+                      </label>
                       <input
                         type="text"
                         value={String(sec.content.badgeText || '')}
@@ -352,9 +426,12 @@ export function AdminHomepageBuilder() {
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Promo Code</label>
+                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        {t('admin.homepage.promoCodeLabel')}
+                      </label>
                       <input
                         type="text"
+                        dir="ltr"
                         value={String(sec.content.promoCode || 'PLAY10')}
                         onChange={(e) => updateContent(idx, 'promoCode', e.target.value.toUpperCase())}
                         placeholder="PLAY10"
@@ -363,18 +440,19 @@ export function AdminHomepageBuilder() {
                     </div>
                     <div>
                       <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                        CTA Label & Link
+                        {t('admin.homepage.ctaLabel')} &amp; {t('admin.homepage.ctaLink')}
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
                           type="text"
                           value={String(sec.content.ctaLabel || '')}
                           onChange={(e) => updateContent(idx, 'ctaLabel', e.target.value)}
-                          placeholder="Label"
+                          placeholder={t('admin.homepage.labelPlaceholder')}
                           className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
                         />
                         <input
                           type="text"
+                          dir="ltr"
                           value={String(sec.content.ctaLink || '')}
                           onChange={(e) => updateContent(idx, 'ctaLink', e.target.value)}
                           placeholder="/shop"
@@ -388,7 +466,9 @@ export function AdminHomepageBuilder() {
                 {sec.section_key === 'why_13playx' && (
                   <div className="space-y-3 pt-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-zinc-700 dark:text-zinc-300">Feature Highlight Cards</span>
+                      <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                        {t('admin.homepage.featureCardsTitle')}
+                      </span>
                       {canEdit && (
                         <button
                           type="button"
@@ -398,7 +478,7 @@ export function AdminHomepageBuilder() {
                           className="inline-flex items-center gap-1 font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>Add Card</span>
+                          <span>{t('admin.homepage.addCardBtn')}</span>
                         </button>
                       )}
                     </div>
@@ -418,7 +498,7 @@ export function AdminHomepageBuilder() {
                                 );
                                 updateContent(idx, 'items', next);
                               }}
-                              placeholder="Card title"
+                              placeholder={t('admin.homepage.cardTitlePlaceholder')}
                               className="flex-1 h-8 px-2.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white font-semibold"
                             />
                             {canEdit && (
@@ -431,6 +511,7 @@ export function AdminHomepageBuilder() {
                                     whyItems.filter((_, i) => i !== cIdx)
                                   )
                                 }
+                                aria-label={t('common.delete')}
                                 className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -446,7 +527,7 @@ export function AdminHomepageBuilder() {
                               );
                               updateContent(idx, 'items', next);
                             }}
-                            placeholder="Card description"
+                            placeholder={t('admin.homepage.cardDescPlaceholder')}
                             className="w-full h-8 px-2.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
                           />
                         </div>
@@ -459,7 +540,7 @@ export function AdminHomepageBuilder() {
                   <div className="grid sm:grid-cols-2 gap-4 text-xs pt-2">
                     <div>
                       <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Email Input Placeholder
+                        {t('admin.homepage.newsletterPlaceholderLabel')}
                       </label>
                       <input
                         type="text"
@@ -470,7 +551,7 @@ export function AdminHomepageBuilder() {
                     </div>
                     <div>
                       <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Subscribe Button Label
+                        {t('admin.homepage.newsletterBtnLabel')}
                       </label>
                       <input
                         type="text"

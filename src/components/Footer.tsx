@@ -1,7 +1,7 @@
 import React from 'react';
 import { MessageCircle } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { getLocalizedCategoryText } from '../i18n';
+import { getLocalizedCategoryText, getLocalizedStoreSettingText } from '../i18n';
 import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
 import { safeExternalHref, safeImageSrc } from '../utils/urlSafety';
 
@@ -15,7 +15,7 @@ export function Footer() {
     general?.description.trim() !== DEFAULT_STORE_SETTINGS.general.description.trim();
 
   const footerDesc = isCustomDescription
-    ? general!.description
+    ? getLocalizedStoreSettingText('description', general!.description, lang)
     : lang === 'en'
     ? t('footerDescDefault')
     : general?.description || t('footerDescDefault');
@@ -52,7 +52,7 @@ export function Footer() {
               </a>
               {general?.tagline?.trim() && (
                 <p className="text-[11px] font-medium text-neutral-500 tracking-wide">
-                  {general.tagline}
+                  {getLocalizedStoreSettingText('tagline', general.tagline, lang)}
                 </p>
               )}
             </div>
@@ -104,7 +104,10 @@ export function Footer() {
                   </a>
                 </li>
                 {categories.slice(0, 5).map((cat) => {
-                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang);
+                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                    name_en: cat.name_en,
+                    description_en: cat.description_en,
+                  });
                   const catUrl = `/shop?category=${encodeURIComponent(cat.slug)}`;
                   return (
                     <li key={cat.id}>

@@ -81,7 +81,7 @@ export function CartSidebarNotification() {
         <button
           type="button"
           onClick={dismissCartNotification}
-          aria-label="Close"
+          aria-label={t('aria.close')}
           className="w-9 h-9 -me-1.5 flex items-center justify-center text-neutral-400 hover:text-[#111111] transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />

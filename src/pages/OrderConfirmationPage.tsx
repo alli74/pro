@@ -22,7 +22,8 @@ export function OrderConfirmationPage({
     order?.order_number || orderNumber,
     order?.customer_name,
     settings?.general.storeName,
-    'confirmation'
+    'confirmation',
+    lang
   );
 
   const fallbackWaUrl = whatsappUrl || buildWhatsAppLink(whatsappClean, followUpText);

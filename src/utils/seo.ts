@@ -2,6 +2,7 @@ import {
   getLocalizedCategoryText,
   getLocalizedCmsPage,
   getLocalizedProductText,
+  getLocalizedStoreSettingText,
   type Lang,
 } from '../i18n';
 import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
@@ -95,7 +96,7 @@ export function getPolicyFaqItems(
   const customDelivery =
     settings?.shipping?.deliveryEstimate?.trim() &&
     settings.shipping.deliveryEstimate.trim() !== DEFAULT_STORE_SETTINGS.shipping.deliveryEstimate.trim()
-      ? settings.shipping.deliveryEstimate.trim()
+      ? getLocalizedStoreSettingText('deliveryEstimate', settings.shipping.deliveryEstimate.trim(), lang)
       : null;
 
   if (slug === 'shipping-policy') {
@@ -215,7 +216,7 @@ export function applyRouteSeo({
         : 'Hand-painted Egyptian comedy figurines on plastic audio speaker bases and 3D superhero keychains crafted to order by 2b SAYS — Toys & Games.',
     priceRange: 'EGP 165 - EGP 1890',
     currenciesAccepted: 'EGP',
-    paymentAccepted: 'InstaPay, WhatsApp Order Confirmation',
+    paymentAccepted: 'WhatsApp Order Confirmation',
     areaServed: { '@type': 'Country', name: 'Egypt' },
     ...(settings?.general?.email ? { email: settings.general.email } : {}),
     ...(settings?.general?.phone ? { telephone: settings.general.phone } : {}),
@@ -270,7 +271,10 @@ export function applyRouteSeo({
   // Route-by-route SEO computation
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     title = lang === 'ar' ? `لوحة الإدارة | ${storeName}` : `Admin Portal | ${storeName}`;
-    description = `Private administration portal for ${storeName}.`;
+    description =
+      lang === 'ar'
+        ? `بوابة الإدارة الخاصة بمتجر ${storeName}.`
+        : `Private administration portal for ${storeName}.`;
     canonicalUrl = `${origin}/admin`;
     robots = 'noindex, nofollow, noarchive';
     includeHreflang = false;
@@ -312,7 +316,10 @@ export function applyRouteSeo({
     const catSlug = (sp.get('category') || '').trim();
     const catObj = catSlug ? categories.find((c) => c.slug === catSlug) : undefined;
     const localizedCat = catObj
-      ? getLocalizedCategoryText(catObj.slug, catObj.name, catObj.description, lang)
+      ? getLocalizedCategoryText(catObj.slug, catObj.name, catObj.description, lang, {
+          name_en: catObj.name_en,
+          description_en: catObj.description_en,
+        })
       : null;
 
     const hasFacetParams = Boolean(
@@ -486,7 +493,14 @@ export function applyRouteSeo({
 
     if (cmsSummary) {
       const localized = getLocalizedCmsPage(
-        { slug: cmsSummary.slug, title: cmsSummary.title, subtitle: cmsSummary.subtitle, body_markdown: '' },
+        {
+          slug: cmsSummary.slug,
+          title: cmsSummary.title,
+          title_en: (cmsSummary as CmsPage).title_en,
+          subtitle: cmsSummary.subtitle,
+          subtitle_en: (cmsSummary as CmsPage).subtitle_en,
+          body_markdown: '',
+        },
         lang
       );
       canonicalUrl = `${origin}/page/${encodeURIComponent(slug)}`;

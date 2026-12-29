@@ -1,5 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { getLocalizedProductText, TRANSLATIONS, type Lang, type TranslationKey } from '../i18n';
+import {
+  getLocalizedProductText,
+  translateServerError,
+  translateStrict,
+  type Lang,
+  type TranslationKey,
+} from '../i18n';
 import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL } from '../lib/localApi';
 import type {
   AdminRole,
@@ -55,7 +61,7 @@ interface StoreContextValue {
   lang: Lang;
   setLang: (lang: Lang) => void;
   toggleLang: () => void;
-  t: (key: TranslationKey) => string;
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 
   settings: StoreSettings | null;
   categories: Category[];
@@ -185,8 +191,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [lang, setLang]);
 
   const t = useCallback(
-    (key: TranslationKey): string => {
-      return TRANSLATIONS[lang][key];
+    (key: TranslationKey, params?: Record<string, string | number>): string => {
+      return translateStrict(lang, key, params);
     },
     [lang]
   );
@@ -307,11 +313,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           : `linear-gradient(135deg, ${accent} 0%, ${accent} 100%)`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to connect to store server.');
+      const rawMsg = err instanceof Error ? err.message : 'Unable to connect to store server.';
+      setError(translateServerError(rawMsg, lang));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     refreshStore();

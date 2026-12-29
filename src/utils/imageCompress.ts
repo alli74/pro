@@ -15,6 +15,13 @@ export interface CompressImageOptions {
   maxInputBytes?: number;
   initialQuality?: number;
   minQuality?: number;
+  lang?: Lang;
+}
+
+function resolveActiveLang(explicit?: Lang): Lang {
+  if (explicit === 'ar' || explicit === 'en') return explicit;
+  if (typeof document !== 'undefined' && document.documentElement.lang === 'en') return 'en';
+  return 'ar';
 }
 
 export function formatFileSize(bytes: number, lang: Lang = 'ar'): string {
@@ -101,15 +108,24 @@ export async function compressTransferProofImage(
     minQuality = 0.45,
   } = options;
 
+  const activeLang = resolveActiveLang(options.lang);
   const isImageMime = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
   if (!isImageMime) {
-    throw new Error('يرجى اختيار ملف صورة صالح (JPG, PNG, WEBP).');
+    throw new Error(
+      activeLang === 'ar'
+        ? 'يرجى اختيار ملف صورة صالح (JPG, PNG, WEBP).'
+        : 'Please select a valid image file (JPG, PNG, WEBP).'
+    );
   }
   if (file.size === 0) {
-    throw new Error('ملف الصورة فارغ.');
+    throw new Error(activeLang === 'ar' ? 'ملف الصورة فارغ.' : 'The image file is empty.');
   }
   if (file.size > maxInputBytes) {
-    throw new Error('حجم الصورة كبير جداً (الحد الأقصى 25 ميجابايت).');
+    throw new Error(
+      activeLang === 'ar'
+        ? 'حجم الصورة كبير جداً (الحد الأقصى 25 ميجابايت).'
+        : 'Image file is too large (maximum 25 MB).'
+    );
   }
 
   const source = await decodeImageSource(file);
@@ -185,7 +201,11 @@ export async function compressTransferProofImage(
     }
 
     if (!bestBlob) {
-      throw new Error('تعذر ضغط الصورة، يرجى المحاولة بصورة أخرى.');
+      throw new Error(
+        activeLang === 'ar'
+          ? 'تعذر ضغط الصورة، يرجى المحاولة بصورة أخرى.'
+          : 'Unable to compress the image. Please try another file.'
+      );
     }
 
     // If original is already tiny and allowed MIME (JPG/PNG/WEBP) and smaller than re-encoded blob, keep original

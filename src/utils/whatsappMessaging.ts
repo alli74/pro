@@ -889,15 +889,60 @@ export function evaluateOrderWhatsAppState(
   };
 }
 
+function formatEgpForLang(amount: number, lang: 'ar' | 'en'): string {
+  const num = Math.max(0, Math.round(amount)).toLocaleString('en-US');
+  return lang === 'en' ? `${num} EGP` : `${num} ج.م`;
+}
+
 /**
  * Customer-to-Store WhatsApp message when submitting a checkout order.
- * - Uses customer's Full Name naturally in White Egyptian Arabic.
+ * - Strictly matches active storefront language (Arabic or English).
  * - NEVER includes a tracking link (order has only just been placed, not shipped).
  */
-export function buildCheckoutCustomerWhatsAppMessage(order: Order, storeName?: string): string {
+export function buildCheckoutCustomerWhatsAppMessage(
+  order: Order,
+  storeName?: string,
+  lang: 'ar' | 'en' = 'ar'
+): string {
   const brand = normalizeSpacing(storeName || '2b SAYS') || '2b SAYS';
   const parsed = parseCustomerName(order.customer_name);
   const { total, paidNow, remainingCod } = getOrderPaymentSummary(order);
+  const hasCustomFigurine = (order.items || []).some(
+    (item) =>
+      String(item.product_sku || '').toUpperCase().startsWith('2BS-CUST') ||
+      /مجسمك الخاص|custom/i.test(String(item.product_name || ''))
+  );
+
+  if (lang === 'en') {
+    const itemsText = (order.items || [])
+      .map((item) => {
+        const variant = item.variant_label ? ` (${item.variant_label})` : '';
+        return `• ${item.quantity} × ${item.product_name}${variant} — ${formatEgpForLang(item.line_total, 'en')}`;
+      })
+      .join('\n');
+    const addressLine = [order.address, order.city, order.governorate].map((v) => normalizeSpacing(v || '')).filter(Boolean).join(', ');
+    const intro = parsed.hasName
+      ? `Hello ${brand} team,\n\nI'm ${parsed.fullName} and I just placed a new order *${order.order_number}*.`
+      : `Hello ${brand} team,\n\nI just placed a new order *${order.order_number}*.`;
+
+    const lines = [
+      intro,
+      itemsText ? `\n*Items:*\n${itemsText}` : '',
+      `\n*Order Total:* ${formatEgpForLang(total, 'en')}`,
+      remainingCod > 0
+        ? `*50% Deposit Due Now:* ${formatEgpForLang(paidNow, 'en')} | *Balance on Delivery:* ${formatEgpForLang(remainingCod, 'en')}`
+        : `*Payment Plan:* Full Payment (${formatEgpForLang(total, 'en')})`,
+      order.transaction_ref ? `*Transfer Reference:* ${order.transaction_ref}` : '',
+      order.phone ? `*Phone:* ${order.phone}` : '',
+      addressLine ? `*Delivery Address:* ${addressLine}` : '',
+      order.notes ? `*Notes:* ${order.notes}` : '',
+      hasCustomFigurine
+        ? `\nI have my clear photo and 10-second voice note ready to share for my custom figurine. Looking forward to your confirmation and payment details. Thank you!`
+        : `\nLooking forward to your confirmation and payment details on WhatsApp. Thank you!`,
+    ];
+    return lines.filter(Boolean).join('\n');
+  }
+
   const itemsText = (order.items || [])
     .map((item) => {
       const variant = item.variant_label ? ` (${item.variant_label})` : '';
@@ -909,12 +954,6 @@ export function buildCheckoutCustomerWhatsAppMessage(order: Order, storeName?: s
   const intro = parsed.hasName
     ? `أهلاً بفريق ${brand}،\n\nأنا ${parsed.fullName}، ولسه عامل طلب جديد برقم *${order.order_number}*.`
     : `أهلاً بفريق ${brand}،\n\nلسه عامل طلب جديد برقم *${order.order_number}*.`;
-
-  const hasCustomFigurine = (order.items || []).some(
-    (item) =>
-      String(item.product_sku || '').toUpperCase().startsWith('2BS-CUST') ||
-      /مجسمك الخاص|custom/i.test(String(item.product_name || ''))
-  );
 
   const lines = [
     intro,
@@ -937,16 +976,26 @@ export function buildCheckoutCustomerWhatsAppMessage(order: Order, storeName?: s
 
 /**
  * Customer-to-Store follow-up message on Order Confirmation or Track Order pages.
- * Uses First Name when available; warm White Egyptian Arabic.
+ * Strictly matches active storefront language (Arabic or English).
  */
 export function buildCustomerFollowUpWhatsAppMessage(
   orderNumber: string,
   customerName?: string | null,
   storeName?: string,
-  context: 'confirmation' | 'tracking' = 'confirmation'
+  context: 'confirmation' | 'tracking' = 'confirmation',
+  lang: 'ar' | 'en' = 'ar'
 ): string {
   const brand = normalizeSpacing(storeName || '2b SAYS') || '2b SAYS';
   const parsed = parseCustomerName(customerName);
+
+  if (lang === 'en') {
+    const nameIntro = parsed.hasName ? ` This is ${parsed.firstName}.` : '';
+    if (context === 'tracking') {
+      return `Hello ${brand} team,${nameIntro} I'd like to check the latest status of my order *${orderNumber}*. Thank you!`;
+    }
+    return `Hello ${brand} team,${nameIntro} I'd like to follow up on my order *${orderNumber}*. Thank you!`;
+  }
+
   const nameIntro = parsed.hasName ? ` أنا ${parsed.firstName}،` : '';
   if (context === 'tracking') {
     return `أهلاً بفريق ${brand}،${nameIntro} كنت حابب أطمّن على آخر تحديث لطلبي رقم *${orderNumber}*. شكراً ليكم.`;

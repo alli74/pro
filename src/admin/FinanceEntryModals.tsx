@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Image as ImageIcon, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { useAdminApi } from './adminApi';
+import { useStore } from '../context/StoreContext';
 import type {
   Expense,
   ExpenseCategory,
@@ -182,7 +183,7 @@ export function ExpenseModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={isAr ? 'إغلاق' : 'Close'}
             className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
@@ -517,7 +518,7 @@ export function IncomeModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={isAr ? 'إغلاق' : 'Close'}
             className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
@@ -745,6 +746,7 @@ export function ReceiptPreviewModal({
   title: string;
   onClose: () => void;
 }) {
+  const { t } = useStore();
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-[1px]"
@@ -762,7 +764,7 @@ export function ReceiptPreviewModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('aria.close')}
             className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:bg-neutral-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />

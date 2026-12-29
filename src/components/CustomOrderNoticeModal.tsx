@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { MessageCircle, Mic, ShieldCheck, Sparkles, X } from 'lucide-react';
-import { TRANSLATIONS, type Lang, type TranslationKey } from '../i18n';
+import { translateStrict, type Lang, type TranslationKey } from '../i18n';
 import type { PaymentPlan } from '../types';
 import { safeExternalHref } from '../utils/urlSafety';
 
@@ -38,7 +38,7 @@ export function CustomOrderNoticeModal({
 
   if (!notice) return null;
 
-  const t = (key: TranslationKey) => TRANSLATIONS[lang][key];
+  const t = (key: TranslationKey) => translateStrict(lang, key);
   const hasAmount = typeof notice.totalAmount === 'number' && notice.totalAmount > 0;
   const isFullPayment = notice.paymentPlan === 'full_100';
   const dueNow = hasAmount

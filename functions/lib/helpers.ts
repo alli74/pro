@@ -275,13 +275,16 @@ function mapProductRow(
   return {
     id: Number(row.id),
     name: String(row.name),
+    name_en: row.name_en ? String(row.name_en) : '',
     slug: String(row.slug),
     sku: String(row.sku),
     category_id: row.category_id !== null && row.category_id !== undefined ? Number(row.category_id) : null,
     category_name: row.category_name ? String(row.category_name) : undefined,
     category_slug: row.category_slug ? String(row.category_slug) : undefined,
     short_description: String(row.short_description || ''),
+    short_description_en: row.short_description_en ? String(row.short_description_en) : '',
     full_description: String(row.full_description || ''),
+    full_description_en: row.full_description_en ? String(row.full_description_en) : '',
     regular_price: Number(row.regular_price),
     sale_price: row.sale_price !== null && row.sale_price !== undefined ? Number(row.sale_price) : null,
     cost_price: Number(row.cost_price || 0),
@@ -297,8 +300,11 @@ function mapProductRow(
     variants,
     specifications,
     dimensions: String(row.dimensions || ''),
+    dimensions_en: row.dimensions_en ? String(row.dimensions_en) : '',
     materials: String(row.materials || ''),
+    materials_en: row.materials_en ? String(row.materials_en) : '',
     care_info: String(row.care_info || ''),
+    care_info_en: row.care_info_en ? String(row.care_info_en) : '',
     tags,
     sales_count: Number(row.sales_count || 0),
     views_count: Number(row.views_count || 0),
@@ -384,7 +390,9 @@ export function hydrateHomepageSection(row: Record<string, unknown>): HomepageSe
     id: Number(row.id),
     section_key: String(row.section_key),
     title: String(row.title || ''),
+    title_en: row.title_en ? String(row.title_en) : '',
     subtitle: String(row.subtitle || ''),
+    subtitle_en: row.subtitle_en ? String(row.subtitle_en) : '',
     content,
     sort_order: Number(row.sort_order || 0),
     is_visible: Number(row.is_visible ?? 1),
@@ -456,7 +464,12 @@ function mapOrderRow(
     tracking_code: String(row.tracking_code || ''),
     tracking_note: String(row.tracking_note || ''),
     pdf_report_url: String(row.pdf_report_url || ''),
-    voice_status: (String(row.voice_status || 'awaiting_audio') as Order['voice_status']),
+    voice_status: (() => {
+      const raw = String(row.voice_status || 'awaiting_audio');
+      if (raw === 'audio_embedded') return 'installed_tested';
+      if (raw === 'not_required') return 'not_needed';
+      return raw as Order['voice_status'];
+    })(),
     voice_note: String(row.voice_note || ''),
     cod_settled: Boolean(Number(row.cod_settled || 0)),
     cod_settled_at: row.cod_settled_at ? String(row.cod_settled_at) : null,

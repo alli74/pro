@@ -20,8 +20,28 @@ export function buildOrderQrPayload(order: Order, _lang: Lang, origin: string): 
  * Complete, neatly structured WhatsApp report containing all customer,
  * order, 50% deposit, and tracking details.
  */
-function formatPaymentMethodAr(method: string): string {
-  switch (String(method || '').toLowerCase()) {
+function formatPaymentMethodLocalized(method: string, lang: Lang): string {
+  const key = String(method || '').toLowerCase();
+  if (lang === 'en') {
+    switch (key) {
+      case 'instapay':
+        return 'InstaPay';
+      case 'whatsapp':
+        return 'WhatsApp Confirmed';
+      case 'cod':
+      case 'cash':
+        return 'Cash on Delivery';
+      case 'vodafone_cash':
+        return 'Vodafone Cash';
+      case 'bank_transfer':
+        return 'Bank Transfer';
+      case 'card':
+        return 'Card Payment';
+      default:
+        return method ? 'Electronic Transfer' : 'Not specified';
+    }
+  }
+  switch (key) {
     case 'instapay':
       return 'إنستاباي';
     case 'whatsapp':
@@ -33,12 +53,14 @@ function formatPaymentMethodAr(method: string): string {
       return 'فودافون كاش';
     case 'bank_transfer':
       return 'تحويل بنكي';
+    case 'card':
+      return 'بطاقة بنكية';
     default:
       return method ? 'تحويل إلكتروني' : 'غير محدد';
   }
 }
 
-export function buildFullWhatsappReportText(order: Order, _lang: Lang, origin: string): string {
+export function buildFullWhatsappReportText(order: Order, lang: Lang, origin: string): string {
   const isFullPayment = order.payment_plan === 'full_100';
   const dueNow =
     typeof order.amount_due_now === 'number' && order.amount_due_now >= 0
@@ -47,11 +69,55 @@ export function buildFullWhatsappReportText(order: Order, _lang: Lang, origin: s
       ? order.total_amount
       : Math.round(order.total_amount * 0.5);
   const remainingAmount = Math.max(0, order.total_amount - dueNow);
-  const gov = getGovernorateLabel(order.governorate, 'ar');
-  const statusLabel = getOrderStatusLabel(order.order_status, 'ar');
-  const paymentLabel = getPaymentStatusLabel(order.payment_status, 'ar');
+  const gov = getGovernorateLabel(order.governorate, lang);
+  const statusLabel = getOrderStatusLabel(order.order_status, lang);
+  const paymentLabel = getPaymentStatusLabel(order.payment_status, lang);
   // Strictly gate tracking link so it is NEVER included before actual shipment with a valid tracking code
   const verifiedTrackUrl = getVerifiedTrackingLink(order, origin);
+
+  if (lang === 'en') {
+    const itemsText = (order.items || [])
+      .map(
+        (item, idx) =>
+          `${idx + 1}. *${item.product_name}*${item.variant_label ? ` (${item.variant_label})` : ''}\n   SKU: ${item.product_sku} | Qty: ${item.quantity} | ${item.line_total.toLocaleString('en-US')} EGP`
+      )
+      .join('\n');
+
+    return [
+      `*2b SAYS Order Summary*`,
+      `--------------------------------`,
+      `*Order Number:* ${order.order_number}`,
+      `*Date:* ${order.created_at.slice(0, 16)}`,
+      `*Status:* ${statusLabel}`,
+      ``,
+      `*Customer & Delivery Details:*`,
+      `- Name: ${order.customer_name}`,
+      `- Phone: ${order.phone}`,
+      `- WhatsApp: ${order.whatsapp || order.phone}`,
+      `- Address: ${order.address}, ${order.city}, ${gov}`,
+      order.notes ? `- Customer Notes: ${order.notes}` : '',
+      ``,
+      `*Items:*`,
+      itemsText,
+      ``,
+      `*Payment & Financial Summary:*`,
+      `- Subtotal: ${order.subtotal.toLocaleString('en-US')} EGP`,
+      order.discount_amount > 0 ? `- Discount (${order.coupon_code || ''}): -${order.discount_amount.toLocaleString('en-US')} EGP` : '',
+      `- Shipping: ${order.shipping_cost === 0 ? 'Free' : `${order.shipping_cost.toLocaleString('en-US')} EGP`}`,
+      `- *Grand Total:* ${order.total_amount.toLocaleString('en-US')} EGP`,
+      isFullPayment
+        ? `- *Payment Plan:* Full Payment = ${dueNow.toLocaleString('en-US')} EGP`
+        : `- *Payment Plan (50% Deposit to Start Production):* ${dueNow.toLocaleString('en-US')} EGP`,
+      `- *Remaining on Delivery:* ${remainingAmount === 0 ? '0 EGP (Paid in Full)' : `${remainingAmount.toLocaleString('en-US')} EGP`}`,
+      `- Payment Method: ${formatPaymentMethodLocalized(order.payment_method, 'en')} (${paymentLabel})`,
+      order.transaction_ref ? `- Transfer Reference: ${order.transaction_ref}` : '',
+      order.shipping_carrier ? `- Carrier: ${order.shipping_carrier}` : '',
+      order.tracking_code ? `- Tracking Number: ${order.tracking_code}` : '',
+      ...(verifiedTrackUrl ? ['', `*Shipment Tracking Link:*`, verifiedTrackUrl] : []),
+    ]
+      .filter((line) => line !== undefined && line !== null && line !== '')
+      .join('\n');
+  }
 
   const itemsText = (order.items || [])
     .map(
@@ -86,7 +152,7 @@ export function buildFullWhatsappReportText(order: Order, _lang: Lang, origin: s
       ? `- *خطة الدفع:* سداد المبلغ بالكامل = ${dueNow.toLocaleString('en-US')} ج.م`
       : `- *خطة الدفع (عربون 50% لبدء التجهيز):* ${dueNow.toLocaleString('en-US')} ج.م`,
     `- *المتبقي عند الاستلام:* ${remainingAmount === 0 ? '0 ج.م (مدفوع بالكامل)' : `${remainingAmount.toLocaleString('en-US')} ج.م`}`,
-    `- طريقة الدفع: ${formatPaymentMethodAr(order.payment_method)} (${paymentLabel})`,
+    `- طريقة الدفع: ${formatPaymentMethodLocalized(order.payment_method, 'ar')} (${paymentLabel})`,
     order.transaction_ref ? `- رقم مرجع التحويل: ${order.transaction_ref}` : '',
     order.shipping_carrier ? `- شركة الشحن: ${order.shipping_carrier}` : '',
     order.tracking_code ? `- رقم البوليصة: ${order.tracking_code}` : '',

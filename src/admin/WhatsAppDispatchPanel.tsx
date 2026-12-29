@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAdminApi } from './adminApi';
 import { useStore } from '../context/StoreContext';
+import { translateServerError } from '../i18n';
 import type { Order, WhatsAppMessageStage } from '../types';
 import {
   buildWhatsAppLink,
@@ -128,7 +129,11 @@ export function WhatsAppDispatchPanel({
           : `WhatsApp message logged & opened (${msg.titleEn}).`
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to dispatch WhatsApp update.', 'error');
+      showToast(
+        translateServerError(err instanceof Error ? err.message : '', lang) ||
+          (isAr ? 'تعذر إرسال تحديث واتساب.' : 'Unable to dispatch WhatsApp update.'),
+        'error'
+      );
     } finally {
       setSendingStage(null);
     }
@@ -142,7 +147,7 @@ export function WhatsAppDispatchPanel({
           <p className="text-xs font-bold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
             <MessageCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
             <span>
-              {isAr ? 'نظام التواصل الذكي عبر واتساب (WhatsApp Automation)' : 'Smart WhatsApp Customer Communication'}
+              {isAr ? 'نظام التواصل الذكي عبر واتساب' : 'Smart WhatsApp Customer Communication'}
             </span>
           </p>
           <p className="text-[11px] text-emerald-900/75 dark:text-emerald-300/80 mt-0.5">
@@ -220,7 +225,7 @@ export function WhatsAppDispatchPanel({
               )}
               <span>{isAr ? item.message.titleAr : item.message.titleEn}</span>
               {item.state === 'ready_tracking_update' && (
-                <span className="px-1 rounded bg-white/20 text-[10px]">+Link</span>
+                <span className="px-1 rounded bg-white/20 text-[10px]">{isAr ? '+رابط' : '+Link'}</span>
               )}
             </button>
           );
@@ -234,8 +239,7 @@ export function WhatsAppDispatchPanel({
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold text-zinc-950 dark:text-white">
-                  {activeStageItem.message.titleEn}
-                  {isAr ? ` (${activeStageItem.message.titleAr})` : ''}
+                  {isAr ? activeStageItem.message.titleAr : activeStageItem.message.titleEn}
                 </span>
                 {activeStageItem.state === 'ready' || activeStageItem.state === 'ready_tracking_update' ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
@@ -302,10 +306,10 @@ export function WhatsAppDispatchPanel({
             </div>
           </div>
 
-          {/* Arabic Message Preview Box */}
+          {/* Message Preview Box */}
           <pre
             dir="rtl"
-            className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 text-right"
+            className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 text-start"
           >
             {activeStageItem.message.body}
           </pre>
@@ -382,10 +386,18 @@ export function WhatsAppDispatchPanel({
                     <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">{log.stage}</span>
                     {log.included_tracking_link && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
-                        {log.tracking_code_at_send ? `+Track (${log.tracking_code_at_send})` : '+Track Link'}
+                        {log.tracking_code_at_send
+                          ? isAr
+                            ? `+تتبع (${log.tracking_code_at_send})`
+                            : `+Track (${log.tracking_code_at_send})`
+                          : isAr
+                          ? '+رابط تتبع'
+                          : '+Track Link'}
                       </span>
                     )}
-                    <span className="text-zinc-500">by {log.actor_name}</span>
+                    <span className="text-zinc-500">
+                      {isAr ? `بواسطة ${log.actor_name}` : `by ${log.actor_name}`}
+                    </span>
                   </div>
                   <span className="font-mono text-zinc-400">{log.sent_at.slice(0, 16).replace('T', ' ')}</span>
                 </div>
