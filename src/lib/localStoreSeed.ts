@@ -39,6 +39,15 @@ export const SAFI_IMAGES = [
   '/src/assets/images/product_safi_06.jpg',
 ] as const;
 
+export const SAMURAI_INCENSE_IMAGES = [
+  '/assets/aistudio/01_Ecom_Hero_15deg_f31e521b.png',
+  '/assets/aistudio/02_Ecom_Front_EyeLevel_17a9d9a7.png',
+  '/assets/aistudio/03_Ecom_Right_15deg_9b9bd648.png',
+  '/assets/aistudio/04_Ecom_Bottom_Logo_2bSAYS_5be46efb.png',
+  '/assets/aistudio/05_Ecom_Detail_Samurai_Armor_043439d9.png',
+  '/assets/aistudio/06_Ecom_Detail_Open_Hilt_244f4764.png',
+] as const;
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
     storeName: '2b SAYS',
@@ -238,6 +247,62 @@ export function createInitialProducts(now: string): Product[] {
       tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
       sales_count: 240,
       views_count: 1450,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 15,
+      name: 'مبخرة الساموراي لعيدان البخور – تصميم ثلاثي الأبعاد أسود مطفي',
+      name_en: 'Samurai Incense Stick Holder – Matte Black 3D Sculpted Ash Catcher',
+      slug: 'samurai-incense-holder',
+      sku: '2BS-INC01',
+      category_id: null,
+      short_description:
+        'مبخرة فنية يابانية ثلاثية الأبعاد لمحارب ساموراي يحمل عود البخور كسيف كاتانا فوق قاعدة بيضاوية ممدودة لالتقاط الرماد بالكامل بتشطيب أسود مطفي أنيق.',
+      short_description_en:
+        'Matte satin black 3D-sculpted Samurai warrior incense holder with an elongated oval ash-catcher tray and open through-hole katana hilt grip.',
+      full_description:
+        'أضف لمسة فنية يابانية فريدة لمكتبك أو منزلك مع مبخرة الساموراي المصممة بدقة عالية. يجسّد التصميم محارب ساموراي في وضعية قتالية يحمل عود البخور وكأنه سيف كاتانا فوق قاعدة بيضاوية ممدودة تلتقط الرماد بالكامل وتحافظ على نظافة المكان. المبخرة مطبوعة كقطعة واحدة متماسكة بالكامل بدون فواصل، ومزودة بفتحة نافذة مفتوحة من الجهتين في مقبض السيف لتثبيت عود البخور بزاوية مثالية وثابتة.\n\nأبرز المميزات:\n• تصميم فني مجسّم بتفاصيل دقيقة لدرع وخوذة الساموراي.\n• قطعة واحدة مدمجة بالكامل لثبات ومتانة عالية.\n• حامل بخور نافذ مفتوح من الجهتين لسهولة تركيب وتنظيف بقايا عود البخور.\n• قاعدة طويلة بحافة مرتفعة لالتقاط الرماد بالكامل ومنع تناثره.\n• تشطيب أسود مطفي/ساتان أنيق يناسب الديكور العصري والمكاتب وغرف المعيشة.',
+      full_description_en:
+        'Elevate your desk or living space with this Samurai Incense Holder. Sculpted with intricate Japanese armor details, the warrior holds your incense stick aloft like a katana blade over a sleek elongated oval ash-catcher tray. Crafted as a solid one-piece design with a clean open through-hole grip for effortless incense mounting and easy cleaning.\n\nKey Highlights:\n• Detailed sculpted Japanese Samurai armor and helmet craftsmanship.\n• Solid one-piece 3D-printed construction for stability and durability.\n• Open through-hole katana hilt grip for effortless incense stick mounting and cleaning.\n• Elongated oval ash-catcher tray with raised rim to keep surfaces completely clean.\n• Sleek Matte Satin Black finish tailored for modern desks, studios, and living spaces.',
+      regular_price: 350,
+      sale_price: null,
+      stock_quantity: 15,
+      low_stock_threshold: 5,
+      status: 'published',
+      is_featured: 0,
+      is_new_arrival: 1,
+      is_best_seller: 0,
+      is_demo: 0,
+      main_image: SAMURAI_INCENSE_IMAGES[0],
+      images: SAMURAI_INCENSE_IMAGES.map((imageUrl, idx) => ({
+        id: 21 + idx,
+        product_id: 15,
+        image_url: imageUrl,
+        sort_order: idx,
+        is_primary: idx === 0 ? 1 : 0,
+      })),
+      variants: [],
+      specifications: [
+        { label: 'الطول', value: '25 سم' },
+        { label: 'العرض', value: '5 سم' },
+        { label: 'الارتفاع الكلي', value: '10.3 سم' },
+        { label: 'ارتفاع حافة القاعدة (وعاء الرماد)', value: '1.2 سم' },
+        { label: 'قطر فتحة عود البخور', value: '2 مم (نافذة من الجهتين بزاوية ميل 10° تقريباً)' },
+        { label: 'اللون والتشطيب', value: 'أسود مطفي / ساتان (Matte Satin Black)' },
+        { label: 'الخامة', value: 'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA)' },
+      ],
+      dimensions: 'الطول: 25 سم × العرض: 5 سم × الارتفاع الكلي: 10.3 سم (ارتفاع حافة القاعدة: 1.2 سم)',
+      dimensions_en: 'Length: 25.0 cm × Width: 5.0 cm × Total Height: 10.3 cm (Tray Rim Height: 1.2 cm)',
+      materials: 'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA) — أسود مطفي / ساتان',
+      materials_en: 'High-Quality 3D Printed PLA — Matte Satin Black Finish',
+      care_info:
+        'تُفرّغ القاعدة من الرماد بعد أن يبرد تمامًا وتُمسح بقطعة قماش جافة أو مبللة خفيفًا. يُحفظ بعيدًا عن اللهب المباشر والحرارة العالية (فوق 45° مئوية).',
+      care_info_en:
+        'Empty cooled ash after use and wipe gently with a soft dry or lightly damp cloth. Keep away from open flames and heat above 45°C to preserve the PLA finish.',
+      tags: ['مبخرة', 'مبخرة ساموراي', 'حامل بخور', 'عيدان بخور', 'ديكور مكتب', 'طباعة ثلاثية الأبعاد', 'أسود مطفي', 'هدية'],
+      sales_count: 0,
+      views_count: 0,
       created_at: now,
       updated_at: now,
     },

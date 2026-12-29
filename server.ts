@@ -218,6 +218,7 @@ interface StoreDatabase {
     bankStatements: Record<string, BankStatementSnapshot>;
     nextJournalSeq?: number;
   };
+  samuraiIncenseSeededV1?: boolean;
 }
 
 function logSecurityAudit(
@@ -1083,6 +1084,41 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
             }
             dirty = true;
           }
+        }
+        if (Array.isArray(parsed.products) && !parsed.samuraiIncenseSeededV1) {
+          if (!parsed.products.some((p) => p.slug === 'samurai-incense-holder')) {
+            const samuraiTemplate = createInitialProducts(nowIso()).find((p) => p.slug === 'samurai-incense-holder');
+            if (samuraiTemplate) {
+              const maxProdId = parsed.products.reduce((m, p) => Math.max(m, Number(p.id || 0)), 0);
+              const maxImgId = parsed.products.reduce(
+                (m, p) => Math.max(m, ...(p.images || []).map((im) => Number(im.id || 0))),
+                0
+              );
+              const newProdId = Math.max(15, Number(parsed.nextIds?.product || 15), maxProdId + 1);
+              let nextImgId = Math.max(21, Number(parsed.nextIds?.productImage || 21), maxImgId + 1);
+              const insertedSamurai: Product = {
+                ...samuraiTemplate,
+                id: newProdId,
+                images: (samuraiTemplate.images || []).map((im) => ({
+                  ...im,
+                  id: nextImgId++,
+                  product_id: newProdId,
+                })),
+              };
+              const flagshipIdx = parsed.products.findIndex((p) => p.slug === 'custom-your-figurine');
+              if (flagshipIdx >= 0) {
+                parsed.products.splice(flagshipIdx + 1, 0, insertedSamurai);
+              } else {
+                parsed.products.unshift(insertedSamurai);
+              }
+              if (parsed.nextIds) {
+                parsed.nextIds.product = Math.max(Number(parsed.nextIds.product || 1), newProdId + 1);
+                parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+              }
+            }
+          }
+          parsed.samuraiIncenseSeededV1 = true;
+          dirty = true;
         }
         if (Array.isArray(parsed.products)) {
           for (const p of parsed.products) {

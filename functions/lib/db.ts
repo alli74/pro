@@ -29,6 +29,15 @@ const SAFI_IMAGES = [
   '/src/assets/images/product_safi_06.jpg',
 ] as const;
 
+const SAMURAI_INCENSE_IMAGES = [
+  '/assets/aistudio/01_Ecom_Hero_15deg_f31e521b.png',
+  '/assets/aistudio/02_Ecom_Front_EyeLevel_17a9d9a7.png',
+  '/assets/aistudio/03_Ecom_Right_15deg_9b9bd648.png',
+  '/assets/aistudio/04_Ecom_Bottom_Logo_2bSAYS_5be46efb.png',
+  '/assets/aistudio/05_Ecom_Detail_Samurai_Armor_043439d9.png',
+  '/assets/aistudio/06_Ecom_Detail_Open_Hilt_244f4764.png',
+] as const;
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
     storeName: '2b SAYS',
@@ -1313,7 +1322,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1364,6 +1373,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('i18n_schema_v1')) {
           await ensureMultilingualSchemaUpgrade(db);
+        }
+        if (!keys.has('samurai_incense_v1')) {
+          await ensureSamuraiIncenseProductV1(db);
         }
         return;
       }
@@ -1772,6 +1784,97 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensureFlagshipCustomFigurineArtV5(db);
   await ensureFlagshipCustomFigurineTransparentV6(db);
   await ensurePlasticBaseCopyV7(db);
+  await ensureSamuraiIncenseProductV1(db);
+}
+
+async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
+  try {
+    const doneFlag = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'samurai_incense_v1'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (doneFlag) return;
+
+    const existing = await db
+      .prepare("SELECT id FROM products WHERE slug = 'samurai-incense-holder'")
+      .first<{ id: number }>()
+      .catch(() => null);
+
+    if (!existing) {
+      const specs = [
+        { label: 'الطول', value: '25 سم' },
+        { label: 'العرض', value: '5 سم' },
+        { label: 'الارتفاع الكلي', value: '10.3 سم' },
+        { label: 'ارتفاع حافة القاعدة (وعاء الرماد)', value: '1.2 سم' },
+        { label: 'قطر فتحة عود البخور', value: '2 مم (نافذة من الجهتين بزاوية ميل 10° تقريباً)' },
+        { label: 'اللون والتشطيب', value: 'أسود مطفي / ساتان (Matte Satin Black)' },
+        { label: 'الخامة', value: 'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA)' },
+      ];
+      const tags = ['مبخرة', 'مبخرة ساموراي', 'حامل بخور', 'عيدان بخور', 'ديكور مكتب', 'طباعة ثلاثية الأبعاد', 'أسود مطفي', 'هدية'];
+      const info = await db
+        .prepare(`
+          INSERT OR IGNORE INTO products (
+            name, name_en, slug, sku, category_id,
+            short_description, short_description_en,
+            full_description, full_description_en,
+            regular_price, sale_price, stock_quantity, low_stock_threshold, status,
+            is_featured, is_new_arrival, is_best_seller, is_demo, main_image,
+            specifications_json, dimensions, dimensions_en,
+            materials, materials_en, care_info, care_info_en,
+            tags_json, sales_count, views_count
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .bind(
+          'مبخرة الساموراي لعيدان البخور – تصميم ثلاثي الأبعاد أسود مطفي',
+          'Samurai Incense Stick Holder – Matte Black 3D Sculpted Ash Catcher',
+          'samurai-incense-holder',
+          '2BS-INC01',
+          null,
+          'مبخرة فنية يابانية ثلاثية الأبعاد لمحارب ساموراي يحمل عود البخور كسيف كاتانا فوق قاعدة بيضاوية ممدودة لالتقاط الرماد بالكامل بتشطيب أسود مطفي أنيق.',
+          'Matte satin black 3D-sculpted Samurai warrior incense holder with an elongated oval ash-catcher tray and open through-hole katana hilt grip.',
+          'أضف لمسة فنية يابانية فريدة لمكتبك أو منزلك مع مبخرة الساموراي المصممة بدقة عالية. يجسّد التصميم محارب ساموراي في وضعية قتالية يحمل عود البخور وكأنه سيف كاتانا فوق قاعدة بيضاوية ممدودة تلتقط الرماد بالكامل وتحافظ على نظافة المكان. المبخرة مطبوعة كقطعة واحدة متماسكة بالكامل بدون فواصل، ومزودة بفتحة نافذة مفتوحة من الجهتين في مقبض السيف لتثبيت عود البخور بزاوية مثالية وثابتة.\n\nأبرز المميزات:\n• تصميم فني مجسّم بتفاصيل دقيقة لدرع وخوذة الساموراي.\n• قطعة واحدة مدمجة بالكامل لثبات ومتانة عالية.\n• حامل بخور نافذ مفتوح من الجهتين لسهولة تركيب وتنظيف بقايا عود البخور.\n• قاعدة طويلة بحافة مرتفعة لالتقاط الرماد بالكامل ومنع تناثره.\n• تشطيب أسود مطفي/ساتان أنيق يناسب الديكور العصري والمكاتب وغرف المعيشة.',
+          'Elevate your desk or living space with this Samurai Incense Holder. Sculpted with intricate Japanese armor details, the warrior holds your incense stick aloft like a katana blade over a sleek elongated oval ash-catcher tray. Crafted as a solid one-piece design with a clean open through-hole grip for effortless incense mounting and easy cleaning.\n\nKey Highlights:\n• Detailed sculpted Japanese Samurai armor and helmet craftsmanship.\n• Solid one-piece 3D-printed construction for stability and durability.\n• Open through-hole katana hilt grip for effortless incense stick mounting and cleaning.\n• Elongated oval ash-catcher tray with raised rim to keep surfaces completely clean.\n• Sleek Matte Satin Black finish tailored for modern desks, studios, and living spaces.',
+          350,
+          null,
+          15,
+          5,
+          'published',
+          0,
+          1,
+          0,
+          0,
+          SAMURAI_INCENSE_IMAGES[0],
+          JSON.stringify(specs),
+          'الطول: 25 سم × العرض: 5 سم × الارتفاع الكلي: 10.3 سم (ارتفاع حافة القاعدة: 1.2 سم)',
+          'Length: 25.0 cm × Width: 5.0 cm × Total Height: 10.3 cm (Tray Rim Height: 1.2 cm)',
+          'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA) — أسود مطفي / ساتان',
+          'High-Quality 3D Printed PLA — Matte Satin Black Finish',
+          'تُفرّغ القاعدة من الرماد بعد أن يبرد تمامًا وتُمسح بقطعة قماش جافة أو مبللة خفيفًا. يُحفظ بعيدًا عن اللهب المباشر والحرارة العالية (فوق 45° مئوية).',
+          'Empty cooled ash after use and wipe gently with a soft dry or lightly damp cloth. Keep away from open flames and heat above 45°C to preserve the PLA finish.',
+          JSON.stringify(tags),
+          0,
+          0
+        )
+        .run();
+
+      if (info.meta.changes) {
+        const productId = Number(info.meta.last_row_id);
+        await db.batch(
+          SAMURAI_INCENSE_IMAGES.map((imgUrl, idx) =>
+            db
+              .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
+              .bind(productId, imgUrl, idx, idx === 0 ? 1 : 0)
+          )
+        );
+      }
+    }
+
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('samurai_incense_v1', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal one-time product seed guard
+  }
 }
 
 async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
