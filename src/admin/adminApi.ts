@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
 import { translateServerError } from '../i18n';
-import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL } from '../lib/localApi';
+import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL, STORE_SYNC_TS_KEY } from '../lib/localApi';
 import {
   canAccessAdminModule,
   hasAnyPermission,
@@ -124,7 +124,7 @@ export function useAdminLiveSync(onRefresh: () => void, intervalMs = 60000) {
     const onFocus = () => trigger(false);
     const onDbUpdated = () => trigger(true);
     const onStorage = (e: StorageEvent) => {
-      if (e.key === DB_STORAGE_KEY) trigger(true);
+      if (e.key === DB_STORAGE_KEY || e.key === STORE_SYNC_TS_KEY) trigger(true);
     };
 
     window.addEventListener('focus', onFocus);

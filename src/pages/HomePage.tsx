@@ -100,15 +100,19 @@ export function HomePage() {
     }
   };
 
-  const flagshipCustomProduct = useMemo(
-    () => products.find((p) => p.slug === 'custom-your-figurine') || null,
+  const publishedProducts = useMemo(
+    () => products.filter((p) => !p.status || p.status === 'published'),
     [products]
   );
 
-  // Curate 3 flagship campaign lookbook pieces for the interactive first-fold switcher
+  const flagshipCustomProduct = useMemo(
+    () => publishedProducts.find((p) => p.slug === 'custom-your-figurine') || null,
+    [publishedProducts]
+  );
+
+  // Curate up to 3 published lookbook pieces for the interactive first-fold switcher
   const heroSlides = useMemo(() => {
     const heroSec = homepageSections.find((s) => s.section_key === 'hero');
-    const defaultBlankHeroImg = FIGURINE_IMAGES.customBlankHero;
     const rawCmsHeroImg =
       typeof heroSec?.content?.imageUrl === 'string' ? heroSec.content.imageUrl.trim() : '';
     const isCustomCmsHero =
@@ -118,18 +122,18 @@ export function HomePage() {
       !rawCmsHeroImg.includes('Glamorous_Arab_Performer_Figurine') &&
       !rawCmsHeroImg.includes('custom_blank_figurine_hero') &&
       !rawCmsHeroImg.includes('custom_figure_obsidian_gold_1797246602906.jpg');
-    const primaryHeroImg = isCustomCmsHero
-      ? rawCmsHeroImg
-      : flagshipCustomProduct?.main_image || defaultBlankHeroImg;
 
-    const figurinePool = products.filter((p) => p.category_slug !== 'keychains');
-    const flagship = flagshipCustomProduct || figurinePool[0];
+    const figurinePool = publishedProducts.filter((p) => p.category_slug !== 'keychains');
+    const fallbackPool = figurinePool.length > 0 ? figurinePool : publishedProducts;
+    const flagship = flagshipCustomProduct || fallbackPool[0] || null;
     const second =
-      figurinePool.find((p) => p.slug === 'tarab-star-edition' && p.id !== flagship?.id) ||
-      figurinePool.find((p) => p.id !== flagship?.id);
+      fallbackPool.find((p) => p.slug === 'tarab-star-edition' && p.id !== flagship?.id) ||
+      fallbackPool.find((p) => p.id !== flagship?.id) ||
+      null;
     const third =
-      figurinePool.find((p) => p.slug === 'kimo-trend' && p.id !== flagship?.id && p.id !== second?.id) ||
-      figurinePool.find((p) => p.id !== flagship?.id && p.id !== second?.id);
+      fallbackPool.find((p) => p.slug === 'kimo-trend' && p.id !== flagship?.id && p.id !== second?.id) ||
+      fallbackPool.find((p) => p.id !== flagship?.id && p.id !== second?.id) ||
+      null;
 
     const list: Array<{
       id: string;
@@ -147,6 +151,10 @@ export function HomePage() {
         flagship.sale_price !== null && flagship.sale_price < flagship.regular_price
           ? flagship.sale_price
           : flagship.regular_price;
+      const primaryHeroImg =
+        isCustomCmsHero && flagship.slug === 'custom-your-figurine'
+          ? rawCmsHeroImg
+          : flagship.main_image || FIGURINE_IMAGES.customBlankHero;
       list.push({
         id: String(flagship.id),
         number: '01',
@@ -162,16 +170,6 @@ export function HomePage() {
         price: Number(flagshipPrice),
         image: primaryHeroImg,
         href: `/product/${encodeURIComponent(flagship.slug)}`,
-      });
-    } else {
-      list.push({
-        id: 'default-01',
-        number: '01',
-        name: lang === 'ar' ? 'مجسمك الخاص بشكلك' : 'Your Custom Figurine',
-        subtitle: lang === 'ar' ? 'نحت يدوي بصورتك وصوتك' : 'Sculpted From Your Photo & Voice',
-        price: 1650,
-        image: primaryHeroImg,
-        href: '/product/custom-your-figurine',
       });
     }
 
@@ -210,9 +208,10 @@ export function HomePage() {
     }
 
     return list;
-  }, [homepageSections, products, flagshipCustomProduct, lang]);
+  }, [homepageSections, publishedProducts, flagshipCustomProduct, lang]);
 
-  const activeSlide = heroSlides[heroSlideIdx] || heroSlides[0];
+  const safeHeroSlideIdx = heroSlideIdx < heroSlides.length ? heroSlideIdx : 0;
+  const activeSlide = heroSlides[safeHeroSlideIdx] || null;
 
   const renderSection = (sec: HomepageSection) => {
     const localized = getLocalizedSectionText(
@@ -262,8 +261,10 @@ export function HomePage() {
                 { silentNotification: true }
               );
               navigate('/checkout?method=whatsapp');
+            } else if (flagshipCustomProduct) {
+              navigate(`/product/${encodeURIComponent(flagshipCustomProduct.slug)}`);
             } else {
-              navigate('/product/custom-your-figurine');
+              navigate('/shop');
             }
           } else if (/^https?:\/\//i.test(primaryLink)) {
             window.location.assign(primaryLink);
@@ -395,7 +396,7 @@ export function HomePage() {
                   </div>
 
                   {/* Interactive Campaign Lookbook Switcher (Tablet md+ & Desktop) */}
-                  {heroSlides.length > 1 && (
+                  {activeSlide && heroSlides.length > 1 && (
                     <div className="hidden md:block pt-4 border-t border-neutral-200/90 max-w-xl">
                       <div className="flex items-center justify-between gap-4 mb-2.5">
                         <span
@@ -419,7 +420,7 @@ export function HomePage() {
 
                       <div className="grid grid-cols-3 gap-3 lg:gap-4">
                         {heroSlides.map((slide, idx) => {
-                          const isCurrent = idx === heroSlideIdx;
+                          const isCurrent = idx === safeHeroSlideIdx;
                           return (
                             <button
                               key={slide.id}
@@ -464,24 +465,34 @@ export function HomePage() {
                 <div className="sm:col-span-5 lg:col-span-6 flex flex-col items-center justify-center">
                   <div className="relative w-full max-w-[290px] sm:max-w-[360px] lg:max-w-[520px] h-[clamp(235px,36dvh,310px)] sm:h-[clamp(350px,46dvh,450px)] lg:h-[clamp(440px,56vh,560px)] flex flex-col items-center justify-center">
                     <HeroFigurine3D
-                      key={activeSlide.id}
-                      imageSrc={activeSlide.image}
+                      key={activeSlide ? activeSlide.id : 'studio-hero-fallback'}
+                      imageSrc={activeSlide ? activeSlide.image : FIGURINE_IMAGES.customBlankHero}
                       alt={
-                        lang === 'ar'
-                          ? `${activeSlide.name}، مجسم 2b SAYS على قاعدة صوتية بلاستيكية`
-                          : `${activeSlide.name}, 2b SAYS figurine on plastic speaker base`
+                        activeSlide
+                          ? lang === 'ar'
+                            ? `${activeSlide.name}، مجسم 2b SAYS على قاعدة صوتية بلاستيكية`
+                            : `${activeSlide.name}, 2b SAYS figurine on plastic speaker base`
+                          : lang === 'ar'
+                          ? 'مجسم 2b SAYS على قاعدة صوتية بلاستيكية'
+                          : '2b SAYS figurine on plastic speaker base'
                       }
-                      ariaLabel={activeSlide.subtitle}
+                      ariaLabel={
+                        activeSlide
+                          ? activeSlide.subtitle
+                          : lang === 'ar'
+                          ? 'استوديو 2b SAYS للتصميم الخاص'
+                          : '2b SAYS Custom Studio'
+                      }
                       lang={lang}
-                      onActivate={() => navigate(activeSlide.href)}
+                      onActivate={() => navigate(activeSlide ? activeSlide.href : '/shop')}
                     />
                   </div>
 
                   {/* Mobile & Small-Tablet Studio Piece Switcher */}
-                  {heroSlides.length > 1 && (
+                  {activeSlide && heroSlides.length > 1 && (
                     <div className="md:hidden w-full mt-2 pt-2.5 border-t border-neutral-200/80 grid grid-cols-3 gap-2">
                       {heroSlides.map((slide, idx) => {
-                        const isCurrent = idx === heroSlideIdx;
+                        const isCurrent = idx === safeHeroSlideIdx;
                         return (
                           <button
                             key={slide.id}
@@ -577,7 +588,7 @@ export function HomePage() {
               <div className="mt-6 sm:mt-9 lg:mt-10 pt-4 sm:pt-5 border-t border-neutral-200/90 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
                 <div className="flex flex-wrap items-center gap-x-3.5 sm:gap-x-4 gap-y-1.5 text-[11px] sm:text-xs text-neutral-500">
                   <span className="font-mono text-[#111111] font-medium tabular-nums">
-                    {products.length} {lang === 'ar' ? 'تصميم جاهز' : 'READY DESIGNS'}
+                    {publishedProducts.length} {lang === 'ar' ? 'تصميم جاهز' : 'READY DESIGNS'}
                   </span>
                   <span className="w-px h-3 bg-neutral-300" aria-hidden="true" />
                   <span>
@@ -795,7 +806,7 @@ export function HomePage() {
       }
 
       case 'new_arrivals': {
-        const items = [...products]
+        const items = [...publishedProducts]
           .filter((p) => p.is_new_arrival)
           .sort((a, b) => (a.slug === 'custom-your-figurine' ? -1 : b.slug === 'custom-your-figurine' ? 1 : 0))
           .slice(0, Number(content.maxItems || 4));
@@ -927,7 +938,7 @@ export function HomePage() {
 
       case 'keychains_collection': {
         const keychainsCat = categories.find((c) => c.slug === 'keychains');
-        const items = products
+        const items = publishedProducts
           .filter(
             (p) =>
               p.category_slug === 'keychains' ||
@@ -985,7 +996,7 @@ export function HomePage() {
       }
 
       case 'best_sellers': {
-        const items = [...products]
+        const items = [...publishedProducts]
           .filter((p) => p.is_best_seller)
           .sort((a, b) => (a.slug === 'custom-your-figurine' ? -1 : b.slug === 'custom-your-figurine' ? 1 : 0))
           .slice(0, Number(content.maxItems || 4));
@@ -1034,7 +1045,7 @@ export function HomePage() {
       }
 
       case 'featured_products': {
-        const items = [...products]
+        const items = [...publishedProducts]
           .filter((p) => p.is_featured)
           .sort((a, b) => (a.slug === 'custom-your-figurine' ? -1 : b.slug === 'custom-your-figurine' ? 1 : 0))
           .slice(0, Number(content.maxItems || 4));

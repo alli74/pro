@@ -720,16 +720,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       );
     }
 
-    // Edge-cache short-circuit for public read-only storefront endpoints (0 D1 reads on HIT!)
+    // Edge-cache short-circuit only for static CMS pages; product catalog endpoints stay live (no-store)
+    // so hiding/publishing/editing products in Admin reflects on the homepage immediately across all PoPs.
     const bypassEdgeCache = urlObj.searchParams.has('_ts');
     const isCacheablePublicGet =
       method === 'GET' &&
       !bypassEdgeCache &&
-      !pathname.endsWith('/reviews') &&
-      (pathname === '/api/store/bootstrap' ||
-        pathname === '/api/store/products' ||
-        pathname.startsWith('/api/store/products/') ||
-        pathname.startsWith('/api/store/pages/'));
+      pathname.startsWith('/api/store/pages/');
 
     if (isCacheablePublicGet) {
       const cached = await getEdgeCachedResponse(urlObj.toString());
@@ -778,7 +775,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         (p) => stripPublicCost(p as unknown as Record<string, unknown>)
       );
 
-      const response = jsonResponse(
+      return jsonResponse(
         {
           settings,
           categories: categoriesRes.results || [],
@@ -787,12 +784,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           cmsPages: cmsRes.results || [],
         },
         200,
-        bypassEdgeCache ? { 'Cache-Control': 'no-store' } : PUBLIC_API_CACHE_HEADERS
+        { 'Cache-Control': 'no-store' }
       );
-      if (!bypassEdgeCache) {
-        putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
-      }
-      return response;
     }
 
     if (method === 'GET' && pathname === '/api/store/products') {
@@ -861,9 +854,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         const { cost_price: _hiddenCost, ...pub } = p as unknown as Record<string, unknown>;
         return pub;
       });
-      const response = jsonResponse(hydrated, 200, PUBLIC_API_CACHE_HEADERS);
-      putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
-      return response;
+      return jsonResponse(hydrated, 200, { 'Cache-Control': 'no-store' });
     }
 
     const productReviewsMatch = pathname.match(/^\/api\/store\/products\/([^/]+)\/reviews$/);
@@ -1056,16 +1047,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const related = (await hydrateProducts(db, relatedRes.results || [])).map((p) =>
         stripPublicCost(p as unknown as Record<string, unknown>)
       );
-      const response = jsonResponse(
+      return jsonResponse(
         {
           product: stripPublicCost(product as unknown as Record<string, unknown>),
           related,
         },
         200,
-        bypassEdgeCache ? { 'Cache-Control': 'no-store' } : PUBLIC_API_CACHE_HEADERS
+        { 'Cache-Control': 'no-store' }
       );
-      if (!bypassEdgeCache) putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
-      return response;
     }
 
     if (method === 'GET' && pathname.startsWith('/api/store/pages/')) {

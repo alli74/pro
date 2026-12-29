@@ -10,7 +10,7 @@ import { getKeywordSuggestions, getProductSuggestions, scoreProductMatch } from 
 import type { Product } from '../types';
 
 export function ShopPage() {
-  const { categories, products: allProducts, route, navigate, lang, t } = useStore();
+  const { categories, products: allProducts, loading: storeLoading, storeVersion, route, navigate, lang, t } = useStore();
 
   const searchParams = new URLSearchParams(route.split('?')[1] || '');
 
@@ -64,14 +64,20 @@ export function ShopPage() {
     };
   }, [mobileFiltersOpen]);
 
-  // Only query the backend if StoreContext bootstrap has no products yet.
+  // Only query the backend if StoreContext bootstrap has not loaded yet.
   useEffect(() => {
-    if (allProducts.length > 0) return;
+    if (!storeLoading || allProducts.length > 0) {
+      setFallbackItems([]);
+      return;
+    }
     const controller = new AbortController();
     const load = async () => {
       setFetchingFallback(true);
       try {
-        const res = await apiFetch('/api/store/products', { signal: controller.signal });
+        const res = await apiFetch(`/api/store/products?_ts=${Date.now()}`, {
+          signal: controller.signal,
+          cache: 'no-store',
+        });
         if (res.ok) {
           setFallbackItems(await res.json());
         }
@@ -83,9 +89,9 @@ export function ShopPage() {
     };
     load();
     return () => controller.abort();
-  }, [allProducts.length]);
+  }, [allProducts.length, storeLoading, storeVersion]);
 
-  const baseCatalog = allProducts.length > 0 ? allProducts : fallbackItems;
+  const baseCatalog = !storeLoading || allProducts.length > 0 ? allProducts : fallbackItems;
 
   const items = useMemo(() => {
     const min = minPrice.trim() !== '' && !Number.isNaN(Number(minPrice)) ? Number(minPrice) : null;

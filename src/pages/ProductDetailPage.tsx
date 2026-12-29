@@ -76,10 +76,16 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       setLoading(true);
       setNotFound(false);
       try {
-        const cacheBust = storeVersion > 1 ? `?_ts=${storeVersion}` : '';
-        const res = await apiFetch(`/api/store/products/${encodeURIComponent(slug)}${cacheBust}`);
+        const cacheBust = `?_ts=${Date.now()}`;
+        const res = await apiFetch(`/api/store/products/${encodeURIComponent(slug)}${cacheBust}`, {
+          cache: 'no-store',
+        });
         if (!res.ok) {
-          if (active) setNotFound(true);
+          if (active) {
+            setFetchedProduct(null);
+            setFetchedRelated([]);
+            setNotFound(true);
+          }
           return;
         }
         const data = await res.json();
@@ -91,7 +97,11 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           setSelectedVariantIdx(0);
         }
       } catch {
-        if (active) setNotFound(true);
+        if (active) {
+          setFetchedProduct(null);
+          setFetchedRelated([]);
+          setNotFound(true);
+        }
       } finally {
         if (active) setLoading(false);
       }

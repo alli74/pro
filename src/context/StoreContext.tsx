@@ -6,7 +6,7 @@ import {
   type Lang,
   type TranslationKey,
 } from '../i18n';
-import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL } from '../lib/localApi';
+import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL, STORE_SYNC_TS_KEY } from '../lib/localApi';
 import type {
   AdminRole,
   CartItem,
@@ -230,10 +230,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const bootstrapUrl = forceFresh
         ? `/api/store/bootstrap?_ts=${Date.now()}`
         : '/api/store/bootstrap';
-      const res = await apiFetch(bootstrapUrl);
+      const res = await apiFetch(bootstrapUrl, { cache: 'no-store' });
       if (!res.ok) throw new Error('Failed to load storefront data.');
       const data = await res.json();
-      const freshProducts: Product[] = data.products || [];
+      const freshProducts: Product[] = (Array.isArray(data.products) ? data.products : []).filter(
+        (p: Product) => !p.status || p.status === 'published'
+      );
       setSettings(data.settings);
       setCategories(data.categories || []);
       setHomepageSections(data.homepageSections || []);
@@ -321,13 +323,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [lang]);
 
   useEffect(() => {
-    refreshStore();
+    void refreshStore(true);
   }, [refreshStore]);
 
-  // Live sync storefront whenever admin writes in this tab or another browser tab
+  // Live sync storefront whenever admin writes in this tab or another browser tab,
+  // or when the user switches back to the storefront tab.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const scheduleRefresh = (forceFresh = false) => {
+    let lastFocusRefresh = 0;
+    const scheduleRefresh = (forceFresh = true) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         void refreshStore(forceFresh);
@@ -335,22 +339,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === DB_STORAGE_KEY) {
+      if (e.key === DB_STORAGE_KEY || e.key === STORE_SYNC_TS_KEY) {
         scheduleRefresh(true);
       }
     };
     const onDbUpdated = () => {
       scheduleRefresh(true);
     };
+    const refreshOnReturn = () => {
+      if (typeof window === 'undefined') return;
+      if (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/')) return;
+      const now = Date.now();
+      if (now - lastFocusRefresh < 1500) return;
+      lastFocusRefresh = now;
+      scheduleRefresh(true);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshOnReturn();
+      }
+    };
 
     window.addEventListener('storage', onStorage);
     window.addEventListener('bimmypo:db-updated', onDbUpdated);
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         channel = new BroadcastChannel(STORE_SYNC_CHANNEL);
-        channel.onmessage = () => scheduleRefresh();
+        channel.onmessage = () => scheduleRefresh(true);
       } catch {
         channel = null;
       }
@@ -360,9 +379,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (timer) clearTimeout(timer);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('bimmypo:db-updated', onDbUpdated);
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       channel?.close();
     };
   }, [refreshStore]);
+
+  // Force-refresh storefront whenever navigating away from /admin back to storefront routes (including Back button)
+  const prevWasAdminRef = React.useRef<boolean>(
+    typeof window !== 'undefined' &&
+      (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/'))
+  );
+  useEffect(() => {
+    const cleanPath = route.split('?')[0] || '/';
+    const isAdminRoute = cleanPath === '/admin' || cleanPath.startsWith('/admin/');
+    if (prevWasAdminRef.current && !isAdminRoute) {
+      void refreshStore(true);
+    }
+    prevWasAdminRef.current = isAdminRoute;
+  }, [route, refreshStore]);
 
   useEffect(() => {
     const onPopState = () => {

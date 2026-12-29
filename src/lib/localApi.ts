@@ -61,6 +61,7 @@ import { normalizeSocialUrl } from '../utils/urlSafety';
 
 export const DB_STORAGE_KEY = '13playx_local_db_v1';
 export const STORE_SYNC_CHANNEL = 'bimmypo_store_sync_v1';
+export const STORE_SYNC_TS_KEY = 'bimmypo_store_sync_ts_v1';
 const PDF_IDB_NAME = '13playx_local_pdfs_v1';
 const PDF_IDB_STORE = 'pdfs';
 
@@ -204,17 +205,23 @@ const memoryPdfBlobs = new Map<string, Blob>();
 let memoryDbFallback: LocalDatabase | null = null;
 let storageWriteFailed = false;
 
-function broadcastDbChange(): void {
+export function broadcastDbChange(): void {
   if (typeof window === 'undefined') return;
+  const ts = String(Date.now());
   try {
     window.dispatchEvent(new CustomEvent('bimmypo:db-updated'));
   } catch {
     // ignore
   }
   try {
+    localStorage.setItem(STORE_SYNC_TS_KEY, ts);
+  } catch {
+    // ignore storage restrictions
+  }
+  try {
     if (typeof BroadcastChannel !== 'undefined') {
       const ch = new BroadcastChannel(STORE_SYNC_CHANNEL);
-      ch.postMessage({ type: 'db-updated', ts: Date.now() });
+      ch.postMessage({ type: 'db-updated', ts: Number(ts) });
       ch.close();
     }
   } catch {
