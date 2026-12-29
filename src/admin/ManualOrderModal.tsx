@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext';
 import { useAdminApi } from './adminApi';
 import { PAYMENT_METHOD_OPTIONS } from '../components/OrderReportSheet';
 import { getGovernorateLabel, getOrderStatusLabel, getPaymentStatusLabel, translateServerError } from '../i18n';
+import { getDefaultVoiceStatusForItems, orderHasVoiceProduct } from '../utils/productVoice';
 import type { Order, OrderSource, OrderStatus, PaymentPlan, PaymentStatus, Product, VoiceStatus } from '../types';
 
 interface DraftLineItem {
@@ -109,12 +110,15 @@ export function ManualOrderModal({
   const [orderStatus, setOrderStatus] = useState<OrderStatus>('processing');
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>('deposit_50');
   const [customPaidNow, setCustomPaidNow] = useState<string>('');
-  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('awaiting_audio');
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>(() =>
+    getDefaultVoiceStatusForItems(items, catalogProducts)
+  );
   const [voiceNote, setVoiceNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const wasOpenRef = useRef(false);
   const autoSeededRef = useRef(false);
+  const voiceTouchedRef = useRef(false);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -137,7 +141,12 @@ export function ManualOrderModal({
       setOrderStatus('processing');
       setPaymentPlan('deposit_50');
       setCustomPaidNow('');
-      setVoiceStatus('awaiting_audio');
+      voiceTouchedRef.current = false;
+      setVoiceStatus(
+        firstProd
+          ? getDefaultVoiceStatusForItems([{ product_id: firstProd.id, product_sku: firstProd.sku, product_name: firstProd.name }], catalogProducts)
+          : 'not_needed'
+      );
       setVoiceNote('');
       setSelectedProdId(firstProd ? String(firstProd.id) : '');
       setItems(
@@ -182,6 +191,18 @@ export function ManualOrderModal({
       ]);
     }
   }, [open, catalogProducts, selectedProdId, items.length]);
+
+  const orderHasVoiceItems = useMemo(
+    () => orderHasVoiceProduct(items, catalogProducts),
+    [items, catalogProducts]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    if (!voiceTouchedRef.current) {
+      setVoiceStatus(orderHasVoiceItems ? 'awaiting_audio' : 'not_needed');
+    }
+  }, [open, orderHasVoiceItems]);
 
   if (!open) return null;
 
@@ -643,7 +664,10 @@ export function ManualOrderModal({
               <label className="block font-bold text-neutral-700 mb-1">{isAr ? 'حالة الصوت المخصص 🎙️' : 'Custom Voice Status 🎙️'}</label>
               <select
                 value={voiceStatus}
-                onChange={(e) => setVoiceStatus(e.target.value as VoiceStatus)}
+                onChange={(e) => {
+                  voiceTouchedRef.current = true;
+                  setVoiceStatus(e.target.value as VoiceStatus);
+                }}
                 className="w-full h-9 px-2.5 rounded-lg border border-neutral-300 bg-white"
               >
                 {VOICE_OPTIONS.map((v) => (
@@ -652,6 +676,13 @@ export function ManualOrderModal({
                   </option>
                 ))}
               </select>
+              {!orderHasVoiceItems && (
+                <p className="text-[11px] text-neutral-500 mt-1">
+                  {isAr
+                    ? 'الإكسسوارات والميداليات بدون صوت مخصص (الصوت للشخصيات فقط).'
+                    : 'Accessories and keychains do not have custom voice (characters only).'}
+                </p>
+              )}
             </div>
             <div>
               <label className="block font-bold text-neutral-700 mb-1">{isAr ? 'ملاحظة الصوت' : 'Voice Note'}</label>
@@ -659,8 +690,17 @@ export function ManualOrderModal({
                 type="text"
                 value={voiceNote}
                 onChange={(e) => setVoiceNote(e.target.value)}
-                placeholder={isAr ? 'رسالة عيد ميلاد (10 ثواني فقط)...' : 'Birthday voice note (10s max)...'}
-                className="w-full h-9 px-3 rounded-lg border border-neutral-300"
+                disabled={!orderHasVoiceItems && voiceStatus === 'not_needed'}
+                placeholder={
+                  orderHasVoiceItems
+                    ? isAr
+                      ? 'رسالة عيد ميلاد (10 ثواني فقط)...'
+                      : 'Birthday voice note (10s max)...'
+                    : isAr
+                    ? 'غير متاح للإكسسوارات والميداليات'
+                    : 'Not applicable for accessories & keychains'
+                }
+                className="w-full h-9 px-3 rounded-lg border border-neutral-300 disabled:bg-neutral-100 disabled:text-neutral-400"
               />
             </div>
           </div>

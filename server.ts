@@ -29,6 +29,7 @@ import {
   LIFECYCLE_STAGE_RANK,
   type LifecycleStageKey,
 } from './src/utils/whatsappMessaging.ts';
+import { getDefaultVoiceStatusForItems, isVoiceEnabledProduct } from './src/utils/productVoice.ts';
 import {
   ALL_PERMISSION_KEYS,
   BUILTIN_ROLE_PRESETS,
@@ -2528,6 +2529,18 @@ async function startServer() {
       const orderStatus: OrderStatus = 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
       const orderId = db.nextIds.order++;
+      const categoryById = new Map(db.categories.map((c) => [c.id, c]));
+      const hasVoiceItem = resolvedItems.some((item) => {
+        const prod = db.products.find((p) => p.id === item.productId);
+        if (!prod) return false;
+        const cat = prod.category_id ? categoryById.get(prod.category_id) : undefined;
+        return isVoiceEnabledProduct({
+          ...prod,
+          category_slug: cat?.slug || null,
+          category_name: cat?.name || null,
+        });
+      });
+      const autoVoiceStatus: VoiceStatus = hasVoiceItem ? 'awaiting_audio' : 'not_needed';
 
       const orderItems: OrderItem[] = [];
       for (const item of resolvedItems) {
@@ -2620,6 +2633,8 @@ async function startServer() {
         shipping_carrier: '',
         tracking_code: '',
         tracking_note: '',
+        voice_status: autoVoiceStatus,
+        voice_note: '',
         pdf_report_url: '',
         cod_settled: false,
         cod_settled_at: null,
@@ -4149,8 +4164,14 @@ async function startServer() {
     const paymentStatus: PaymentStatus = ALLOWED_PAYMENT_STATUSES.includes(rawPaymentStatus) ? rawPaymentStatus : 'pending';
     const rawOrderStatus = String(b.order_status || 'new') as OrderStatus;
     const orderStatus: OrderStatus = ALLOWED_ORDER_STATUSES.includes(rawOrderStatus) ? rawOrderStatus : 'new';
-    const rawVoiceStatus = String(b.voice_status || 'awaiting_audio') as VoiceStatus;
-    const voiceStatus: VoiceStatus = ALLOWED_VOICE_STATUSES.includes(rawVoiceStatus) ? rawVoiceStatus : 'awaiting_audio';
+    const categoryById = new Map(db.categories.map((c) => [c.id, c]));
+    const enrichedCatalog = db.products.map((p) => {
+      const cat = p.category_id ? categoryById.get(p.category_id) : undefined;
+      return { ...p, category_slug: cat?.slug || null, category_name: cat?.name || null };
+    });
+    const defaultVoiceStatus: VoiceStatus = getDefaultVoiceStatusForItems(orderItems, enrichedCatalog);
+    const rawVoiceStatus = String(b.voice_status || defaultVoiceStatus) as VoiceStatus;
+    const voiceStatus: VoiceStatus = ALLOWED_VOICE_STATUSES.includes(rawVoiceStatus) ? rawVoiceStatus : defaultVoiceStatus;
     const voiceNote = String(b.voice_note || '').trim();
     const rawOrderSource = String(b.order_source || 'whatsapp') as OrderSource;
     const orderSource: OrderSource = ALLOWED_ORDER_SOURCES.includes(rawOrderSource) ? rawOrderSource : 'whatsapp';

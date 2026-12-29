@@ -5,6 +5,7 @@ import { useStore } from '../context/StoreContext';
 import { getGovernorateLabel, getOrderStatusLabel } from '../i18n';
 import { formatOrderPaymentMethod } from '../components/OrderReportSheet';
 import { buildCustomerFollowUpWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
+import { orderHasVoiceProduct } from '../utils/productVoice';
 
 export function OrderConfirmationPage({
   order,
@@ -15,8 +16,13 @@ export function OrderConfirmationPage({
   whatsappUrl?: string;
   orderNumber: string;
 }) {
-  const { navigate, settings, lang, t, openWhatsappNotice } = useStore();
+  const { navigate, products, settings, lang, t, openWhatsappNotice } = useStore();
   const whatsappClean = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
+  const orderHasVoice = order
+    ? order.voice_status
+      ? order.voice_status !== 'not_needed'
+      : orderHasVoiceProduct(order.items || [], products)
+    : false;
 
   const followUpText = buildCustomerFollowUpWhatsAppMessage(
     order?.order_number || orderNumber,
@@ -155,10 +161,18 @@ export function OrderConfirmationPage({
 
             <div className="p-5 bg-[#F7F8FA] border border-neutral-200 text-[#111111] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <Mic className="w-4 h-4 text-[var(--brand-accent)] mt-0.5 shrink-0" strokeWidth={1.6} />
+                {orderHasVoice ? (
+                  <Mic className="w-4 h-4 text-[var(--brand-accent)] mt-0.5 shrink-0" strokeWidth={1.6} />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-[var(--brand-accent)] mt-0.5 shrink-0" strokeWidth={1.6} />
+                )}
                 <div>
-                  <p className="text-sm font-semibold text-[#111111]">{t('checkoutDepositTitle')}</p>
-                  <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">{t('checkoutDepositSub')}</p>
+                  <p className="text-sm font-semibold text-[#111111]">
+                    {orderHasVoice ? t('checkoutDepositTitle') : t('checkoutDepositTitleNoVoice')}
+                  </p>
+                  <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">
+                    {orderHasVoice ? t('checkoutDepositSub') : t('checkoutDepositSubNoVoice')}
+                  </p>
                 </div>
               </div>
               <div className="text-start sm:text-end shrink-0 tabular-nums px-4 py-2.5 bg-white border border-neutral-200">
@@ -195,7 +209,14 @@ export function OrderConfirmationPage({
           ) : (
             <button
               type="button"
-              onClick={() => openWhatsappNotice({ url: fallbackWaUrl, totalAmount: order?.total_amount })}
+              onClick={() =>
+                openWhatsappNotice({
+                  url: fallbackWaUrl,
+                  totalAmount: order?.total_amount,
+                  paymentPlan: order?.payment_plan,
+                  hasVoiceProduct: orderHasVoice,
+                })
+              }
               className={`w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-none bg-[#111111] hover:bg-[var(--brand-accent)] font-semibold text-white transition-colors cursor-pointer ${
                 lang === 'ar' ? 'text-sm' : 'text-xs uppercase tracking-[0.14em]'
               }`}

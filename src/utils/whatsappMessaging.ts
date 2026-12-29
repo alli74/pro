@@ -1,4 +1,5 @@
 import type { Order, OrderStatus, WhatsAppMessageLog, WhatsAppMessageStage } from '../types';
+import { orderHasVoiceProduct } from './productVoice';
 
 export interface ParsedCustomerName {
   fullName: string;
@@ -847,7 +848,7 @@ export function evaluateOrderWhatsAppState(
     order.order_status
   );
 
-  if (order.voice_status === 'awaiting_audio' && isPreShip) {
+  if (order.voice_status === 'awaiting_audio' && isPreShip && orderHasVoiceProduct(order.items || [])) {
     const voiceLogs = logs.filter((l) => l.stage === 'voice_request');
     utilities.push({
       stage: 'voice_request',

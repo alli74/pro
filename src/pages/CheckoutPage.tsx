@@ -5,11 +5,13 @@ import { apiFetch } from '../lib/localApi';
 import { MatchedProductThumb } from '../components/MatchedProductThumb';
 import { getGovernorateLabel, translateServerError } from '../i18n';
 import { buildCheckoutCustomerWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
+import { orderHasVoiceProduct } from '../utils/productVoice';
 import { safeImageSrc } from '../utils/urlSafety';
 import type { Order, PaymentPlan } from '../types';
 
 export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order, whatsappUrl?: string) => void }) {
-  const { cart, cartSubtotal, settings, clearCart, refreshStore, showToast, navigate, lang, t, openWhatsappNotice } = useStore();
+  const { cart, products, cartSubtotal, settings, clearCart, refreshStore, showToast, navigate, lang, t, openWhatsappNotice } = useStore();
+  const cartHasVoiceProduct = useMemo(() => orderHasVoiceProduct(cart, products), [cart, products]);
 
   const governorates = useMemo(() => {
     const rates = settings?.shipping.governorateRates || { Cairo: 97, Giza: 97, Alexandria: 102 };
@@ -248,6 +250,7 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
     openWhatsappNotice({
       totalAmount: grandTotal,
       paymentPlan,
+      hasVoiceProduct: cartHasVoiceProduct,
       confirmLabel: t('customNoticeConfirmOrder'),
       onConfirm: () => {
         void submitOrder();
@@ -617,13 +620,21 @@ export function CheckoutPage({ onOrderCreated }: { onOrderCreated: (order: Order
             </div>
           </div>
 
-          {/* Custom Voice & 50% Deposit Note */}
+          {/* Deposit & Voice Eligibility Note */}
           <div className="p-4 rounded-none bg-white border border-neutral-200 space-y-3">
             <div className="flex items-start gap-2.5">
-              <Mic className="w-4 h-4 text-[var(--brand-accent)] shrink-0 mt-0.5" strokeWidth={1.6} />
+              {cartHasVoiceProduct ? (
+                <Mic className="w-4 h-4 text-[var(--brand-accent)] shrink-0 mt-0.5" strokeWidth={1.6} />
+              ) : (
+                <ShieldCheck className="w-4 h-4 text-[var(--brand-accent)] shrink-0 mt-0.5" strokeWidth={1.6} />
+              )}
               <div>
-                <p className="text-xs font-semibold text-[#111111]">{t('checkoutDepositTitle')}</p>
-                <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">{t('checkoutDepositSub')}</p>
+                <p className="text-xs font-semibold text-[#111111]">
+                  {cartHasVoiceProduct ? t('checkoutDepositTitle') : t('checkoutDepositTitleNoVoice')}
+                </p>
+                <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
+                  {cartHasVoiceProduct ? t('checkoutDepositSub') : t('checkoutDepositSubNoVoice')}
+                </p>
               </div>
             </div>
             <div className="pt-3 border-t border-neutral-200 grid grid-cols-2 gap-3 text-xs tabular-nums">

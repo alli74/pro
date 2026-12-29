@@ -10,6 +10,7 @@ import type { ProductReview, ProductReviewsResponse } from '../types';
 interface ProductReviewsSectionProps {
   productSlug: string;
   productName: string;
+  supportsVoice?: boolean;
   onSummaryChange?: (summary: { averageRating: number; totalReviews: number }) => void;
 }
 
@@ -99,6 +100,7 @@ export function StarDisplay({
 export function ProductReviewsSection({
   productSlug,
   productName,
+  supportsVoice = true,
   onSummaryChange,
 }: ProductReviewsSectionProps) {
   const { lang } = useStore();
@@ -650,7 +652,9 @@ export function ProductReviewsSection({
                     }}
                     placeholder={
                       isAr
-                        ? 'شاركنا رأيك في الخامة، التفاصيل، الصوت، وتجربة التوصيل...'
+                        ? supportsVoice
+                          ? 'شاركنا رأيك في الخامة، التفاصيل، الصوت، وتجربة التوصيل...'
+                          : 'شاركنا رأيك في الخامة، التفاصيل، التشطيب، وتجربة التوصيل...'
                         : 'Tell others about the craftsmanship, details, and your overall experience...'
                     }
                     className="w-full p-3.5 rounded-none border border-neutral-300 bg-white text-base sm:text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:border-[#111111] transition-colors resize-none"

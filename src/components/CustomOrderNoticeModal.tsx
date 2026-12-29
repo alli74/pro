@@ -10,6 +10,7 @@ export interface CustomOrderNoticeState {
   paymentPlan?: PaymentPlan;
   productName?: string;
   confirmLabel?: string;
+  hasVoiceProduct?: boolean;
   onConfirm?: () => void;
 }
 
@@ -39,6 +40,7 @@ export function CustomOrderNoticeModal({
   if (!notice) return null;
 
   const t = (key: TranslationKey) => translateStrict(lang, key);
+  const showVoiceCopy = notice.hasVoiceProduct !== false;
   const hasAmount = typeof notice.totalAmount === 'number' && notice.totalAmount > 0;
   const isFullPayment = notice.paymentPlan === 'full_100';
   const dueNow = hasAmount
@@ -73,11 +75,15 @@ export function CustomOrderNoticeModal({
 
           <div className="flex items-center gap-3 sm:gap-3.5 pe-11">
             <div className="w-10 h-10 rounded-none bg-[#111111] flex items-center justify-center text-white shrink-0">
-              <Mic className="w-4 h-4" strokeWidth={1.6} />
+              {showVoiceCopy ? (
+                <Mic className="w-4 h-4" strokeWidth={1.6} />
+              ) : (
+                <Sparkles className="w-4 h-4" strokeWidth={1.6} />
+              )}
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
-                {t('customNoticeKicker')}
+                {showVoiceCopy ? t('customNoticeKicker') : t('customNoticeKickerAccessory')}
               </p>
               <h2 id="custom-order-notice-title" className="font-display text-base sm:text-xl font-semibold text-[#111111] mt-0.5 leading-snug">
                 {t('customNoticeTitle')}
@@ -94,25 +100,41 @@ export function CustomOrderNoticeModal({
             </div>
           )}
 
-          <p className="text-sm text-neutral-600 leading-relaxed">{t('customNoticeBody')}</p>
+          <p className="text-sm text-neutral-600 leading-relaxed">
+            {showVoiceCopy ? t('customNoticeBody') : t('customNoticeBodyAccessory')}
+          </p>
 
           {/* 3 Clean Editorial Highlights */}
           <div className="divide-y divide-neutral-200 border-y border-neutral-200">
             <div className="flex items-start gap-3 py-3">
               <Sparkles className="w-4 h-4 text-[#EC4858] mt-0.5 shrink-0" strokeWidth={1.6} />
               <div>
-                <p className="text-xs font-semibold text-[#111111]">{t('customNoticePoint1Title')}</p>
-                <p className="text-xs text-neutral-600 mt-0.5">{t('customNoticePoint1Desc')}</p>
+                <p className="text-xs font-semibold text-[#111111]">
+                  {showVoiceCopy ? t('customNoticePoint1Title') : t('customNoticePoint1TitleAccessory')}
+                </p>
+                <p className="text-xs text-neutral-600 mt-0.5">
+                  {showVoiceCopy ? t('customNoticePoint1Desc') : t('customNoticePoint1DescAccessory')}
+                </p>
               </div>
             </div>
 
-            <div className="flex items-start gap-3 py-3">
-              <Mic className="w-4 h-4 text-[#0891B2] mt-0.5 shrink-0" strokeWidth={1.6} />
-              <div>
-                <p className="text-xs font-semibold text-[#111111]">{t('customNoticePoint2Title')}</p>
-                <p className="text-xs text-neutral-600 mt-0.5">{t('customNoticePoint2Desc')}</p>
+            {showVoiceCopy ? (
+              <div className="flex items-start gap-3 py-3">
+                <Mic className="w-4 h-4 text-[#0891B2] mt-0.5 shrink-0" strokeWidth={1.6} />
+                <div>
+                  <p className="text-xs font-semibold text-[#111111]">{t('customNoticePoint2Title')}</p>
+                  <p className="text-xs text-neutral-600 mt-0.5">{t('customNoticePoint2Desc')}</p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex items-start gap-3 py-3">
+                <ShieldCheck className="w-4 h-4 text-[#0891B2] mt-0.5 shrink-0" strokeWidth={1.6} />
+                <div>
+                  <p className="text-xs font-semibold text-[#111111]">{t('customNoticeNoVoiceTitle')}</p>
+                  <p className="text-xs text-neutral-600 mt-0.5">{t('customNoticeNoVoiceDesc')}</p>
+                </div>
+              </div>
+            )}
 
             <div className="flex items-start gap-3 py-3">
               <ShieldCheck className="w-4 h-4 text-[#111111] mt-0.5 shrink-0" strokeWidth={1.6} />

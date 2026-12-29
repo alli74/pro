@@ -14,6 +14,7 @@ import {
 } from '../i18n';
 import { DEFAULT_STORE_SETTINGS, FIGURINE_IMAGES } from '../lib/localStoreSeed';
 import { useProductImageBackground } from '../utils/imageBgSampler';
+import { isVoiceEnabledProduct } from '../utils/productVoice';
 import { safeExternalHref } from '../utils/urlSafety';
 import type { HomepageSection } from '../types';
 
@@ -123,7 +124,7 @@ export function HomePage() {
       !rawCmsHeroImg.includes('custom_blank_figurine_hero') &&
       !rawCmsHeroImg.includes('custom_figure_obsidian_gold_1797246602906.jpg');
 
-    const figurinePool = publishedProducts.filter((p) => p.category_slug !== 'keychains');
+    const figurinePool = publishedProducts.filter((p) => isVoiceEnabledProduct(p));
     const fallbackPool = figurinePool.length > 0 ? figurinePool : publishedProducts;
     const flagship = flagshipCustomProduct || fallbackPool[0] || null;
     const second =
@@ -143,10 +144,12 @@ export function HomePage() {
       price: number;
       image: string;
       href: string;
+      supportsVoice: boolean;
     }> = [];
 
     if (flagship) {
       const loc = getLocalizedProductText(flagship, lang);
+      const flagshipVoice = isVoiceEnabledProduct(flagship);
       const flagshipPrice =
         flagship.sale_price !== null && flagship.sale_price < flagship.regular_price
           ? flagship.sale_price
@@ -164,17 +167,23 @@ export function HomePage() {
             ? lang === 'ar'
               ? 'نحت يدوي بصورتك وصوتك'
               : 'Sculpted From Your Photo & Voice'
+            : flagshipVoice
+            ? lang === 'ar'
+              ? 'قاعدة صوتية مدمجة'
+              : 'Built-in Audio Base'
             : lang === 'ar'
-            ? 'قاعدة صوتية مدمجة'
-            : 'Built-in Audio Base',
+            ? 'تصميم 3D من استوديو 2b SAYS'
+            : '3D Studio Collectible',
         price: Number(flagshipPrice),
         image: primaryHeroImg,
         href: `/product/${encodeURIComponent(flagship.slug)}`,
+        supportsVoice: flagshipVoice,
       });
     }
 
     if (second) {
       const loc = getLocalizedProductText(second, lang);
+      const secondVoice = isVoiceEnabledProduct(second);
       const secondPrice =
         second.sale_price !== null && second.sale_price < second.regular_price
           ? second.sale_price
@@ -183,15 +192,23 @@ export function HomePage() {
         id: String(second.id),
         number: '02',
         name: loc.name,
-        subtitle: lang === 'ar' ? 'قاعدة صوتية مدمجة' : 'Built-in Audio Base',
+        subtitle: secondVoice
+          ? lang === 'ar'
+            ? 'قاعدة صوتية مدمجة'
+            : 'Built-in Audio Base'
+          : lang === 'ar'
+          ? 'تصميم 3D من استوديو 2b SAYS'
+          : '3D Studio Collectible',
         price: Number(secondPrice),
         image: second.main_image,
         href: `/product/${encodeURIComponent(second.slug)}`,
+        supportsVoice: secondVoice,
       });
     }
 
     if (third) {
       const loc = getLocalizedProductText(third, lang);
+      const thirdVoice = isVoiceEnabledProduct(third);
       const thirdPrice =
         third.sale_price !== null && third.sale_price < third.regular_price
           ? third.sale_price
@@ -200,10 +217,17 @@ export function HomePage() {
         id: String(third.id),
         number: '03',
         name: loc.name,
-        subtitle: lang === 'ar' ? 'تلوين يدوي بصوت مخصص' : 'Hand-Painted with Custom Voice',
+        subtitle: thirdVoice
+          ? lang === 'ar'
+            ? 'تلوين يدوي بصوت مخصص'
+            : 'Hand-Painted with Custom Voice'
+          : lang === 'ar'
+          ? 'تصميم 3D من استوديو 2b SAYS'
+          : '3D Studio Collectible',
         price: Number(thirdPrice),
         image: third.main_image,
         href: `/product/${encodeURIComponent(third.slug)}`,
+        supportsVoice: thirdVoice,
       });
     }
 
@@ -469,9 +493,13 @@ export function HomePage() {
                       imageSrc={activeSlide ? activeSlide.image : FIGURINE_IMAGES.customBlankHero}
                       alt={
                         activeSlide
-                          ? lang === 'ar'
-                            ? `${activeSlide.name}، مجسم 2b SAYS على قاعدة صوتية بلاستيكية`
-                            : `${activeSlide.name}, 2b SAYS figurine on plastic speaker base`
+                          ? activeSlide.supportsVoice
+                            ? lang === 'ar'
+                              ? `${activeSlide.name}، مجسم 2b SAYS على قاعدة صوتية بلاستيكية`
+                              : `${activeSlide.name}, 2b SAYS figurine on plastic speaker base`
+                            : lang === 'ar'
+                            ? `${activeSlide.name}، قطعة 3D من استوديو 2b SAYS`
+                            : `${activeSlide.name}, 2b SAYS 3D studio piece`
                           : lang === 'ar'
                           ? 'مجسم 2b SAYS على قاعدة صوتية بلاستيكية'
                           : '2b SAYS figurine on plastic speaker base'

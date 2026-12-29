@@ -26,6 +26,7 @@ import {
 } from '../i18n';
 import { getPolicyFaqItems } from '../utils/seo';
 import { buildCustomerFollowUpWhatsAppMessage, buildWhatsAppLink } from '../utils/whatsappMessaging';
+import { orderHasVoiceProduct } from '../utils/productVoice';
 import type { CmsPage, Order, OrderStatus } from '../types';
 
 function getStudioTrackerStep(status: OrderStatus): number {
@@ -119,7 +120,7 @@ function getCustomerTimelineStatusLabel(status: OrderStatus, lang: 'ar' | 'en'):
 }
 
 export function TrackOrderPage() {
-  const { lang, t, settings, route, showToast, openWhatsappNotice } = useStore();
+  const { lang, t, products, settings, route, showToast, openWhatsappNotice } = useStore();
   const [orderNumber, setOrderNumber] = useState('');
   const [phone, setPhone] = useState('');
   const [order, setOrder] = useState<Order | null>(null);
@@ -676,6 +677,10 @@ export function TrackOrderPage() {
                       )
                     ),
                     totalAmount: order.total_amount,
+                    paymentPlan: order.payment_plan,
+                    hasVoiceProduct: order.voice_status
+                      ? order.voice_status !== 'not_needed'
+                      : orderHasVoiceProduct(order.items || [], products),
                   })
                 }
                 className="w-full min-h-[46px] px-4 rounded-none border border-[#111111] bg-white text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 cursor-pointer transition-colors"

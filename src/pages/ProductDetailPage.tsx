@@ -9,6 +9,7 @@ import { MatchedProductThumb } from '../components/MatchedProductThumb';
 import { useProductImageBackground } from '../utils/imageBgSampler';
 import { getLocalizedCategoryText, getLocalizedProductText, getLocalizedStoreSettingText } from '../i18n';
 import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
+import { isVoiceEnabledProduct } from '../utils/productVoice';
 import type { Product } from '../types';
 
 export function ProductDetailPage({ slug }: { slug: string }) {
@@ -174,7 +175,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   }
 
   const isFlagshipCustom = product.slug === 'custom-your-figurine';
-  const isKeychainProduct = product.category_slug === 'keychains' || /keychain/i.test(product.slug);
+  const supportsCustomVoice = isVoiceEnabledProduct(product);
   const localizedProduct = getLocalizedProductText(product, lang);
   const localizedCatName = product.category_name
     ? getLocalizedCategoryText(product.category_slug || '', product.category_name, '', lang).name
@@ -638,6 +639,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   url: whatsappInquiry,
                   totalAmount: finalPrice * quantity,
                   productName: localizedProduct.name,
+                  hasVoiceProduct: supportsCustomVoice,
                 });
               }}
               className="w-full min-h-[48px] px-4 sm:px-5 py-3 rounded-none border border-[#111111] bg-white text-xs sm:text-sm font-medium text-[#111111] hover:bg-[#111111] hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -655,7 +657,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
           {/* Minimalist Hairline Trust Details */}
           <div className="border-y border-neutral-200 divide-y divide-neutral-200 text-xs text-neutral-600">
-            {!isKeychainProduct && (
+            {supportsCustomVoice && (
               <div className="py-3.5 flex items-center gap-3">
                 <Mic className="w-4 h-4 text-[var(--brand-accent)] shrink-0" strokeWidth={1.5} />
                 <span>
@@ -667,7 +669,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             )}
             <div className="py-3.5 flex items-center gap-3">
               <Check className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.5} />
-              <span>{t('customOrderHint')}</span>
+              <span>{supportsCustomVoice ? t('customOrderHint') : t('accessoryOrderHint')}</span>
             </div>
             <div className="py-3.5 flex items-center gap-3">
               <Truck className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.5} />
@@ -713,6 +715,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       <ProductReviewsSection
         productSlug={product.slug}
         productName={localizedProduct.name}
+        supportsVoice={supportsCustomVoice}
         onSummaryChange={handleReviewSummaryChange}
       />
 

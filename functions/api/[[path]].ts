@@ -40,6 +40,7 @@ import {
   canViewNotification,
   getNotificationCategory,
 } from '../../src/lib/notificationUtils';
+import { isVoiceEnabledOrderItem, isVoiceEnabledProduct } from '../../src/utils/productVoice';
 import { ensureDatabaseInitialized } from '../lib/db';
 import {
   computeOrderFinancialsRow,
@@ -1268,11 +1269,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const [prodsRes, varsRes] = await db.batch([
         db
           .prepare(
-            `SELECT id, name, sku, slug, category_id, regular_price, sale_price, stock_quantity, main_image FROM products WHERE id IN (${ph}) AND status = 'published'`
+            `SELECT p.id, p.name, p.sku, p.slug, p.category_id, p.regular_price, p.sale_price, p.stock_quantity, p.main_image, p.materials, p.short_description, p.full_description, c.slug AS category_slug, c.name AS category_name
+             FROM products p
+             LEFT JOIN categories c ON c.id = p.category_id
+             WHERE p.id IN (${ph}) AND p.status = 'published'`
           )
           .bind(...uniqueProductIds),
         db
-          .prepare(`SELECT product_id, name, option_value, price_delta FROM product_variants WHERE product_id IN (${ph})`)
+          .prepare(`SELECT product_id, name, option_value, price_delta, sku_suffix FROM product_variants WHERE product_id IN (${ph})`)
           .bind(...uniqueProductIds),
       ]);
 
@@ -1284,10 +1288,15 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           sku: string;
           slug: string;
           category_id: number | null;
+          category_slug: string | null;
+          category_name: string | null;
           regular_price: number;
           sale_price: number | null;
           stock_quantity: number;
           main_image: string;
+          materials: string | null;
+          short_description: string | null;
+          full_description: string | null;
         }
       >();
       for (const p of (prodsRes.results || []) as Array<{
@@ -1296,20 +1305,26 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         sku: string;
         slug: string;
         category_id: number | null;
+        category_slug: string | null;
+        category_name: string | null;
         regular_price: number;
         sale_price: number | null;
         stock_quantity: number;
         main_image: string;
+        materials: string | null;
+        short_description: string | null;
+        full_description: string | null;
       }>) {
         prodMap.set(Number(p.id), p);
       }
 
-      const varMap = new Map<number, Array<{ name: string; option_value: string; price_delta: number }>>();
+      const varMap = new Map<number, Array<{ name: string; option_value: string; price_delta: number; sku_suffix?: string | null }>>();
       for (const v of (varsRes.results || []) as Array<{
         product_id: number;
         name: string;
         option_value: string;
         price_delta: number;
+        sku_suffix?: string | null;
       }>) {
         const list = varMap.get(Number(v.product_id)) || [];
         list.push(v);
@@ -1492,6 +1507,15 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const paymentStatus: PaymentStatus = 'pending';
       const orderStatus: OrderStatus = 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
+      const hasVoiceItem = resolvedItems.some((item) => {
+        const prod = prodMap.get(item.productId);
+        if (!prod) return false;
+        return isVoiceEnabledProduct({
+          ...prod,
+          variants: varMap.get(item.productId) || [],
+        });
+      });
+      const autoVoiceStatus: VoiceStatus = hasVoiceItem ? 'awaiting_audio' : 'not_needed';
 
       let orderId: number;
       try {
@@ -1502,8 +1526,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
               subtotal, discount_amount, coupon_code, shipping_cost, total_amount,
               payment_method, payment_plan, amount_due_now, payment_status, order_status,
               transaction_ref, payment_proof_url, payment_proof_hash, duplicate_proof_warning,
-              order_source, stock_deducted, idempotency_key
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'storefront', 1, ?)
+              voice_status, order_source, stock_deducted, idempotency_key
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'storefront', 1, ?)
           `)
           .bind(
             orderNumber,
@@ -1529,6 +1553,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             paymentProofUrl,
             paymentProofHash,
             duplicateProofWarning,
+            autoVoiceStatus,
             idempotencyKey
           )
           .run();
@@ -3253,13 +3278,49 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const prodIds = Array.from(
         new Set(rawItems.map((it) => Number(it.product_id)).filter((id) => Number.isInteger(id) && id > 0))
       );
-      const prodMap = new Map<number, { id: number; name: string; sku: string; main_image: string; regular_price: number; sale_price: number | null; stock_quantity: number }>();
+      const prodMap = new Map<
+        number,
+        {
+          id: number;
+          name: string;
+          sku: string;
+          slug: string;
+          main_image: string;
+          regular_price: number;
+          sale_price: number | null;
+          stock_quantity: number;
+          materials: string | null;
+          short_description: string | null;
+          full_description: string | null;
+          category_slug: string | null;
+          category_name: string | null;
+        }
+      >();
       if (prodIds.length > 0) {
         const ph = prodIds.map(() => '?').join(',');
         const res = await db
-          .prepare(`SELECT id, name, sku, main_image, regular_price, sale_price, stock_quantity FROM products WHERE id IN (${ph})`)
+          .prepare(
+            `SELECT p.id, p.name, p.sku, p.slug, p.main_image, p.regular_price, p.sale_price, p.stock_quantity, p.materials, p.short_description, p.full_description, c.slug AS category_slug, c.name AS category_name
+             FROM products p
+             LEFT JOIN categories c ON c.id = p.category_id
+             WHERE p.id IN (${ph})`
+          )
           .bind(...prodIds)
-          .all<{ id: number; name: string; sku: string; main_image: string; regular_price: number; sale_price: number | null; stock_quantity: number }>();
+          .all<{
+            id: number;
+            name: string;
+            sku: string;
+            slug: string;
+            main_image: string;
+            regular_price: number;
+            sale_price: number | null;
+            stock_quantity: number;
+            materials: string | null;
+            short_description: string | null;
+            full_description: string | null;
+            category_slug: string | null;
+            category_name: string | null;
+          }>();
         for (const p of res.results || []) {
           prodMap.set(Number(p.id), p);
         }
@@ -3330,7 +3391,17 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const paymentStatus: PaymentStatus = ALLOWED_PAYMENT_STATUSES.includes(rawPaymentStatus) ? rawPaymentStatus : 'pending';
       const rawOrderStatus = String(b.order_status || 'new') as OrderStatus;
       const orderStatus: OrderStatus = ALLOWED_ORDER_STATUSES.includes(rawOrderStatus) ? rawOrderStatus : 'new';
-      const voiceStatus: VoiceStatus = normalizeVoiceStatusInput(b.voice_status, 'awaiting_audio');
+      const hasVoiceManualItem = resolvedItems.some((item) => {
+        const prod = item.productId ? prodMap.get(item.productId) : undefined;
+        if (prod) return isVoiceEnabledProduct(prod);
+        return isVoiceEnabledOrderItem({
+          product_sku: item.sku,
+          product_name: item.name,
+          variant_label: item.variantLabel,
+        });
+      });
+      const defaultManualVoiceStatus: VoiceStatus = hasVoiceManualItem ? 'awaiting_audio' : 'not_needed';
+      const voiceStatus: VoiceStatus = normalizeVoiceStatusInput(b.voice_status, defaultManualVoiceStatus);
       const voiceNote = String(b.voice_note || '').trim().slice(0, 500);
       const rawOrderSource = String(b.order_source || 'whatsapp') as OrderSource;
       const orderSource: OrderSource = ALLOWED_ORDER_SOURCES.includes(rawOrderSource) ? rawOrderSource : 'whatsapp';

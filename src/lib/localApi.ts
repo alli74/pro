@@ -34,6 +34,7 @@ import {
   LIFECYCLE_STAGE_RANK,
   type LifecycleStageKey,
 } from '../utils/whatsappMessaging';
+import { getDefaultVoiceStatusForItems, isVoiceEnabledProduct } from '../utils/productVoice';
 import {
   CATALOG_SEED_VERSION,
   createInitialCategories,
@@ -1713,6 +1714,18 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
       const orderStatus: OrderStatus = 'new';
       const amountDueNow = paymentPlan === 'full_100' ? totalAmount : Math.round(totalAmount * 0.5);
       const orderId = db.nextIds.order++;
+      const categoryById = new Map(db.categories.map((c) => [c.id, c]));
+      const hasVoiceItem = resolvedItems.some((item) => {
+        const prod = db.products.find((p) => p.id === item.productId);
+        if (!prod) return false;
+        const cat = prod.category_id ? categoryById.get(prod.category_id) : undefined;
+        return isVoiceEnabledProduct({
+          ...prod,
+          category_slug: cat?.slug || null,
+          category_name: cat?.name || null,
+        });
+      });
+      const autoVoiceStatus: VoiceStatus = hasVoiceItem ? 'awaiting_audio' : 'not_needed';
 
       const orderItems: OrderItem[] = [];
       for (const item of resolvedItems) {
@@ -1799,6 +1812,8 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
         shipping_carrier: '',
         tracking_code: '',
         tracking_note: '',
+        voice_status: autoVoiceStatus,
+        voice_note: '',
         pdf_report_url: '',
         stock_deducted: 1,
         idempotency_key: idempotencyKey,
@@ -2849,7 +2864,13 @@ async function handleApiRequest(urlObj: URL, init?: RequestInit): Promise<Respon
     const paymentStatus = (String(b.payment_status || 'pending').trim() || 'pending') as PaymentStatus;
     const rawOrderStatus = String(b.order_status || 'new') as OrderStatus;
     const orderStatus: OrderStatus = ALLOWED_ORDER_STATUSES.includes(rawOrderStatus) ? rawOrderStatus : 'new';
-    const voiceStatus = String(b.voice_status || 'awaiting_audio') as VoiceStatus;
+    const categoryById = new Map(db.categories.map((c) => [c.id, c]));
+    const enrichedCatalog = db.products.map((p) => {
+      const cat = p.category_id ? categoryById.get(p.category_id) : undefined;
+      return { ...p, category_slug: cat?.slug || null, category_name: cat?.name || null };
+    });
+    const defaultVoiceStatus: VoiceStatus = getDefaultVoiceStatusForItems(orderItems, enrichedCatalog);
+    const voiceStatus = String(b.voice_status || defaultVoiceStatus) as VoiceStatus;
     const voiceNote = String(b.voice_note || '').trim();
     const orderSource = String(b.order_source || 'whatsapp') as OrderSource;
 
