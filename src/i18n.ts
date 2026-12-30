@@ -411,6 +411,24 @@ const SEEDED_EN_PRODUCTS: Record<string, SeededProductLocale> = {
     ],
     tags: ['Hot Dog Holder', 'Sandwich Holder', 'Dachshund', 'Chestnut Brown', 'Tabletop Decor', 'Gift'],
   },
+  'spiderman-popcorn-bucket': {
+    name: 'Spider-Man Popcorn Bowl',
+    short_description:
+      'Premium 3D-printed Spider-Man Head Popcorn Bowl with crisply engraved web lines and a smooth, easy-to-clean interior—perfect for movie nights and snacks.',
+    full_description:
+      'Bring movie-theater energy to your living room with this premium 3D-printed Spider-Man Head Popcorn Bowl. Featuring crisply engraved iconic web lines, bold sculpted black-and-white eyes, and a glass-smooth, easy-to-clean interior, it’s perfect for movie nights, popcorn, and snacks — or as a standout collectible display piece and gift for any Spider-Man fan.',
+    dimensions: '13 × 16 × 12.6 cm (Internal Capacity: Approx. 1.3 Liters)',
+    materials: 'Premium High-Quality 3D-Printed PLA Plastic with a smooth, durable satin finish',
+    care_info:
+      'Hand-wash gently with lukewarm water and mild soap; optional liner paper recommended for hot popcorn. Not dishwasher or microwave safe.',
+    specifications: [
+      { label: 'Outer Dimensions', value: '13 × 16 × 12.6 cm' },
+      { label: 'Internal Capacity', value: 'Approx. 1.3 Liters' },
+      { label: 'Material', value: 'Premium High-Quality 3D-Printed PLA Plastic with a smooth, durable satin finish' },
+      { label: 'Design', value: 'Glass-smooth, easy-to-clean interior with a stable flat base' },
+    ],
+    tags: ['Popcorn Bowl', 'Spider-Man', 'Movie Night', 'Snack Holder', 'Collectible', 'Gift'],
+  },
 };
 
 const SEEDED_EN_CMS: Record<string, { title: string; subtitle: string; body_markdown: string }> = {
@@ -828,6 +846,24 @@ const SEEDED_AR_PRODUCTS: Record<string, SeededProductLocale> = {
       { label: 'القاعدة', value: 'مسطحة بالكامل لثبات ممتاز على الأطباق والسفرة' },
     ],
     tags: ['حامل هوت دوج', 'حامل ساندوتشات', 'داشهند', 'ديكور سفرة', 'بني كستنائي', 'هدية'],
+  },
+  'spiderman-popcorn-bucket': {
+    name: 'بولة فشار سبايدر مان',
+    short_description:
+      'بولة فشار سبايدر مان بتصميم ثلاثي الأبعاد فخم وتفاصيل محفورة بدقة عالية، مثالية لسهرات الأفلام والسناكس أو كقطعة ديكور مميزة.',
+    full_description:
+      'عيش أجواء السينما في بيتك مع بولة فشار سبايدر مان بتصميم ثلاثي الأبعاد فخم وتفاصيل محفورة بدقة عالية ولمسة نهائية ناعمة جداً. مثالية لسهرات الأفلام، تقديم الفشار والسناكس، أو كقطعة ديكور مميزة على مكتبك أو في غرفة المعيشة، وهدية رائعة لكل عشاق سبايدر مان. تصميم داخلي أملس تماماً لسهولة التنظيف وقاعدة ثابتة ومريحة للاستخدام اليومي.',
+    dimensions: '13 × 16 × 12.6 سم (السعة الداخلية: 1.3 لتر تقريباً)',
+    materials: 'بلاستيك PLA فاخر عالي الجودة مطبوع ثلاثي الأبعاد بتشطيب ناعم ومتين',
+    care_info:
+      'يُغسل يدويًا بماء فاتر وصابون لطيف، ويُفضّل وضع ورقة زبدة أو كيس تقديم مع الفشار الساخن. غير مناسب لغسالة الأطباق أو الميكروويف.',
+    specifications: [
+      { label: 'المقاس الخارجي', value: '13 × 16 × 12.6 سم' },
+      { label: 'السعة الداخلية', value: '1.3 لتر تقريباً (مثالية لحصة فشار وسناكس مشبعة)' },
+      { label: 'الخامة', value: 'بلاستيك PLA فاخر عالي الجودة مطبوع ثلاثي الأبعاد بتشطيب ناعم ومتين' },
+      { label: 'التصميم', value: 'تصميم داخلي أملس لسهولة التنظيف وقاعدة ثابتة ومريحة' },
+    ],
+    tags: ['بولة فشار', 'علبة فشار', 'سبايدر مان', 'سهرات الأفلام', 'أبطال خارقين', 'ديكور غرفة', 'هدية'],
   },
 };
 

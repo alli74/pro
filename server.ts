@@ -226,6 +226,8 @@ interface StoreDatabase {
   dachshundCopyV4?: boolean;
   dachshundChestnutV5?: boolean;
   catalogPolishV6?: boolean;
+  spidermanPopcornSeededV1?: boolean;
+  spidermanPopcornCopyV2?: boolean;
 }
 
 function logSecurityAudit(
@@ -745,8 +747,8 @@ function createSeedDatabase(): StoreDatabase {
     nextIds: {
       user: 1,
       category: 6,
-      product: 15,
-      productImage: 21,
+      product: 18,
+      productImage: 39,
       productVariant: 27,
       customer: 1,
       order: 1,
@@ -1306,6 +1308,69 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
             }
           }
           parsed.catalogPolishV6 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.spidermanPopcornSeededV1) {
+          if (!parsed.products.some((p) => p.slug === 'spiderman-popcorn-bucket')) {
+            const spidermanTemplate = createInitialProducts(nowIso()).find(
+              (p) => p.slug === 'spiderman-popcorn-bucket'
+            );
+            if (spidermanTemplate) {
+              const maxProdId = parsed.products.reduce((m, p) => Math.max(m, Number(p.id || 0)), 0);
+              const maxImgId = parsed.products.reduce(
+                (m, p) => Math.max(m, ...(p.images || []).map((im) => Number(im.id || 0))),
+                0
+              );
+              const newProdId = Math.max(17, Number(parsed.nextIds?.product || 17), maxProdId + 1);
+              let nextImgId = Math.max(33, Number(parsed.nextIds?.productImage || 33), maxImgId + 1);
+              const insertedSpiderman: Product = {
+                ...spidermanTemplate,
+                id: newProdId,
+                images: (spidermanTemplate.images || []).map((im) => ({
+                  ...im,
+                  id: nextImgId++,
+                  product_id: newProdId,
+                })),
+                variants: [],
+              };
+              const flagshipIdx = parsed.products.findIndex((p) => p.slug === 'custom-your-figurine');
+              if (flagshipIdx >= 0) {
+                parsed.products.splice(flagshipIdx + 1, 0, insertedSpiderman);
+              } else {
+                parsed.products.unshift(insertedSpiderman);
+              }
+              if (parsed.nextIds) {
+                parsed.nextIds.product = Math.max(Number(parsed.nextIds.product || 1), newProdId + 1);
+                parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+              }
+            }
+          }
+          parsed.spidermanPopcornSeededV1 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.spidermanPopcornCopyV2) {
+          const existingSpidey = parsed.products.find((p) => p.slug === 'spiderman-popcorn-bucket');
+          const freshSpidey = createInitialProducts(nowIso()).find(
+            (p) => p.slug === 'spiderman-popcorn-bucket'
+          );
+          if (existingSpidey && freshSpidey) {
+            existingSpidey.name = freshSpidey.name;
+            existingSpidey.name_en = freshSpidey.name_en;
+            existingSpidey.short_description = freshSpidey.short_description;
+            existingSpidey.short_description_en = freshSpidey.short_description_en;
+            existingSpidey.full_description = freshSpidey.full_description;
+            existingSpidey.full_description_en = freshSpidey.full_description_en;
+            existingSpidey.dimensions = freshSpidey.dimensions;
+            existingSpidey.dimensions_en = freshSpidey.dimensions_en;
+            existingSpidey.materials = freshSpidey.materials;
+            existingSpidey.materials_en = freshSpidey.materials_en;
+            existingSpidey.care_info = freshSpidey.care_info;
+            existingSpidey.care_info_en = freshSpidey.care_info_en;
+            existingSpidey.specifications = freshSpidey.specifications;
+            existingSpidey.tags = freshSpidey.tags;
+            existingSpidey.updated_at = nowIso();
+          }
+          parsed.spidermanPopcornCopyV2 = true;
           dirty = true;
         }
         if (Array.isArray(parsed.products)) {

@@ -57,6 +57,15 @@ export const DACHSHUND_HOLDER_IMAGES = [
   '/assets/aistudio/08_Premium_Serving_Experience_1200x1200_46f444a6.png',
 ] as const;
 
+export const SPIDERMAN_POPCORN_IMAGES = [
+  '/assets/aistudio/Gemini_Generated_Image_200ab598.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__1__6da9b63a.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__2__92244809.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__3__ad9f0777.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__4__bd8a477b.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__5__d0fef068.jpeg',
+] as const;
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
     storeName: '2b SAYS',
@@ -256,6 +265,71 @@ export function createInitialProducts(now: string): Product[] {
       tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
       sales_count: 240,
       views_count: 1450,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 17,
+      name: 'بولة فشار سبايدر مان',
+      name_en: 'Spider-Man Popcorn Bowl',
+      slug: 'spiderman-popcorn-bucket',
+      sku: '2BS-POP01',
+      category_id: null,
+      short_description:
+        'بولة فشار سبايدر مان بتصميم ثلاثي الأبعاد فخم وتفاصيل محفورة بدقة عالية، مثالية لسهرات الأفلام والسناكس أو كقطعة ديكور مميزة.',
+      short_description_en:
+        'Premium 3D-printed Spider-Man Head Popcorn Bowl with crisply engraved web lines and a smooth, easy-to-clean interior—perfect for movie nights and snacks.',
+      full_description:
+        'عيش أجواء السينما في بيتك مع بولة فشار سبايدر مان بتصميم ثلاثي الأبعاد فخم وتفاصيل محفورة بدقة عالية ولمسة نهائية ناعمة جداً. مثالية لسهرات الأفلام، تقديم الفشار والسناكس، أو كقطعة ديكور مميزة على مكتبك أو في غرفة المعيشة، وهدية رائعة لكل عشاق سبايدر مان. تصميم داخلي أملس تماماً لسهولة التنظيف وقاعدة ثابتة ومريحة للاستخدام اليومي.',
+      full_description_en:
+        'Bring movie-theater energy to your living room with this premium 3D-printed Spider-Man Head Popcorn Bowl. Featuring crisply engraved iconic web lines, bold sculpted black-and-white eyes, and a glass-smooth, easy-to-clean interior, it’s perfect for movie nights, popcorn, and snacks — or as a standout collectible display piece and gift for any Spider-Man fan.',
+      regular_price: 650,
+      sale_price: 550,
+      stock_quantity: 20,
+      low_stock_threshold: 5,
+      status: 'published',
+      is_featured: 0,
+      is_new_arrival: 1,
+      is_best_seller: 0,
+      is_demo: 0,
+      main_image: SPIDERMAN_POPCORN_IMAGES[0],
+      images: SPIDERMAN_POPCORN_IMAGES.map((imageUrl, idx) => ({
+        id: 33 + idx,
+        product_id: 17,
+        image_url: imageUrl,
+        sort_order: idx,
+        is_primary: idx === 0 ? 1 : 0,
+      })),
+      variants: [],
+      specifications: [
+        {
+          label: 'المقاس الخارجي',
+          value: '13 × 16 × 12.6 سم',
+        },
+        {
+          label: 'السعة الداخلية',
+          value: '1.3 لتر تقريباً (مثالية لحصة فشار وسناكس مشبعة)',
+        },
+        {
+          label: 'الخامة',
+          value: 'بلاستيك PLA فاخر عالي الجودة مطبوع ثلاثي الأبعاد بتشطيب ناعم ومتين',
+        },
+        {
+          label: 'التصميم',
+          value: 'تصميم داخلي أملس لسهولة التنظيف وقاعدة ثابتة ومريحة',
+        },
+      ],
+      dimensions: '13 × 16 × 12.6 سم (السعة الداخلية: 1.3 لتر تقريباً)',
+      dimensions_en: '13 × 16 × 12.6 cm (Internal Capacity: Approx. 1.3 Liters)',
+      materials: 'بلاستيك PLA فاخر عالي الجودة مطبوع ثلاثي الأبعاد بتشطيب ناعم ومتين',
+      materials_en: 'Premium High-Quality 3D-Printed PLA Plastic with a smooth, durable satin finish',
+      care_info:
+        'يُغسل يدويًا بماء فاتر وصابون لطيف، ويُفضّل وضع ورقة زبدة أو كيس تقديم مع الفشار الساخن. غير مناسب لغسالة الأطباق أو الميكروويف.',
+      care_info_en:
+        'Hand-wash gently with lukewarm water and mild soap; optional liner paper recommended for hot popcorn. Not dishwasher or microwave safe.',
+      tags: ['بولة فشار', 'علبة فشار', 'سبايدر مان', 'سهرات الأفلام', 'أبطال خارقين', 'ديكور غرفة', 'هدية'],
+      sales_count: 0,
+      views_count: 0,
       created_at: now,
       updated_at: now,
     },

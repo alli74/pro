@@ -47,6 +47,15 @@ const DACHSHUND_HOLDER_IMAGES = [
   '/assets/aistudio/08_Premium_Serving_Experience_1200x1200_46f444a6.png',
 ] as const;
 
+const SPIDERMAN_POPCORN_IMAGES = [
+  '/assets/aistudio/Gemini_Generated_Image_200ab598.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__1__6da9b63a.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__2__92244809.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__3__ad9f0777.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__4__bd8a477b.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__5__d0fef068.jpeg',
+] as const;
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
     storeName: '2b SAYS',
@@ -1331,7 +1340,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1', 'dachshund_3d_copy_v2')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1', 'dachshund_3d_copy_v2', 'spiderman_popcorn_v1', 'spiderman_popcorn_copy_v2')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1388,6 +1397,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('dachshund_holder_v1') || !keys.has('dachshund_3d_copy_v2')) {
           await ensureDachshundHolderProductV1(db);
+        }
+        if (!keys.has('spiderman_popcorn_v1') || !keys.has('spiderman_popcorn_copy_v2')) {
+          await ensureSpidermanPopcornProductV1(db);
         }
         return;
       }
@@ -1798,6 +1810,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensurePlasticBaseCopyV7(db);
   await ensureSamuraiIncenseProductV1(db);
   await ensureDachshundHolderProductV1(db);
+  await ensureSpidermanPopcornProductV1(db);
 }
 
 async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
@@ -2130,6 +2143,142 @@ async function ensureDachshundHolderProductV1(db: D1Database): Promise<void> {
       db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_copy_v4', 'true', datetime('now'))"),
       db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_chestnut_v5', 'true', datetime('now'))"),
       db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_polish_v6', 'true', datetime('now'))"),
+    ]);
+  } catch {
+    // Non-fatal one-time product seed guard
+  }
+}
+
+async function ensureSpidermanPopcornProductV1(db: D1Database): Promise<void> {
+  try {
+    const done = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'spiderman_popcorn_copy_v2'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (done) return;
+
+    const specs = [
+      { label: 'المقاس الخارجي', value: '13 × 16 × 12.6 سم' },
+      { label: 'السعة الداخلية', value: '1.3 لتر تقريباً (مثالية لحصة فشار وسناكس مشبعة)' },
+      { label: 'الخامة', value: 'بلاستيك PLA فاخر عالي الجودة مطبوع ثلاثي الأبعاد بتشطيب ناعم ومتين' },
+      { label: 'التصميم', value: 'تصميم داخلي أملس لسهولة التنظيف وقاعدة ثابتة ومريحة' },
+    ];
+    const tags = ['بولة فشار', 'علبة فشار', 'سبايدر مان', 'سهرات الأفلام', 'أبطال خارقين', 'ديكور غرفة', 'هدية'];
+    const nameAr = 'بولة فشار سبايدر مان';
+    const nameEn = 'Spider-Man Popcorn Bowl';
+    const shortAr =
+      'بولة فشار سبايدر مان بتصميم ثلاثي الأبعاد فخم وتفاصيل محفورة بدقة عالية، مثالية لسهرات الأفلام والسناكس أو كقطعة ديكور مميزة.';
+    const shortEn =
+      'Premium 3D-printed Spider-Man Head Popcorn Bowl with crisply engraved web lines and a smooth, easy-to-clean interior—perfect for movie nights and snacks.';
+    const fullAr =
+      'عيش أجواء السينما في بيتك مع بولة فشار سبايدر مان بتصميم ثلاثي الأبعاد فخم وتفاصيل محفورة بدقة عالية ولمسة نهائية ناعمة جداً. مثالية لسهرات الأفلام، تقديم الفشار والسناكس، أو كقطعة ديكور مميزة على مكتبك أو في غرفة المعيشة، وهدية رائعة لكل عشاق سبايدر مان. تصميم داخلي أملس تماماً لسهولة التنظيف وقاعدة ثابتة ومريحة للاستخدام اليومي.';
+    const fullEn =
+      'Bring movie-theater energy to your living room with this premium 3D-printed Spider-Man Head Popcorn Bowl. Featuring crisply engraved iconic web lines, bold sculpted black-and-white eyes, and a glass-smooth, easy-to-clean interior, it’s perfect for movie nights, popcorn, and snacks — or as a standout collectible display piece and gift for any Spider-Man fan.';
+    const dimsAr = '13 × 16 × 12.6 سم (السعة الداخلية: 1.3 لتر تقريباً)';
+    const dimsEn = '13 × 16 × 12.6 cm (Internal Capacity: Approx. 1.3 Liters)';
+    const matAr = 'بلاستيك PLA فاخر عالي الجودة مطبوع ثلاثي الأبعاد بتشطيب ناعم ومتين';
+    const matEn = 'Premium High-Quality 3D-Printed PLA Plastic with a smooth, durable satin finish';
+    const careAr =
+      'يُغسل يدويًا بماء فاتر وصابون لطيف، ويُفضّل وضع ورقة زبدة أو كيس تقديم مع الفشار الساخن. غير مناسب لغسالة الأطباق أو الميكروويف.';
+    const careEn =
+      'Hand-wash gently with lukewarm water and mild soap; optional liner paper recommended for hot popcorn. Not dishwasher or microwave safe.';
+
+    const existing = await db
+      .prepare("SELECT id FROM products WHERE slug = 'spiderman-popcorn-bucket'")
+      .first<{ id: number }>()
+      .catch(() => null);
+
+    if (!existing) {
+      const inserted = await db
+        .prepare(`
+          INSERT INTO products (
+            name, name_en, slug, sku, category_id,
+            short_description, short_description_en,
+            full_description, full_description_en,
+            regular_price, sale_price, stock_quantity, low_stock_threshold,
+            status, is_featured, is_new_arrival, is_best_seller, is_demo,
+            main_image, specifications_json,
+            dimensions, dimensions_en,
+            materials, materials_en,
+            care_info, care_info_en,
+            tags_json, sales_count, views_count, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'published', 0, 1, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'))
+        `)
+        .bind(
+          nameAr,
+          nameEn,
+          'spiderman-popcorn-bucket',
+          '2BS-POP01',
+          shortAr,
+          shortEn,
+          fullAr,
+          fullEn,
+          650,
+          550,
+          20,
+          5,
+          SPIDERMAN_POPCORN_IMAGES[0],
+          JSON.stringify(specs),
+          dimsAr,
+          dimsEn,
+          matAr,
+          matEn,
+          careAr,
+          careEn,
+          JSON.stringify(tags)
+        )
+        .run();
+
+      const productId = Number(inserted.meta?.last_row_id || 0);
+      if (productId > 0) {
+        await db.batch(
+          SPIDERMAN_POPCORN_IMAGES.map((imgUrl, idx) =>
+            db
+              .prepare(
+                'INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)'
+              )
+              .bind(productId, imgUrl, idx, idx === 0 ? 1 : 0)
+          )
+        );
+      }
+    } else {
+      await db
+        .prepare(`
+          UPDATE products
+          SET name = ?, name_en = ?,
+              short_description = ?, short_description_en = ?,
+              full_description = ?, full_description_en = ?,
+              specifications_json = ?,
+              dimensions = ?, dimensions_en = ?,
+              materials = ?, materials_en = ?,
+              care_info = ?, care_info_en = ?,
+              tags_json = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `)
+        .bind(
+          nameAr,
+          nameEn,
+          shortAr,
+          shortEn,
+          fullAr,
+          fullEn,
+          JSON.stringify(specs),
+          dimsAr,
+          dimsEn,
+          matAr,
+          matEn,
+          careAr,
+          careEn,
+          JSON.stringify(tags),
+          existing.id
+        )
+        .run();
+    }
+
+    await db.batch([
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('spiderman_popcorn_v1', 'true', datetime('now'))"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('spiderman_popcorn_copy_v2', 'true', datetime('now'))"),
     ]);
   } catch {
     // Non-fatal one-time product seed guard
