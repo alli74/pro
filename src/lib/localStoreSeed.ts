@@ -7,7 +7,7 @@ import type {
   StoreSettings,
 } from '../types';
 
-export const CATALOG_SEED_VERSION = 12;
+export const CATALOG_SEED_VERSION = 13;
 
 export const FIGURINE_IMAGES = {
   customBlankHero: '/src/assets/images/custom_figure_obsidian_gold_1797246602906.png',
@@ -46,6 +46,13 @@ export const SAMURAI_INCENSE_IMAGES = [
   '/assets/aistudio/04_Ecom_Bottom_Logo_2bSAYS_5be46efb.png',
   '/assets/aistudio/05_Ecom_Detail_Samurai_Armor_043439d9.png',
   '/assets/aistudio/06_Ecom_Detail_Open_Hilt_244f4764.png',
+] as const;
+
+export const DACHSHUND_HOLDER_IMAGES = [
+  '/assets/aistudio/WhiteBG_01_Hero_HotDog_Premium_bed911db.jpg',
+  '/assets/aistudio/01_Hero_Front3Q_1200x1200_f0f3fe41.png',
+  '/assets/aistudio/03_Rear3Q_Cavity_1200x1200_c4aad55e.png',
+  '/assets/aistudio/04_Side_Profile_1200x1200_a24083d9.png',
 ] as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -247,6 +254,107 @@ export function createInitialProducts(now: string): Product[] {
       tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
       sales_count: 240,
       views_count: 1450,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 16,
+      name: 'حامل ساندوتشات هوت دوج داشهند — 2b SAYS (مقاسات العيش المصري)',
+      name_en: '2b SAYS Ceramic-Style Dachshund Hot Dog & Sandwich Holder — 3 Sizes Collection',
+      slug: 'dachshund-hotdog-holder',
+      sku: '2BS-HLD01',
+      category_id: null,
+      short_description:
+        'حامل ساندوتشات الهوت دوج والفينو والباجيت بتصميم كلب داشهند لامع شبيه بالسيراميك بلون كراميل بيج دافئ وتجويف عميق يثبّت الساندوتش بأناقة — متوفر بـ 3 مقاسات للعيش المصري.',
+      short_description_en:
+        'Glossy ceramic-inspired 3D-printed Dachshund hot dog & sandwich holder with a deep U-shaped back cavity and snap-in glossy black facial details — available in 3 sizes for Fino, Jumbo, and Baguette.',
+      full_description:
+        'قدّم ساندوتشات الهوت دوج والفينو والباجيت بأشيك وألطف طريقة مع حامل الهوت دوج الداكسهاوند (Dachshund Hot Dog Holder) من 2b SAYS!\n\nتصميم مستوحى من السيراميك اللامع الفاخر بانحناءات ناعمة متصلة، ملامح وجه مبتسمة (:3) وسحبة بوز لطيفة وتفاصيل سوداء بارزة شديدة اللمعان (الأنف والعيون والحواجب)، مع تجويف عميق ومريح على ظهر الكلب يثبّت الساندوتش بدون ما يقع أو يبهدل الطبق — مثالي لتقديم ساندوتشات الهوت دوج، السجق، الشاورما، والفينو المحشي في البيت أو الكافيهات والمطاعم!\n\nمتوفر بـ 3 مقاسات مدروسة خصيصاً لمقاسات العيش المصري:\n• مقاس Small (فينو عادي 15–18 سم): مناسب للعيش الفينو المصري اليومي وساندوتشات الأطفال.\n• مقاس Medium (فينو جامبو / هوت دوج كبير 19–22 سم): المقاس المثالي لساندوتشات الهوت دوج المشوي والصوصات الغنية.\n• مقاس Large (باجيت مصري طويل 24–28 سم): مصمم للعيش الباجيت والفرنساوي الطويل والساندوتشات المليانة إضافات.\n\nمميزات التصميم والجودة:\n• مظهر ناعم ولامع شبيه بالسيراميك بلون كراميل بيج دافئ وخلفية نظيفة عصرية.\n• تجويف داخلي حقيقي بحواف مستديرة ناعمة يثبّت الساندوتش بثبات كامل.\n• تفاصيل الوجه السوداء (الأنف، العينان، الحاجبان) مصممة كقطع منفصلة بكونيكتورز تثبيت دقيقة لطباعة ثنائية اللون بدون تلوين يدوي وبأعلى دقة تشطيب.\n• قاعدة أرجل مستوية تماماً لثبات مثالي على السفرة أو الطبق، مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور بدقة أسفل المجسم.',
+      full_description_en:
+        'Serve hot dogs, subs, and gourmet sandwiches in unforgettable style with the 2b SAYS Dachshund Hot Dog & Sandwich Holder!\n\nSculpted with continuous, glossy ceramic-inspired curves, an expressive smiling face, smooth floppy ears, and chubby rounded paws, this functional tabletop piece features a deep, smoothly rounded U-shaped back cavity that cradles your sandwich cleanly and upright. Engineered specifically for multi-color 3D printing, the glossy black facial details (nose, eyes, and raised arched eyebrows) are separate self-aligning connector parts for effortless snap-and-glue assembly with zero hand painting.\n\nAvailable in 3 real-world sizes tailored to everyday Fino rolls, Jumbo hot dog buns, and full-length Baguettes—each finished with the signature recessed 2b SAYS — TOYS & GAMES mark on the underside:\n• Small — Fino Roll (15–18 cm): Ideal for everyday Egyptian Fino rolls and kids’ sandwiches.\n• Medium — Jumbo Hot Dog (19–22 cm): Built for grilled hot dogs and loaded gourmet subs.\n• Large — Long Baguette (24–28 cm): Designed for full-length French/Egyptian baguettes packed with toppings.',
+      regular_price: 350,
+      sale_price: null,
+      stock_quantity: 30,
+      low_stock_threshold: 5,
+      status: 'published',
+      is_featured: 0,
+      is_new_arrival: 1,
+      is_best_seller: 0,
+      is_demo: 0,
+      main_image: DACHSHUND_HOLDER_IMAGES[0],
+      images: DACHSHUND_HOLDER_IMAGES.map((imageUrl, idx) => ({
+        id: 27 + idx,
+        product_id: 16,
+        image_url: imageUrl,
+        sort_order: idx,
+        is_primary: idx === 0 ? 1 : 0,
+      })),
+      variants: [
+        {
+          id: 27,
+          product_id: 16,
+          name: 'المقاس',
+          option_value: 'Small — فينو عادي (15–18 سم)',
+          price_delta: 0,
+          stock_quantity: 10,
+          sku_suffix: '-SM',
+        },
+        {
+          id: 28,
+          product_id: 16,
+          name: 'المقاس',
+          option_value: 'Medium — فينو جامبو / هوت دوج كبير (19–22 سم)',
+          price_delta: 100,
+          stock_quantity: 10,
+          sku_suffix: '-MD',
+        },
+        {
+          id: 29,
+          product_id: 16,
+          name: 'المقاس',
+          option_value: 'Large — باجيت مصري طويل (24–28 سم)',
+          price_delta: 200,
+          stock_quantity: 10,
+          sku_suffix: '-LG',
+        },
+      ],
+      specifications: [
+        {
+          label: 'مقاس Small (1.00×) — فينو عادي',
+          value: 'عيش فينو مصري 15–18 سم | التجويف: 14.2 × 5.7 × 3.1 سم (فتحة عليا ~15.2 سم) | الأبعاد الخارجية: 24.4 × 8.9 × 10.6 سم | تخلوص الكونيكتورز: 0.25 mm',
+        },
+        {
+          label: 'مقاس Medium (1.20×) — فينو جامبو',
+          value: 'عيش فينو هوت دوج كبير 19–22 سم | التجويف: 17.0 × 6.8 × 3.7 سم (فتحة عليا ~18.2 سم) | الأبعاد الخارجية: 29.3 × 10.7 × 12.7 سم | تخلوص الكونيكتورز: 0.30 mm',
+        },
+        {
+          label: 'مقاس Large (1.40×) — باجيت طويل',
+          value: 'عيش باجيت / فرنساوي 24–28 سم | التجويف: 19.8 × 8.0 × 4.3 سم (فتحة عليا ~21.3 سم) | الأبعاد الخارجية: 34.2 × 12.5 × 14.8 سم | تخلوص الكونيكتورز: 0.35 mm',
+        },
+        {
+          label: 'اللون والتشطيب',
+          value: 'كراميل بيج دافئ لامع شبيه بالسيراميك مع تفاصيل وجه سوداء لامعة',
+        },
+        {
+          label: 'تفاصيل التثبيت',
+          value: 'قطع منفصلة بكونيكتورز تثبيت دقيقة (أنف، عينان، حاجبان) لطباعة ثنائية اللون بدون تلوين يدوي',
+        },
+        {
+          label: 'القاعدة والعلامة',
+          value: 'قاعدة أرجل مستوية لثبات مثالي مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور أسفل المجسم',
+        },
+      ],
+      dimensions: 'Small: 24.4 × 8.9 × 10.6 سم | Medium: 29.3 × 10.7 × 12.7 سم | Large: 34.2 × 12.5 × 14.8 سم',
+      dimensions_en: 'Small: 24.4 × 8.9 × 10.6 cm | Medium: 29.3 × 10.7 × 12.7 cm | Large: 34.2 × 12.5 × 14.8 cm',
+      materials: 'خامة طباعة ثلاثية الأبعاد عالية الجودة بتشطيب لامع شبيه بالسيراميك (كراميل بيج + تفاصيل سوداء لامعة)',
+      materials_en: 'High-Quality Multi-Color 3D Printed Ceramic-Style Glossy Finish (Caramel Beige + Glossy Black Details)',
+      care_info:
+        'يُفضّل وضع ورقة زبدة أو منديل تقديم أسفل الساندوتش، ويُغسل يدويًا بماء فاتر وصابون لطيف دون غسالة أطباق أو ميكروويف للحفاظ على اللمعة.',
+      care_info_en:
+        'Recommended with parchment liner paper under hot sandwiches. Hand-wash gently with lukewarm water and mild soap; not dishwasher or microwave safe.',
+      tags: ['حامل ساندوتشات', 'حامل هوت دوج', 'داشهند', 'ديكور سفرة', 'تقديم طعام', 'كافيهات ومطاعم', 'طباعة ثلاثية الأبعاد', 'هدية'],
+      sales_count: 0,
+      views_count: 0,
       created_at: now,
       updated_at: now,
     },

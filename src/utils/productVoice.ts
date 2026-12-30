@@ -38,7 +38,7 @@ const NON_VOICE_CATEGORY_PATTERN =
 const NON_VOICE_SKU_PREFIXES = ['2BS-KC', '2BS-INC', '2BS-ACC', '2BS-DEC', '2BS-HLD', '2BS-STN', '2BS-POP'];
 
 const NON_VOICE_TEXT_PATTERN =
-  /keychain|ميدالي|incense|مبخر|ash\s*catcher|وعاء\s*الرماد|popcorn|فشار|phone\s*stand|حامل\s*(?:موبايل|هاتف|سماعة|بخور|عيدان)|coaster|ashtray|طفاي/i;
+  /keychain|ميدالي|incense|مبخر|ash\s*catcher|وعاء\s*الرماد|popcorn|فشار|phone\s*stand|(?:hot\s*dog|sandwich)\s*holder|حامل\s*(?:موبايل|هاتف|سماعة|بخور|عيدان|ساندوتش|هوت\s*دوج)|coaster|ashtray|طفاي/i;
 
 const VOICE_CHARACTER_CATEGORY_SLUGS = new Set([
   'comedy-icons',

@@ -220,6 +220,7 @@ interface StoreDatabase {
     nextJournalSeq?: number;
   };
   samuraiIncenseSeededV1?: boolean;
+  dachshundHolderSeededV1?: boolean;
 }
 
 function logSecurityAudit(
@@ -1119,6 +1120,52 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
             }
           }
           parsed.samuraiIncenseSeededV1 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.dachshundHolderSeededV1) {
+          if (!parsed.products.some((p) => p.slug === 'dachshund-hotdog-holder')) {
+            const dachshundTemplate = createInitialProducts(nowIso()).find((p) => p.slug === 'dachshund-hotdog-holder');
+            if (dachshundTemplate) {
+              const maxProdId = parsed.products.reduce((m, p) => Math.max(m, Number(p.id || 0)), 0);
+              const maxImgId = parsed.products.reduce(
+                (m, p) => Math.max(m, ...(p.images || []).map((im) => Number(im.id || 0))),
+                0
+              );
+              const maxVarId = parsed.products.reduce(
+                (m, p) => Math.max(m, ...(p.variants || []).map((v) => Number(v.id || 0))),
+                0
+              );
+              const newProdId = Math.max(16, Number(parsed.nextIds?.product || 16), maxProdId + 1);
+              let nextImgId = Math.max(27, Number(parsed.nextIds?.productImage || 27), maxImgId + 1);
+              let nextVarId = Math.max(27, Number(parsed.nextIds?.productVariant || 27), maxVarId + 1);
+              const insertedDachshund: Product = {
+                ...dachshundTemplate,
+                id: newProdId,
+                images: (dachshundTemplate.images || []).map((im) => ({
+                  ...im,
+                  id: nextImgId++,
+                  product_id: newProdId,
+                })),
+                variants: (dachshundTemplate.variants || []).map((v) => ({
+                  ...v,
+                  id: nextVarId++,
+                  product_id: newProdId,
+                })),
+              };
+              const flagshipIdx = parsed.products.findIndex((p) => p.slug === 'custom-your-figurine');
+              if (flagshipIdx >= 0) {
+                parsed.products.splice(flagshipIdx + 1, 0, insertedDachshund);
+              } else {
+                parsed.products.unshift(insertedDachshund);
+              }
+              if (parsed.nextIds) {
+                parsed.nextIds.product = Math.max(Number(parsed.nextIds.product || 1), newProdId + 1);
+                parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+                parsed.nextIds.productVariant = Math.max(Number(parsed.nextIds.productVariant || 1), nextVarId);
+              }
+            }
+          }
+          parsed.dachshundHolderSeededV1 = true;
           dirty = true;
         }
         if (Array.isArray(parsed.products)) {

@@ -29,6 +29,16 @@ export function ProductCard({ product }: { product: Product }) {
   const discountPct = hasDiscount
     ? Math.round(((product.regular_price - product.sale_price!) / product.regular_price) * 100)
     : 0;
+  const hasSizeVariants =
+    Array.isArray(product.variants) &&
+    product.variants.length > 1 &&
+    product.variants.some((v) => /مقاس|حجم|size/i.test(String(v.name || '')));
+  const variantPrices = hasSizeVariants
+    ? (product.variants || []).map((v) => Math.max(0, activePrice + Number(v.price_delta || 0)))
+    : [];
+  const minVariantPrice = variantPrices.length > 0 ? Math.min(...variantPrices) : activePrice;
+  const maxVariantPrice = variantPrices.length > 0 ? Math.max(...variantPrices) : activePrice;
+  const hasPriceRange = hasSizeVariants && maxVariantPrice > minVariantPrice;
 
   let statusLabel = '';
   if (product.stock_quantity <= 0) statusLabel = t('statusOutOfStock');
@@ -111,16 +121,32 @@ export function ProductCard({ product }: { product: Product }) {
           <button
             type="button"
             disabled={product.stock_quantity <= 0}
-            onClick={() => addToCart(localizedProduct, 1)}
-            aria-label={product.stock_quantity > 0 ? t('add') : t('soldOut')}
+            onClick={() => (hasSizeVariants ? navigate(productHref) : addToCart(localizedProduct, 1))}
+            aria-label={
+              product.stock_quantity > 0
+                ? hasSizeVariants
+                  ? lang === 'ar'
+                    ? 'اختر المقاس'
+                    : 'Choose Size'
+                  : t('add')
+                : t('soldOut')
+            }
             className={`w-full h-11 bg-white/95 backdrop-blur-xs border-t border-neutral-200/80 text-[#111111] hover:bg-[#111111] hover:text-white hover:border-[#111111] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               lang === 'ar'
                 ? 'text-xs font-semibold'
                 : 'text-[11px] uppercase tracking-[0.16em] font-semibold'
             }`}
           >
-            <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
-            <span>{product.stock_quantity > 0 ? t('add') : t('soldOut')}</span>
+            {!hasSizeVariants && <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />}
+            <span>
+              {product.stock_quantity > 0
+                ? hasSizeVariants
+                  ? lang === 'ar'
+                    ? 'اختر المقاس'
+                    : 'Choose Size'
+                  : t('add')
+                : t('soldOut')}
+            </span>
           </button>
         </div>
       </div>
@@ -150,16 +176,22 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 tabular-nums mt-auto pt-0.5">
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
             <span className="text-[12.5px] sm:text-[13.5px] font-semibold text-[#111111] whitespace-nowrap">
-              {activePrice.toLocaleString()} {t('currency')}
+              {hasPriceRange
+                ? `${minVariantPrice.toLocaleString()} – ${maxVariantPrice.toLocaleString()} ${t('currency')}`
+                : `${activePrice.toLocaleString()} ${t('currency')}`}
             </span>
-            {hasDiscount && (
+            {hasDiscount && !hasPriceRange && (
               <span className="text-[11px] text-neutral-500 line-through whitespace-nowrap">
                 {product.regular_price.toLocaleString()}
               </span>
             )}
           </div>
           <span className="hidden sm:inline text-[10px] text-neutral-500 truncate max-w-[46%]">
-            {localizedCatName}
+            {hasSizeVariants
+              ? lang === 'ar'
+                ? `${product.variants.length} مقاسات`
+                : `${product.variants.length} Sizes`
+              : localizedCatName}
           </span>
         </div>
 
@@ -167,16 +199,32 @@ export function ProductCard({ product }: { product: Product }) {
         <button
           type="button"
           disabled={product.stock_quantity <= 0}
-          onClick={() => addToCart(localizedProduct, 1)}
-          aria-label={product.stock_quantity > 0 ? t('add') : t('soldOut')}
+          onClick={() => (hasSizeVariants ? navigate(productHref) : addToCart(localizedProduct, 1))}
+          aria-label={
+            product.stock_quantity > 0
+              ? hasSizeVariants
+                ? lang === 'ar'
+                  ? 'اختر المقاس'
+                  : 'Choose Size'
+                : t('add')
+              : t('soldOut')
+          }
           className={`md:hidden mt-2 w-full min-h-[42px] px-2.5 rounded-none border border-[#111111] bg-white text-[#111111] active:bg-[#111111] active:text-white disabled:opacity-40 disabled:border-neutral-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
             lang === 'ar'
               ? 'text-[11.5px] font-semibold'
               : 'text-[10.5px] uppercase tracking-[0.12em] font-semibold'
           }`}
         >
-          <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.7} />
-          <span className="truncate">{product.stock_quantity > 0 ? t('add') : t('soldOut')}</span>
+          {!hasSizeVariants && <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.7} />}
+          <span className="truncate">
+            {product.stock_quantity > 0
+              ? hasSizeVariants
+                ? lang === 'ar'
+                  ? 'اختر المقاس'
+                  : 'Choose Size'
+                : t('add')
+              : t('soldOut')}
+          </span>
         </button>
       </div>
     </article>

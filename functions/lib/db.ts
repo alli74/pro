@@ -38,6 +38,13 @@ const SAMURAI_INCENSE_IMAGES = [
   '/assets/aistudio/06_Ecom_Detail_Open_Hilt_244f4764.png',
 ] as const;
 
+const DACHSHUND_HOLDER_IMAGES = [
+  '/assets/aistudio/WhiteBG_01_Hero_HotDog_Premium_bed911db.jpg',
+  '/assets/aistudio/01_Hero_Front3Q_1200x1200_f0f3fe41.png',
+  '/assets/aistudio/03_Rear3Q_Cavity_1200x1200_c4aad55e.png',
+  '/assets/aistudio/04_Side_Profile_1200x1200_a24083d9.png',
+] as const;
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
     storeName: '2b SAYS',
@@ -1322,7 +1329,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1376,6 +1383,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('samurai_incense_v1')) {
           await ensureSamuraiIncenseProductV1(db);
+        }
+        if (!keys.has('dachshund_holder_v1')) {
+          await ensureDachshundHolderProductV1(db);
         }
         return;
       }
@@ -1785,6 +1795,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensureFlagshipCustomFigurineTransparentV6(db);
   await ensurePlasticBaseCopyV7(db);
   await ensureSamuraiIncenseProductV1(db);
+  await ensureDachshundHolderProductV1(db);
 }
 
 async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
@@ -1871,6 +1882,128 @@ async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
 
     await db
       .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('samurai_incense_v1', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal one-time product seed guard
+  }
+}
+
+async function ensureDachshundHolderProductV1(db: D1Database): Promise<void> {
+  try {
+    const doneFlag = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'dachshund_holder_v1'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (doneFlag) return;
+
+    const existing = await db
+      .prepare("SELECT id FROM products WHERE slug = 'dachshund-hotdog-holder'")
+      .first<{ id: number }>()
+      .catch(() => null);
+
+    if (!existing) {
+      const specs = [
+        {
+          label: 'مقاس Small (1.00×) — فينو عادي',
+          value: 'عيش فينو مصري 15–18 سم | التجويف: 14.2 × 5.7 × 3.1 سم (فتحة عليا ~15.2 سم) | الأبعاد الخارجية: 24.4 × 8.9 × 10.6 سم | تخلوص الكونيكتورز: 0.25 mm',
+        },
+        {
+          label: 'مقاس Medium (1.20×) — فينو جامبو',
+          value: 'عيش فينو هوت دوج كبير 19–22 سم | التجويف: 17.0 × 6.8 × 3.7 سم (فتحة عليا ~18.2 سم) | الأبعاد الخارجية: 29.3 × 10.7 × 12.7 سم | تخلوص الكونيكتورز: 0.30 mm',
+        },
+        {
+          label: 'مقاس Large (1.40×) — باجيت طويل',
+          value: 'عيش باجيت / فرنساوي 24–28 سم | التجويف: 19.8 × 8.0 × 4.3 سم (فتحة عليا ~21.3 سم) | الأبعاد الخارجية: 34.2 × 12.5 × 14.8 سم | تخلوص الكونيكتورز: 0.35 mm',
+        },
+        {
+          label: 'اللون والتشطيب',
+          value: 'كراميل بيج دافئ لامع شبيه بالسيراميك مع تفاصيل وجه سوداء لامعة',
+        },
+        {
+          label: 'تفاصيل التثبيت',
+          value: 'قطع منفصلة بكونيكتورز تثبيت دقيقة (أنف، عينان، حاجبان) لطباعة ثنائية اللون بدون تلوين يدوي',
+        },
+        {
+          label: 'القاعدة والعلامة',
+          value: 'قاعدة أرجل مستوية لثبات مثالي مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور أسفل المجسم',
+        },
+      ];
+      const tags = ['حامل ساندوتشات', 'حامل هوت دوج', 'داشهند', 'ديكور سفرة', 'تقديم طعام', 'كافيهات ومطاعم', 'طباعة ثلاثية الأبعاد', 'هدية'];
+      const info = await db
+        .prepare(`
+          INSERT OR IGNORE INTO products (
+            name, name_en, slug, sku, category_id,
+            short_description, short_description_en,
+            full_description, full_description_en,
+            regular_price, sale_price, stock_quantity, low_stock_threshold, status,
+            is_featured, is_new_arrival, is_best_seller, is_demo, main_image,
+            specifications_json, dimensions, dimensions_en,
+            materials, materials_en, care_info, care_info_en,
+            tags_json, sales_count, views_count
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .bind(
+          'حامل ساندوتشات هوت دوج داشهند — 2b SAYS (مقاسات العيش المصري)',
+          '2b SAYS Ceramic-Style Dachshund Hot Dog & Sandwich Holder — 3 Sizes Collection',
+          'dachshund-hotdog-holder',
+          '2BS-HLD01',
+          null,
+          'حامل ساندوتشات الهوت دوج والفينو والباجيت بتصميم كلب داشهند لامع شبيه بالسيراميك بلون كراميل بيج دافئ وتجويف عميق يثبّت الساندوتش بأناقة — متوفر بـ 3 مقاسات للعيش المصري.',
+          'Glossy ceramic-inspired 3D-printed Dachshund hot dog & sandwich holder with a deep U-shaped back cavity and snap-in glossy black facial details — available in 3 sizes for Fino, Jumbo, and Baguette.',
+          'قدّم ساندوتشات الهوت دوج والفينو والباجيت بأشيك وألطف طريقة مع حامل الهوت دوج الداكسهاوند (Dachshund Hot Dog Holder) من 2b SAYS!\n\nتصميم مستوحى من السيراميك اللامع الفاخر بانحناءات ناعمة متصلة، ملامح وجه مبتسمة (:3) وسحبة بوز لطيفة وتفاصيل سوداء بارزة شديدة اللمعان (الأنف والعيون والحواجب)، مع تجويف عميق ومريح على ظهر الكلب يثبّت الساندوتش بدون ما يقع أو يبهدل الطبق — مثالي لتقديم ساندوتشات الهوت دوج، السجق، الشاورما، والفينو المحشي في البيت أو الكافيهات والمطاعم!\n\nمتوفر بـ 3 مقاسات مدروسة خصيصاً لمقاسات العيش المصري:\n• مقاس Small (فينو عادي 15–18 سم): مناسب للعيش الفينو المصري اليومي وساندوتشات الأطفال.\n• مقاس Medium (فينو جامبو / هوت دوج كبير 19–22 سم): المقاس المثالي لساندوتشات الهوت دوج المشوي والصوصات الغنية.\n• مقاس Large (باجيت مصري طويل 24–28 سم): مصمم للعيش الباجيت والفرنساوي الطويل والساندوتشات المليانة إضافات.\n\nمميزات التصميم والجودة:\n• مظهر ناعم ولامع شبيه بالسيراميك بلون كراميل بيج دافئ وخلفية نظيفة عصرية.\n• تجويف داخلي حقيقي بحواف مستديرة ناعمة يثبّت الساندوتش بثبات كامل.\n• تفاصيل الوجه السوداء (الأنف، العينان، الحاجبان) مصممة كقطع منفصلة بكونيكتورز تثبيت دقيقة لطباعة ثنائية اللون بدون تلوين يدوي وبأعلى دقة تشطيب.\n• قاعدة أرجل مستوية تماماً لثبات مثالي على السفرة أو الطبق، مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور بدقة أسفل المجسم.',
+          'Serve hot dogs, subs, and gourmet sandwiches in unforgettable style with the 2b SAYS Dachshund Hot Dog & Sandwich Holder!\n\nSculpted with continuous, glossy ceramic-inspired curves, an expressive smiling face, smooth floppy ears, and chubby rounded paws, this functional tabletop piece features a deep, smoothly rounded U-shaped back cavity that cradles your sandwich cleanly and upright. Engineered specifically for multi-color 3D printing, the glossy black facial details (nose, eyes, and raised arched eyebrows) are separate self-aligning connector parts for effortless snap-and-glue assembly with zero hand painting.\n\nAvailable in 3 real-world sizes tailored to everyday Fino rolls, Jumbo hot dog buns, and full-length Baguettes—each finished with the signature recessed 2b SAYS — TOYS & GAMES mark on the underside:\n• Small — Fino Roll (15–18 cm): Ideal for everyday Egyptian Fino rolls and kids’ sandwiches.\n• Medium — Jumbo Hot Dog (19–22 cm): Built for grilled hot dogs and loaded gourmet subs.\n• Large — Long Baguette (24–28 cm): Designed for full-length French/Egyptian baguettes packed with toppings.',
+          350,
+          null,
+          30,
+          5,
+          'published',
+          0,
+          1,
+          0,
+          0,
+          DACHSHUND_HOLDER_IMAGES[0],
+          JSON.stringify(specs),
+          'Small: 24.4 × 8.9 × 10.6 سم | Medium: 29.3 × 10.7 × 12.7 سم | Large: 34.2 × 12.5 × 14.8 سم',
+          'Small: 24.4 × 8.9 × 10.6 cm | Medium: 29.3 × 10.7 × 12.7 cm | Large: 34.2 × 12.5 × 14.8 cm',
+          'خامة طباعة ثلاثية الأبعاد عالية الجودة بتشطيب لامع شبيه بالسيراميك (كراميل بيج + تفاصيل سوداء لامعة)',
+          'High-Quality Multi-Color 3D Printed Ceramic-Style Glossy Finish (Caramel Beige + Glossy Black Details)',
+          'يُفضّل وضع ورقة زبدة أو منديل تقديم أسفل الساندوتش، ويُغسل يدويًا بماء فاتر وصابون لطيف دون غسالة أطباق أو ميكروويف للحفاظ على اللمعة.',
+          'Recommended with parchment liner paper under hot sandwiches. Hand-wash gently with lukewarm water and mild soap; not dishwasher or microwave safe.',
+          JSON.stringify(tags),
+          0,
+          0
+        )
+        .run();
+
+      if (info.meta.changes) {
+        const productId = Number(info.meta.last_row_id);
+        await db.batch([
+          ...DACHSHUND_HOLDER_IMAGES.map((imgUrl, idx) =>
+            db
+              .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
+              .bind(productId, imgUrl, idx, idx === 0 ? 1 : 0)
+          ),
+          db
+            .prepare(
+              'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
+            )
+            .bind(productId, 'المقاس', 'Small — فينو عادي (15–18 سم)', 0, 10, '-SM'),
+          db
+            .prepare(
+              'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
+            )
+            .bind(productId, 'المقاس', 'Medium — فينو جامبو / هوت دوج كبير (19–22 سم)', 100, 10, '-MD'),
+          db
+            .prepare(
+              'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
+            )
+            .bind(productId, 'المقاس', 'Large — باجيت مصري طويل (24–28 سم)', 200, 10, '-LG'),
+        ]);
+      }
+    }
+
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_holder_v1', 'true', datetime('now'))")
       .run();
   } catch {
     // Non-fatal one-time product seed guard
