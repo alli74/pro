@@ -1,20 +1,14 @@
 import { DEFAULT_STORE_SETTINGS, ensureDatabaseInitialized } from './lib/db';
-import { getEdgeCachedResponse, getStoreSettings, putEdgeCachedResponse } from './lib/helpers';
+import { getStoreSettings } from './lib/helpers';
 import {
   buildOrganizationAndWebSiteJsonLd,
-  isPreviewOrStagingHost,
   renderSeoHtml,
   resolveSiteOrigin,
 } from './lib/seo';
 import type { Env } from './lib/types';
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env, next, waitUntil }) => {
+export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) => {
   const url = new URL(request.url);
-  const isStaging = isPreviewOrStagingHost(url.hostname);
-  if (!isStaging) {
-    const cached = await getEdgeCachedResponse(url.toString());
-    if (cached) return cached;
-  }
 
   const origin = resolveSiteOrigin(url, env);
   const langParam = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
@@ -72,8 +66,5 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next, wai
     next
   );
 
-  if (!isStaging && response.status === 200) {
-    putEdgeCachedResponse(url.toString(), response, waitUntil);
-  }
   return response;
 };

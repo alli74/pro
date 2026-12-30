@@ -50,7 +50,6 @@ import {
   deleteNotificationsForOrderD1,
   deleteNotificationsForProductsD1,
   deleteNotificationsForReviewD1,
-  getEdgeCachedResponse,
   getStoreSettings,
   hydrateHomepageSection,
   hydrateOrder,
@@ -63,7 +62,6 @@ import {
   parseStoreSettingsJson,
   pruneAndFetchNotificationsD1,
   purgeStorefrontEdgeCache,
-  putEdgeCachedResponse,
   readMediaFromD1,
   recalculateCustomerStatsD1,
   roundMoney,
@@ -721,20 +719,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       );
     }
 
-    // Edge-cache short-circuit only for static CMS pages; product catalog endpoints stay live (no-store)
-    // so hiding/publishing/editing products in Admin reflects on the homepage immediately across all PoPs.
-    const bypassEdgeCache = urlObj.searchParams.has('_ts');
-    const isCacheablePublicGet =
-      method === 'GET' &&
-      !bypassEdgeCache &&
-      pathname.startsWith('/api/store/pages/');
-
-    if (isCacheablePublicGet) {
-      const cached = await getEdgeCachedResponse(urlObj.toString());
-      if (cached) {
-        return cached;
-      }
-    }
+    // Keep all public storefront & CMS API responses live (no-store) so any Dashboard
+    // edit (products, categories, homepage, settings, CMS pages) reflects immediately across all PoPs.
 
     const db = env.DB;
     await ensureDatabaseInitialized(db);
@@ -1064,13 +1050,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if (!page) {
         return jsonResponse({ error: 'Page not found' }, 404);
       }
-      const response = jsonResponse(
-        page,
-        200,
-        bypassEdgeCache ? { 'Cache-Control': 'no-store' } : PUBLIC_API_CACHE_HEADERS
-      );
-      if (!bypassEdgeCache) putEdgeCachedResponse(urlObj.toString(), response, waitUntil);
-      return response;
+      return jsonResponse(page, 200, { 'Cache-Control': 'no-store, no-cache, must-revalidate' });
     }
 
     if (method === 'POST' && pathname === '/api/store/newsletter') {

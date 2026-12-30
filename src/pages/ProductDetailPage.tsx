@@ -51,6 +51,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
   const primaryCtaRef = useRef<HTMLDivElement>(null);
   const touchStartXRef = useRef<number | null>(null);
+  const prevSlugRef = useRef<string | null>(null);
+  const prevMainImageRef = useRef<string>('');
 
   const handleReviewSummaryChange = useCallback(
     (summary: { averageRating: number; totalReviews: number }) => {
@@ -63,10 +65,31 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const related = cachedMatch ? cachedRelated : fetchedRelated;
 
   useEffect(() => {
+    const slugChanged = prevSlugRef.current !== slug;
+
     if (cachedMatch) {
-      setActiveImage(cachedMatch.main_image || cachedMatch.images?.[0]?.image_url || '');
-      setQuantity(1);
-      setSelectedVariantIdx(0);
+      const nextMain = cachedMatch.main_image || cachedMatch.images?.[0]?.image_url || '';
+      const validUrls = new Set<string>([
+        ...(cachedMatch.main_image ? [cachedMatch.main_image] : []),
+        ...(cachedMatch.images || []).map((img) => img.image_url).filter(Boolean),
+      ]);
+
+      if (slugChanged) {
+        prevSlugRef.current = slug;
+        prevMainImageRef.current = nextMain;
+        setActiveImage(nextMain);
+        setQuantity(1);
+        setSelectedVariantIdx(0);
+      } else {
+        const mainChanged = prevMainImageRef.current !== nextMain;
+        prevMainImageRef.current = nextMain;
+        setActiveImage((cur) => (!cur || mainChanged || !validUrls.has(cur) ? nextMain : cur));
+        if (cachedMatch.variants?.length) {
+          setSelectedVariantIdx((idx) => (idx < cachedMatch.variants.length ? idx : 0));
+        } else {
+          setSelectedVariantIdx(0);
+        }
+      }
       setLoading(false);
       setNotFound(false);
       return;
@@ -80,6 +103,10 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         const cacheBust = `?_ts=${Date.now()}`;
         const res = await apiFetch(`/api/store/products/${encodeURIComponent(slug)}${cacheBust}`, {
           cache: 'no-store',
+          headers: {
+            'Cache-Control': 'no-cache',
+            Pragma: 'no-cache',
+          },
         });
         if (!res.ok) {
           if (active) {
@@ -91,11 +118,16 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         }
         const data = await res.json();
         if (active) {
+          const nextMain = data.product.main_image || data.product.images?.[0]?.image_url || '';
           setFetchedProduct(data.product);
           setFetchedRelated(data.related || []);
-          setActiveImage(data.product.main_image || data.product.images?.[0]?.image_url || '');
-          setQuantity(1);
-          setSelectedVariantIdx(0);
+          prevSlugRef.current = slug;
+          prevMainImageRef.current = nextMain;
+          setActiveImage(nextMain);
+          if (slugChanged) {
+            setQuantity(1);
+            setSelectedVariantIdx(0);
+          }
         }
       } catch {
         if (active) {

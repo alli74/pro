@@ -1159,6 +1159,20 @@ export function getLocalizedCmsPage<
  * Localizes seeded Arabic store settings strings (delivery estimate, tagline, description)
  * cleanly when viewing the storefront in English, without altering custom admin edits.
  */
+const SEEDED_SETTING_EN_MAP: Record<'tagline' | 'description' | 'deliveryEstimate', Record<string, string>> = {
+  tagline: {
+    'Toys & Games — مجسمات بالصوت وميداليات 3D': 'Toys & Games — Talking Figurines & 3D Keychains',
+  },
+  description: {
+    'استوديو 2b SAYS لمجسمات مصرية مرسومة يدويًا بالصوت وميداليات ثلاثية الأبعاد، تُصنع خصيصًا عند الطلب.':
+      '2b SAYS Studio crafts hand-painted Egyptian talking figurines and 3D keychains, made to order across Egypt.',
+  },
+  deliveryEstimate: {
+    'تُصنع خصيصًا وتُشحن عبر بوسطة (Bosta) خلال 8 إلى 10 أيام عمل':
+      'Made to order and shipped via Bosta within 8 to 10 business days',
+  },
+};
+
 export function getLocalizedStoreSettingText(
   field: 'tagline' | 'description' | 'deliveryEstimate',
   rawValue: string | null | undefined,
@@ -1168,19 +1182,7 @@ export function getLocalizedStoreSettingText(
   if (!val) return '';
   if (lang === 'ar') return val;
 
-  if (field === 'deliveryEstimate' && /[\u0600-\u06FF]/.test(val)) {
-    if (val.includes('8') && val.includes('10')) {
-      return 'Made to order and shipped via Bosta within 8 to 10 business days';
-    }
-    return 'Made to order — delivered across Egypt in 8–10 business days';
-  }
-  if (field === 'tagline' && /[\u0600-\u06FF]/.test(val)) {
-    return 'Toys & Games — Talking Figurines & 3D Keychains';
-  }
-  if (field === 'description' && /[\u0600-\u06FF]/.test(val)) {
-    return '2b SAYS Studio crafts hand-painted Egyptian talking figurines and 3D keychains, made to order across Egypt.';
-  }
-  return val;
+  return SEEDED_SETTING_EN_MAP[field][val] || val;
 }
 
 /**

@@ -224,15 +224,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, 3400);
   }, []);
 
-  const refreshStore = useCallback(async (forceFresh = false) => {
+  const refreshSeqRef = React.useRef(0);
+  const lastRefreshAtRef = React.useRef(0);
+
+  const refreshStore = useCallback(async (_forceFresh = true) => {
+    const seq = ++refreshSeqRef.current;
     try {
       setError(null);
-      const bootstrapUrl = forceFresh
-        ? `/api/store/bootstrap?_ts=${Date.now()}`
-        : '/api/store/bootstrap';
-      const res = await apiFetch(bootstrapUrl, { cache: 'no-store' });
+      const bootstrapUrl = `/api/store/bootstrap?_ts=${Date.now()}`;
+      const res = await apiFetch(bootstrapUrl, {
+        cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
+        },
+      });
       if (!res.ok) throw new Error('Failed to load storefront data.');
       const data = await res.json();
+      if (seq !== refreshSeqRef.current) return;
+      lastRefreshAtRef.current = Date.now();
       const freshProducts: Product[] = (Array.isArray(data.products) ? data.products : []).filter(
         (p: Product) => !p.status || p.status === 'published'
       );
@@ -315,10 +325,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           : `linear-gradient(135deg, ${accent} 0%, ${accent} 100%)`
       );
     } catch (err) {
+      if (seq !== refreshSeqRef.current) return;
       const rawMsg = err instanceof Error ? err.message : 'Unable to connect to store server.';
       setError(translateServerError(rawMsg, lang));
     } finally {
-      setLoading(false);
+      if (seq === refreshSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [lang]);
 
@@ -327,32 +340,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [refreshStore]);
 
   // Live sync storefront whenever admin writes in this tab or another browser tab,
-  // or when the user switches back to the storefront tab.
+  // when the user switches back to the storefront tab, or periodically across devices.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let lastFocusRefresh = 0;
-    const scheduleRefresh = (forceFresh = true) => {
+    const scheduleRefresh = (forceFresh = true, delayMs = 20) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         void refreshStore(forceFresh);
-      }, 60);
+      }, delayMs);
     };
+
+    const isOnAdminRoute = () =>
+      typeof window !== 'undefined' &&
+      (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/'));
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === DB_STORAGE_KEY || e.key === STORE_SYNC_TS_KEY) {
-        scheduleRefresh(true);
+        scheduleRefresh(true, 10);
       }
     };
     const onDbUpdated = () => {
-      scheduleRefresh(true);
+      scheduleRefresh(true, 10);
     };
     const refreshOnReturn = () => {
-      if (typeof window === 'undefined') return;
-      if (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/')) return;
+      if (typeof window === 'undefined' || isOnAdminRoute()) return;
       const now = Date.now();
-      if (now - lastFocusRefresh < 1500) return;
+      if (now - lastFocusRefresh < 300) return;
       lastFocusRefresh = now;
-      scheduleRefresh(true);
+      scheduleRefresh(true, 10);
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -369,14 +385,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         channel = new BroadcastChannel(STORE_SYNC_CHANNEL);
-        channel.onmessage = () => scheduleRefresh(true);
+        channel.onmessage = () => scheduleRefresh(true, 10);
       } catch {
         channel = null;
       }
     }
 
+    // Background live sync for edits made from another device or incognito window
+    const livePoll = setInterval(() => {
+      if (document.visibilityState === 'visible' && !isOnAdminRoute()) {
+        if (Date.now() - lastRefreshAtRef.current >= 9000) {
+          void refreshStore(true);
+        }
+      }
+    }, 10000);
+
     return () => {
       if (timer) clearTimeout(timer);
+      clearInterval(livePoll);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('bimmypo:db-updated', onDbUpdated);
       window.removeEventListener('focus', refreshOnReturn);
@@ -385,7 +411,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshStore]);
 
-  // Force-refresh storefront whenever navigating away from /admin back to storefront routes (including Back button)
+  // Force-refresh storefront whenever navigating away from /admin back to storefront routes,
+  // or gently refresh when navigating across storefront pages after >1.5s.
   const prevWasAdminRef = React.useRef<boolean>(
     typeof window !== 'undefined' &&
       (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/'))
@@ -394,6 +421,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const cleanPath = route.split('?')[0] || '/';
     const isAdminRoute = cleanPath === '/admin' || cleanPath.startsWith('/admin/');
     if (prevWasAdminRef.current && !isAdminRoute) {
+      void refreshStore(true);
+    } else if (!isAdminRoute && lastRefreshAtRef.current > 0 && Date.now() - lastRefreshAtRef.current > 1500) {
       void refreshStore(true);
     }
     prevWasAdminRef.current = isAdminRoute;

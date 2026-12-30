@@ -34,6 +34,7 @@ export function AdminProducts() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
 
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
+  const editBaselineRef = React.useRef<Partial<Product> | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -77,6 +78,7 @@ export function AdminProducts() {
 
   const openCreate = () => {
     setShowAdvanced(false);
+    editBaselineRef.current = null;
     setEditing({
       name: '',
       name_en: '',
@@ -113,6 +115,7 @@ export function AdminProducts() {
 
   const openEdit = (p: Product) => {
     setShowAdvanced(false);
+    editBaselineRef.current = { ...p };
     setEditing({ ...p });
     setGalleryUrls(p.images.map((im) => im.image_url));
     setSpecs(p.specifications.length > 0 ? p.specifications : []);
@@ -191,15 +194,34 @@ export function AdminProducts() {
       const syncedImages = cleanMainImage
         ? [cleanMainImage, ...cleanGallery.filter((u) => u && u !== cleanMainImage)]
         : cleanGallery;
+      const baseline = editBaselineRef.current;
+      const resolveEnField = (
+        primaryKey: 'name' | 'short_description' | 'full_description' | 'dimensions' | 'materials' | 'care_info',
+        enKey: 'name_en' | 'short_description_en' | 'full_description_en' | 'dimensions_en' | 'materials_en' | 'care_info_en'
+      ) => {
+        const nextPrimary = String(editing[primaryKey] || '').trim();
+        const nextEn = String(editing[enKey] || '').trim();
+        if (baseline) {
+          const prevPrimary = String(baseline[primaryKey] || '').trim();
+          const prevEn = String(baseline[enKey] || '').trim();
+          // If the admin updated the primary field to English/Latin text without touching *_en,
+          // sync *_en automatically so the English storefront reflects the change immediately.
+          if (nextPrimary !== prevPrimary && nextEn === prevEn && nextPrimary && !/[\u0600-\u06FF]/.test(nextPrimary)) {
+            return nextPrimary;
+          }
+        }
+        return nextEn;
+      };
+
       const payload: Record<string, unknown> = {
         ...editing,
         name: trimmedName,
-        name_en: String(editing.name_en || '').trim(),
-        short_description_en: String(editing.short_description_en || '').trim(),
-        full_description_en: String(editing.full_description_en || '').trim(),
-        dimensions_en: String(editing.dimensions_en || '').trim(),
-        materials_en: String(editing.materials_en || '').trim(),
-        care_info_en: String(editing.care_info_en || '').trim(),
+        name_en: resolveEnField('name', 'name_en'),
+        short_description_en: resolveEnField('short_description', 'short_description_en'),
+        full_description_en: resolveEnField('full_description', 'full_description_en'),
+        dimensions_en: resolveEnField('dimensions', 'dimensions_en'),
+        materials_en: resolveEnField('materials', 'materials_en'),
+        care_info_en: resolveEnField('care_info', 'care_info_en'),
         sku: trimmedSku,
         main_image: cleanMainImage,
         images: syncedImages,
@@ -820,17 +842,32 @@ export function AdminProducts() {
 
             <div className="p-4 sm:p-6 pb-safe-lg overflow-y-auto overscroll-contain space-y-4 text-sm">
               {/* Essential Core Info */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  {isAr ? 'اسم المنتج *' : 'Product Name *'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editing.name || ''}
-                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-zinc-950"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {isAr ? 'اسم المنتج (عربي) *' : 'Product Name (AR) *'}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editing.name || ''}
+                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.products.nameEnLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={editing.name_en || ''}
+                    onChange={(e) => setEditing({ ...editing, name_en: e.target.value })}
+                    placeholder="English product title..."
+                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 min-[375px]:grid-cols-2 gap-3">
@@ -964,17 +1001,32 @@ export function AdminProducts() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  {isAr ? 'وصف مختصر (سطر واحد)' : 'Short Description (1 line)'}
-                </label>
-                <input
-                  type="text"
-                  value={editing.short_description || ''}
-                  onChange={(e) => setEditing({ ...editing, short_description: e.target.value })}
-                  placeholder={isAr ? 'وصف سريع يظهر تحت اسم المنتج...' : 'Brief summary line shown under product title...'}
-                  className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {isAr ? 'وصف مختصر (عربي)' : 'Short Description (AR)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editing.short_description || ''}
+                    onChange={(e) => setEditing({ ...editing, short_description: e.target.value })}
+                    placeholder={isAr ? 'وصف سريع يظهر تحت اسم المنتج...' : 'Brief summary line shown under product title...'}
+                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    {t('admin.products.shortDescEnLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={editing.short_description_en || ''}
+                    onChange={(e) => setEditing({ ...editing, short_description_en: e.target.value })}
+                    placeholder="English short summary..."
+                    className="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white"
+                  />
+                </div>
               </div>
 
               {/* Optional Details Accordion */}
@@ -1147,35 +1199,11 @@ export function AdminProducts() {
                         </div>
                       </div>
 
-                      {/* Optional English Translation Fields */}
+                      {/* Optional English Translation Fields (Extended) */}
                       <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
                         <p className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
                           {t('admin.englishFieldsTitle')}
                         </p>
-                        <div>
-                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                            {t('admin.products.nameEnLabel')}
-                          </label>
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={editing.name_en || ''}
-                            onChange={(e) => setEditing({ ...editing, name_en: e.target.value })}
-                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                            {t('admin.products.shortDescEnLabel')}
-                          </label>
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={editing.short_description_en || ''}
-                            onChange={(e) => setEditing({ ...editing, short_description_en: e.target.value })}
-                            className="w-full h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-950 dark:text-white"
-                          />
-                        </div>
                         <div>
                           <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                             {t('admin.products.fullDescEnLabel')}

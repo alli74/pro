@@ -2005,6 +2005,7 @@ function getSafePdfPath(orderNumber: string): string | null {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('etag', false);
   app.set('trust proxy', 1);
 
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -2047,6 +2048,10 @@ async function startServer() {
 
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
     next();
   });
   app.use('/api', express.json({ limit: '2mb' }));

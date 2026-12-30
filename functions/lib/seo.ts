@@ -324,10 +324,10 @@ export async function renderSeoHtml(
   headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (staging || (meta.status && meta.status >= 400)) {
     headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    headers.set('Cache-Control', 'no-store');
-  } else {
-    headers.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
   }
+  headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  headers.set('Pragma', 'no-cache');
+  headers.set('Expires', '0');
 
   return new Response(transformed.body, {
     status: meta.status || 200,

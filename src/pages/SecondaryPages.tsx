@@ -861,8 +861,13 @@ export function CmsPageView({ slug }: { slug: string }) {
     const load = async () => {
       if (!cached) setLoading(true);
       try {
-        const cacheBust = storeVersion > 1 ? `?_ts=${storeVersion}` : '';
-        const res = await apiFetch(`/api/store/pages/${encodeURIComponent(slug)}${cacheBust}`);
+        const res = await apiFetch(`/api/store/pages/${encodeURIComponent(slug)}?_ts=${Date.now()}`, {
+          cache: 'no-store',
+          headers: {
+            'Cache-Control': 'no-cache',
+            Pragma: 'no-cache',
+          },
+        });
         if (res.ok && active) {
           const data: CmsPage = await res.json();
           cmsPageCache.set(slug, data);
