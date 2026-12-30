@@ -221,6 +221,11 @@ interface StoreDatabase {
   };
   samuraiIncenseSeededV1?: boolean;
   dachshundHolderSeededV1?: boolean;
+  dachshund3dCopyV2?: boolean;
+  dachshundImagesV3?: boolean;
+  dachshundCopyV4?: boolean;
+  dachshundChestnutV5?: boolean;
+  catalogPolishV6?: boolean;
 }
 
 function logSecurityAudit(
@@ -1166,6 +1171,141 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
             }
           }
           parsed.dachshundHolderSeededV1 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.dachshund3dCopyV2) {
+          const existingDachshund = parsed.products.find((p) => p.slug === 'dachshund-hotdog-holder');
+          const freshDachshund = createInitialProducts(nowIso()).find((p) => p.slug === 'dachshund-hotdog-holder');
+          if (existingDachshund && freshDachshund) {
+            existingDachshund.name = freshDachshund.name;
+            existingDachshund.name_en = freshDachshund.name_en;
+            existingDachshund.short_description = freshDachshund.short_description;
+            existingDachshund.short_description_en = freshDachshund.short_description_en;
+            existingDachshund.full_description = freshDachshund.full_description;
+            existingDachshund.full_description_en = freshDachshund.full_description_en;
+            existingDachshund.materials = freshDachshund.materials;
+            existingDachshund.materials_en = freshDachshund.materials_en;
+            existingDachshund.care_info = freshDachshund.care_info;
+            existingDachshund.care_info_en = freshDachshund.care_info_en;
+            existingDachshund.specifications = freshDachshund.specifications;
+            existingDachshund.tags = freshDachshund.tags;
+            existingDachshund.updated_at = nowIso();
+          }
+          parsed.dachshund3dCopyV2 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.dachshundImagesV3) {
+          const existingDachshund = parsed.products.find((p) => p.slug === 'dachshund-hotdog-holder');
+          const freshDachshund = createInitialProducts(nowIso()).find((p) => p.slug === 'dachshund-hotdog-holder');
+          if (existingDachshund && freshDachshund) {
+            let nextImgId = Number(parsed.nextIds?.productImage || 1);
+            for (const p of parsed.products) {
+              for (const im of p.images || []) {
+                if (Number(im.id) >= nextImgId) nextImgId = Number(im.id) + 1;
+              }
+            }
+            existingDachshund.main_image = freshDachshund.main_image;
+            existingDachshund.images = (freshDachshund.images || []).map((img, idx) => ({
+              ...img,
+              id: nextImgId++,
+              product_id: existingDachshund.id,
+              sort_order: idx,
+              is_primary: idx === 0 ? 1 : 0,
+            }));
+            if (parsed.nextIds) {
+              parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+            }
+            existingDachshund.updated_at = nowIso();
+          }
+          parsed.dachshundImagesV3 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.dachshundCopyV4) {
+          const existingDachshund = parsed.products.find((p) => p.slug === 'dachshund-hotdog-holder');
+          const freshDachshund = createInitialProducts(nowIso()).find((p) => p.slug === 'dachshund-hotdog-holder');
+          if (existingDachshund && freshDachshund) {
+            existingDachshund.name = freshDachshund.name;
+            existingDachshund.name_en = freshDachshund.name_en;
+            existingDachshund.short_description = freshDachshund.short_description;
+            existingDachshund.short_description_en = freshDachshund.short_description_en;
+            existingDachshund.full_description = freshDachshund.full_description;
+            existingDachshund.full_description_en = freshDachshund.full_description_en;
+            existingDachshund.materials = freshDachshund.materials;
+            existingDachshund.materials_en = freshDachshund.materials_en;
+            existingDachshund.specifications = freshDachshund.specifications;
+            existingDachshund.updated_at = nowIso();
+          }
+          parsed.dachshundCopyV4 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.dachshundChestnutV5) {
+          const existingDachshund = parsed.products.find((p) => p.slug === 'dachshund-hotdog-holder');
+          const freshDachshund = createInitialProducts(nowIso()).find((p) => p.slug === 'dachshund-hotdog-holder');
+          if (existingDachshund && freshDachshund) {
+            let nextImgId = Number(parsed.nextIds?.productImage || 1);
+            for (const p of parsed.products) {
+              for (const im of p.images || []) {
+                if (Number(im.id) >= nextImgId) nextImgId = Number(im.id) + 1;
+              }
+            }
+            existingDachshund.name = freshDachshund.name;
+            existingDachshund.name_en = freshDachshund.name_en;
+            existingDachshund.short_description = freshDachshund.short_description;
+            existingDachshund.short_description_en = freshDachshund.short_description_en;
+            existingDachshund.full_description = freshDachshund.full_description;
+            existingDachshund.full_description_en = freshDachshund.full_description_en;
+            existingDachshund.dimensions = freshDachshund.dimensions;
+            existingDachshund.dimensions_en = freshDachshund.dimensions_en;
+            existingDachshund.materials = freshDachshund.materials;
+            existingDachshund.materials_en = freshDachshund.materials_en;
+            existingDachshund.specifications = freshDachshund.specifications;
+            existingDachshund.tags = freshDachshund.tags;
+            existingDachshund.main_image = freshDachshund.main_image;
+            existingDachshund.images = (freshDachshund.images || []).map((img, idx) => ({
+              ...img,
+              id: nextImgId++,
+              product_id: existingDachshund.id,
+              sort_order: idx,
+              is_primary: idx === 0 ? 1 : 0,
+            }));
+            existingDachshund.variants = [];
+            if (parsed.nextIds) {
+              parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+            }
+            existingDachshund.updated_at = nowIso();
+          }
+          parsed.dachshundChestnutV5 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.catalogPolishV6) {
+          const freshList = createInitialProducts(nowIso());
+          const targetSlugs = ['dachshund-hotdog-holder', 'samurai-incense-holder', 'safi'];
+          for (const slug of targetSlugs) {
+            const existingProd = parsed.products.find((p) => p.slug === slug);
+            const freshProd = freshList.find((p) => p.slug === slug);
+            if (existingProd && freshProd) {
+              existingProd.name = freshProd.name;
+              existingProd.name_en = freshProd.name_en;
+              existingProd.short_description = freshProd.short_description;
+              existingProd.short_description_en = freshProd.short_description_en;
+              existingProd.full_description = freshProd.full_description;
+              existingProd.full_description_en = freshProd.full_description_en;
+              existingProd.dimensions = freshProd.dimensions;
+              existingProd.dimensions_en = freshProd.dimensions_en;
+              existingProd.materials = freshProd.materials;
+              existingProd.materials_en = freshProd.materials_en;
+              existingProd.care_info = freshProd.care_info;
+              existingProd.care_info_en = freshProd.care_info_en;
+              existingProd.specifications = freshProd.specifications;
+              existingProd.tags = freshProd.tags;
+              if (slug === 'dachshund-hotdog-holder') {
+                existingProd.regular_price = 650;
+                existingProd.sale_price = 550;
+              }
+              existingProd.updated_at = nowIso();
+            }
+          }
+          parsed.catalogPolishV6 = true;
           dirty = true;
         }
         if (Array.isArray(parsed.products)) {

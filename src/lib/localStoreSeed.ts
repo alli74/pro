@@ -49,10 +49,12 @@ export const SAMURAI_INCENSE_IMAGES = [
 ] as const;
 
 export const DACHSHUND_HOLDER_IMAGES = [
-  '/assets/aistudio/WhiteBG_01_Hero_HotDog_Premium_bed911db.jpg',
-  '/assets/aistudio/01_Hero_Front3Q_1200x1200_f0f3fe41.png',
-  '/assets/aistudio/03_Rear3Q_Cavity_1200x1200_c4aad55e.png',
-  '/assets/aistudio/04_Side_Profile_1200x1200_a24083d9.png',
+  '/assets/aistudio/01_Main_Hero_With_HotDog_1200x1200_bfdaceaf.png',
+  '/assets/aistudio/03_Empty_SideProfile_1200x1200_efdb447f.png',
+  '/assets/aistudio/04_Empty_TopView_1200x1200_610fb464.png',
+  '/assets/aistudio/05_Lifestyle_Dining_Table_1200x1200_c83c075d.png',
+  '/assets/aistudio/06_Family_Friends_4Holders_1200x1200_6b06831d.png',
+  '/assets/aistudio/08_Premium_Serving_Experience_1200x1200_46f444a6.png',
 ] as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -259,21 +261,21 @@ export function createInitialProducts(now: string): Product[] {
     },
     {
       id: 16,
-      name: 'حامل ساندوتشات هوت دوج داشهند — 2b SAYS (مقاسات العيش المصري)',
-      name_en: '2b SAYS Ceramic-Style Dachshund Hot Dog & Sandwich Holder — 3 Sizes Collection',
+      name: 'حامل هوت دوج داشهند',
+      name_en: 'Dachshund Hot Dog Holder',
       slug: 'dachshund-hotdog-holder',
       sku: '2BS-HLD01',
       category_id: null,
       short_description:
-        'حامل ساندوتشات الهوت دوج والفينو والباجيت بتصميم كلب داشهند لامع شبيه بالسيراميك بلون كراميل بيج دافئ وتجويف عميق يثبّت الساندوتش بأناقة — متوفر بـ 3 مقاسات للعيش المصري.',
+        'حامل هوت دوج أنيق على شكل كلب داشهند يثبّت الساندوتش بثبات وأناقة على السفرة بدون فوضى.',
       short_description_en:
-        'Glossy ceramic-inspired 3D-printed Dachshund hot dog & sandwich holder with a deep U-shaped back cavity and snap-in glossy black facial details — available in 3 sizes for Fino, Jumbo, and Baguette.',
+        'A charming Dachshund-shaped hot dog holder that keeps your sandwich upright, neat, and mess-free on the table.',
       full_description:
-        'قدّم ساندوتشات الهوت دوج والفينو والباجيت بأشيك وألطف طريقة مع حامل الهوت دوج الداكسهاوند (Dachshund Hot Dog Holder) من 2b SAYS!\n\nتصميم مستوحى من السيراميك اللامع الفاخر بانحناءات ناعمة متصلة، ملامح وجه مبتسمة (:3) وسحبة بوز لطيفة وتفاصيل سوداء بارزة شديدة اللمعان (الأنف والعيون والحواجب)، مع تجويف عميق ومريح على ظهر الكلب يثبّت الساندوتش بدون ما يقع أو يبهدل الطبق — مثالي لتقديم ساندوتشات الهوت دوج، السجق، الشاورما، والفينو المحشي في البيت أو الكافيهات والمطاعم!\n\nمتوفر بـ 3 مقاسات مدروسة خصيصاً لمقاسات العيش المصري:\n• مقاس Small (فينو عادي 15–18 سم): مناسب للعيش الفينو المصري اليومي وساندوتشات الأطفال.\n• مقاس Medium (فينو جامبو / هوت دوج كبير 19–22 سم): المقاس المثالي لساندوتشات الهوت دوج المشوي والصوصات الغنية.\n• مقاس Large (باجيت مصري طويل 24–28 سم): مصمم للعيش الباجيت والفرنساوي الطويل والساندوتشات المليانة إضافات.\n\nمميزات التصميم والجودة:\n• مظهر ناعم ولامع شبيه بالسيراميك بلون كراميل بيج دافئ وخلفية نظيفة عصرية.\n• تجويف داخلي حقيقي بحواف مستديرة ناعمة يثبّت الساندوتش بثبات كامل.\n• تفاصيل الوجه السوداء (الأنف، العينان، الحاجبان) مصممة كقطع منفصلة بكونيكتورز تثبيت دقيقة لطباعة ثنائية اللون بدون تلوين يدوي وبأعلى دقة تشطيب.\n• قاعدة أرجل مستوية تماماً لثبات مثالي على السفرة أو الطبق، مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور بدقة أسفل المجسم.',
+        'ارتقِ بطريقة تقديم سفرتك مع حامل الهوت دوج بتصميم كلب الداشهند الجذاب. مصمّم بانحناءات ناعمة وملامح وجه معبّرة وتجويف مريح يثبّت الساندوتش بثبات وأناقة — مثالي للوجبات العائلية وتجمّعات الأصدقاء أو كهدية مميزة.\n\nأبرز المميزات:\n• تجويف مريح يثبّت ساندوتشات الهوت دوج والفينو بدون ما تقع أو تبهدل الطبق.\n• قاعدة مسطحة لثبات ممتاز على الأطباق والسفرة.\n• تفاصيل وجه سوداء بارزة تمنحه شكلاً أنيقاً ولافتاً.\n• تشطيب مطفي ساتان ناعم وعالي الدقة.',
       full_description_en:
-        'Serve hot dogs, subs, and gourmet sandwiches in unforgettable style with the 2b SAYS Dachshund Hot Dog & Sandwich Holder!\n\nSculpted with continuous, glossy ceramic-inspired curves, an expressive smiling face, smooth floppy ears, and chubby rounded paws, this functional tabletop piece features a deep, smoothly rounded U-shaped back cavity that cradles your sandwich cleanly and upright. Engineered specifically for multi-color 3D printing, the glossy black facial details (nose, eyes, and raised arched eyebrows) are separate self-aligning connector parts for effortless snap-and-glue assembly with zero hand painting.\n\nAvailable in 3 real-world sizes tailored to everyday Fino rolls, Jumbo hot dog buns, and full-length Baguettes—each finished with the signature recessed 2b SAYS — TOYS & GAMES mark on the underside:\n• Small — Fino Roll (15–18 cm): Ideal for everyday Egyptian Fino rolls and kids’ sandwiches.\n• Medium — Jumbo Hot Dog (19–22 cm): Built for grilled hot dogs and loaded gourmet subs.\n• Large — Long Baguette (24–28 cm): Designed for full-length French/Egyptian baguettes packed with toppings.',
-      regular_price: 350,
-      sale_price: null,
+        'Elevate your table presentation with this charming Dachshund-shaped hot dog holder. Crafted with smooth sculptural curves, expressive facial details, and a contoured cavity that cradles your sandwich neatly and securely—perfect for family meals, gatherings with friends, or as a fun, memorable gift.\n\nKey Highlights:\n• Contoured cavity keeps hot dogs and rolls upright, neat, and mess-free.\n• Fully flat base for solid stability on plates and dining tables.\n• Crisp contrasting jet-black facial accents for a clean, standout look.\n• Smooth matte-satin 3D-printed finish.',
+      regular_price: 650,
+      sale_price: 550,
       stock_quantity: 30,
       low_stock_threshold: 5,
       status: 'published',
@@ -289,70 +291,34 @@ export function createInitialProducts(now: string): Product[] {
         sort_order: idx,
         is_primary: idx === 0 ? 1 : 0,
       })),
-      variants: [
-        {
-          id: 27,
-          product_id: 16,
-          name: 'المقاس',
-          option_value: 'Small — فينو عادي (15–18 سم)',
-          price_delta: 0,
-          stock_quantity: 10,
-          sku_suffix: '-SM',
-        },
-        {
-          id: 28,
-          product_id: 16,
-          name: 'المقاس',
-          option_value: 'Medium — فينو جامبو / هوت دوج كبير (19–22 سم)',
-          price_delta: 100,
-          stock_quantity: 10,
-          sku_suffix: '-MD',
-        },
-        {
-          id: 29,
-          product_id: 16,
-          name: 'المقاس',
-          option_value: 'Large — باجيت مصري طويل (24–28 سم)',
-          price_delta: 200,
-          stock_quantity: 10,
-          sku_suffix: '-LG',
-        },
-      ],
+      variants: [],
       specifications: [
         {
-          label: 'مقاس Small (1.00×) — فينو عادي',
-          value: 'عيش فينو مصري 15–18 سم | التجويف: 14.2 × 5.7 × 3.1 سم (فتحة عليا ~15.2 سم) | الأبعاد الخارجية: 24.4 × 8.9 × 10.6 سم | تخلوص الكونيكتورز: 0.25 mm',
+          label: 'المقاس',
+          value: '24.2 × 7.9 × 8.1 سم (يناسب ساندوتش حتى 18 سم)',
         },
         {
-          label: 'مقاس Medium (1.20×) — فينو جامبو',
-          value: 'عيش فينو هوت دوج كبير 19–22 سم | التجويف: 17.0 × 6.8 × 3.7 سم (فتحة عليا ~18.2 سم) | الأبعاد الخارجية: 29.3 × 10.7 × 12.7 سم | تخلوص الكونيكتورز: 0.30 mm',
+          label: 'اللون',
+          value: 'بني كستنائي غامق مع تفاصيل سوداء',
         },
         {
-          label: 'مقاس Large (1.40×) — باجيت طويل',
-          value: 'عيش باجيت / فرنساوي 24–28 سم | التجويف: 19.8 × 8.0 × 4.3 سم (فتحة عليا ~21.3 سم) | الأبعاد الخارجية: 34.2 × 12.5 × 14.8 سم | تخلوص الكونيكتورز: 0.35 mm',
+          label: 'الخامة',
+          value: 'بلاستيك PLA فاخر بتشطيب مطفي ساتان ناعم',
         },
         {
-          label: 'اللون والتشطيب',
-          value: 'كراميل بيج دافئ لامع شبيه بالسيراميك مع تفاصيل وجه سوداء لامعة',
-        },
-        {
-          label: 'تفاصيل التثبيت',
-          value: 'قطع منفصلة بكونيكتورز تثبيت دقيقة (أنف، عينان، حاجبان) لطباعة ثنائية اللون بدون تلوين يدوي',
-        },
-        {
-          label: 'القاعدة والعلامة',
-          value: 'قاعدة أرجل مستوية لثبات مثالي مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور أسفل المجسم',
+          label: 'القاعدة',
+          value: 'مسطحة بالكامل لثبات ممتاز على الأطباق والسفرة',
         },
       ],
-      dimensions: 'Small: 24.4 × 8.9 × 10.6 سم | Medium: 29.3 × 10.7 × 12.7 سم | Large: 34.2 × 12.5 × 14.8 سم',
-      dimensions_en: 'Small: 24.4 × 8.9 × 10.6 cm | Medium: 29.3 × 10.7 × 12.7 cm | Large: 34.2 × 12.5 × 14.8 cm',
-      materials: 'خامة طباعة ثلاثية الأبعاد عالية الجودة بتشطيب لامع شبيه بالسيراميك (كراميل بيج + تفاصيل سوداء لامعة)',
-      materials_en: 'High-Quality Multi-Color 3D Printed Ceramic-Style Glossy Finish (Caramel Beige + Glossy Black Details)',
+      dimensions: '24.2 × 7.9 × 8.1 سم (يناسب ساندوتش حتى 18 سم)',
+      dimensions_en: '24.2 × 7.9 × 8.1 cm (fits sandwiches up to 18 cm)',
+      materials: 'بلاستيك PLA فاخر مطبوع ثلاثي الأبعاد — بني كستنائي غامق بتشطيب مطفي ناعم',
+      materials_en: 'Premium 3D-printed PLA — Warm Chestnut Dark Brown with matte-satin finish',
       care_info:
-        'يُفضّل وضع ورقة زبدة أو منديل تقديم أسفل الساندوتش، ويُغسل يدويًا بماء فاتر وصابون لطيف دون غسالة أطباق أو ميكروويف للحفاظ على اللمعة.',
+        'يُفضّل وضع ورقة زبدة أو منديل تقديم أسفل الساندوتش، ويُغسل يدويًا بماء فاتر وصابون لطيف دون غسالة أطباق أو ميكروويف.',
       care_info_en:
         'Recommended with parchment liner paper under hot sandwiches. Hand-wash gently with lukewarm water and mild soap; not dishwasher or microwave safe.',
-      tags: ['حامل ساندوتشات', 'حامل هوت دوج', 'داشهند', 'ديكور سفرة', 'تقديم طعام', 'كافيهات ومطاعم', 'طباعة ثلاثية الأبعاد', 'هدية'],
+      tags: ['حامل هوت دوج', 'حامل ساندوتشات', 'داشهند', 'ديكور سفرة', 'بني كستنائي', 'هدية'],
       sales_count: 0,
       views_count: 0,
       created_at: now,
@@ -360,19 +326,19 @@ export function createInitialProducts(now: string): Product[] {
     },
     {
       id: 15,
-      name: 'مبخرة الساموراي لعيدان البخور – تصميم ثلاثي الأبعاد أسود مطفي',
-      name_en: 'Samurai Incense Stick Holder – Matte Black 3D Sculpted Ash Catcher',
+      name: 'مبخرة الساموراي',
+      name_en: 'Samurai Incense Holder',
       slug: 'samurai-incense-holder',
       sku: '2BS-INC01',
       category_id: null,
       short_description:
-        'مبخرة فنية يابانية ثلاثية الأبعاد لمحارب ساموراي يحمل عود البخور كسيف كاتانا فوق قاعدة بيضاوية ممدودة لالتقاط الرماد بالكامل بتشطيب أسود مطفي أنيق.',
+        'مبخرة فنية لمحارب ساموراي يحمل عود البخور كسيف كاتانا فوق قاعدة طويلة تلتقط الرماد بالكامل.',
       short_description_en:
-        'Matte satin black 3D-sculpted Samurai warrior incense holder with an elongated oval ash-catcher tray and open through-hole katana hilt grip.',
+        'Sculpted matte-black Samurai warrior incense holder with an elongated ash-catcher tray for clean, effortless use.',
       full_description:
-        'أضف لمسة فنية يابانية فريدة لمكتبك أو منزلك مع مبخرة الساموراي المصممة بدقة عالية. يجسّد التصميم محارب ساموراي في وضعية قتالية يحمل عود البخور وكأنه سيف كاتانا فوق قاعدة بيضاوية ممدودة تلتقط الرماد بالكامل وتحافظ على نظافة المكان. المبخرة مطبوعة كقطعة واحدة متماسكة بالكامل بدون فواصل، ومزودة بفتحة نافذة مفتوحة من الجهتين في مقبض السيف لتثبيت عود البخور بزاوية مثالية وثابتة.\n\nأبرز المميزات:\n• تصميم فني مجسّم بتفاصيل دقيقة لدرع وخوذة الساموراي.\n• قطعة واحدة مدمجة بالكامل لثبات ومتانة عالية.\n• حامل بخور نافذ مفتوح من الجهتين لسهولة تركيب وتنظيف بقايا عود البخور.\n• قاعدة طويلة بحافة مرتفعة لالتقاط الرماد بالكامل ومنع تناثره.\n• تشطيب أسود مطفي/ساتان أنيق يناسب الديكور العصري والمكاتب وغرف المعيشة.',
+        'أضف لمسة فنية يابانية مميزة لمكتبك أو منزلك مع مبخرة الساموراي. يجسّد التصميم محارب ساموراي يحمل عود البخور كأنه سيف كاتانا فوق قاعدة بيضاوية طويلة تلتقط الرماد بالكامل وتحافظ على نظافة المكان.\n\nأبرز المميزات:\n• تفاصيل فنية دقيقة لدرع وخوذة الساموراي.\n• قطعة واحدة متماسكة لثبات ومتانة عالية.\n• فتحة مفتوحة من الجهتين لسهولة تركيب وتنظيف عود البخور.\n• قاعدة طويلة بحافة مرتفعة تمنع تناثر الرماد.\n• تشطيب أسود مطفي أنيق يناسب المكاتب والديكور العصري.',
       full_description_en:
-        'Elevate your desk or living space with this Samurai Incense Holder. Sculpted with intricate Japanese armor details, the warrior holds your incense stick aloft like a katana blade over a sleek elongated oval ash-catcher tray. Crafted as a solid one-piece design with a clean open through-hole grip for effortless incense mounting and easy cleaning.\n\nKey Highlights:\n• Detailed sculpted Japanese Samurai armor and helmet craftsmanship.\n• Solid one-piece 3D-printed construction for stability and durability.\n• Open through-hole katana hilt grip for effortless incense stick mounting and cleaning.\n• Elongated oval ash-catcher tray with raised rim to keep surfaces completely clean.\n• Sleek Matte Satin Black finish tailored for modern desks, studios, and living spaces.',
+        'Elevate your desk or living space with the Samurai Incense Holder. Sculpted with intricate Japanese armor details, the warrior holds your incense stick aloft like a katana blade over a sleek elongated tray that catches ash cleanly.\n\nKey Highlights:\n• Detailed sculpted Japanese Samurai armor and helmet.\n• Solid one-piece construction for lasting stability.\n• Open through-hole grip for effortless mounting and cleaning.\n• Elongated ash-catcher tray with raised rim to keep surfaces clean.\n• Sleek matte satin black finish tailored for modern desks and rooms.',
       regular_price: 350,
       sale_price: null,
       stock_quantity: 15,
@@ -392,23 +358,20 @@ export function createInitialProducts(now: string): Product[] {
       })),
       variants: [],
       specifications: [
-        { label: 'الطول', value: '25 سم' },
-        { label: 'العرض', value: '5 سم' },
-        { label: 'الارتفاع الكلي', value: '10.3 سم' },
-        { label: 'ارتفاع حافة القاعدة (وعاء الرماد)', value: '1.2 سم' },
-        { label: 'قطر فتحة عود البخور', value: '2 مم (نافذة من الجهتين بزاوية ميل 10° تقريباً)' },
-        { label: 'اللون والتشطيب', value: 'أسود مطفي / ساتان (Matte Satin Black)' },
-        { label: 'الخامة', value: 'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA)' },
+        { label: 'المقاس', value: '25 × 5 × 10.3 سم' },
+        { label: 'اللون والتشطيب', value: 'أسود مطفي / ساتان' },
+        { label: 'الخامة', value: 'بلاستيك PLA عالي الجودة مطبوع ثلاثي الأبعاد' },
+        { label: 'التصميم', value: 'قطعة واحدة متماسكة مع وعاء مدمج لالتقاط الرماد' },
       ],
-      dimensions: 'الطول: 25 سم × العرض: 5 سم × الارتفاع الكلي: 10.3 سم (ارتفاع حافة القاعدة: 1.2 سم)',
-      dimensions_en: 'Length: 25.0 cm × Width: 5.0 cm × Total Height: 10.3 cm (Tray Rim Height: 1.2 cm)',
-      materials: 'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA) — أسود مطفي / ساتان',
-      materials_en: 'High-Quality 3D Printed PLA — Matte Satin Black Finish',
+      dimensions: '25 × 5 × 10.3 سم',
+      dimensions_en: '25 × 5 × 10.3 cm',
+      materials: 'بلاستيك PLA عالي الجودة — أسود مطفي ساتان',
+      materials_en: 'High-quality 3D-printed PLA — Matte Satin Black',
       care_info:
-        'تُفرّغ القاعدة من الرماد بعد أن يبرد تمامًا وتُمسح بقطعة قماش جافة أو مبللة خفيفًا. يُحفظ بعيدًا عن اللهب المباشر والحرارة العالية (فوق 45° مئوية).',
+        'تُفرّغ القاعدة من الرماد بعد أن يبرد تمامًا وتُمسح بقطعة قماش ناعمة. يُحفظ بعيدًا عن اللهب المباشر والحرارة العالية.',
       care_info_en:
-        'Empty cooled ash after use and wipe gently with a soft dry or lightly damp cloth. Keep away from open flames and heat above 45°C to preserve the PLA finish.',
-      tags: ['مبخرة', 'مبخرة ساموراي', 'حامل بخور', 'عيدان بخور', 'ديكور مكتب', 'طباعة ثلاثية الأبعاد', 'أسود مطفي', 'هدية'],
+        'Empty cooled ash after use and wipe gently with a soft cloth. Keep away from open flames and high heat.',
+      tags: ['مبخرة', 'مبخرة ساموراي', 'حامل بخور', 'ديكور مكتب', 'أسود مطفي', 'هدية'],
       sales_count: 0,
       views_count: 0,
       created_at: now,
@@ -417,13 +380,18 @@ export function createInitialProducts(now: string): Product[] {
     {
       id: 14,
       name: 'Safi',
+      name_en: 'Safi',
       slug: 'safi',
       sku: '2BS-6641',
       category_id: null,
       short_description:
-        'A bespoke hand-finished 3D caricature figurine mounted magnetically on a sleek matte dark brown USB-C rechargeable talking base by 2b SAYS.',
+        'مجسم كاريكاتير ثلاثي الأبعاد بتشطيب يدوي فاخر، يثبت مغناطيسيًا فوق قاعدة صوتية دائرية قابلة للشحن عبر USB-C.',
+      short_description_en:
+        'A bespoke hand-finished 3D caricature figurine mounted magnetically on a sleek matte dark brown USB-C rechargeable talking base.',
       full_description:
-        'Turn unforgettable moments into a one-of-a-kind luxury keepsake with this custom collectible talking figurine by 2b SAYS — TOYS & GAMES. Expertly sculpted to capture true-to-life facial identity, expressive hair details, and chic everyday styling, each figurine is finished in rich hand-painted tones and pairs effortlessly with our signature matte dark brown circular audio base.\n\nDesigned for both display and emotion, the figurine attaches seamlessly via a hidden dual neodymium magnetic mount—keeping it firmly upright while allowing effortless placement and removal. Press the tactile side button to play your personal voice message through the built-in high-clarity speaker, powered by an internal USB Type-C rechargeable battery for clean, cord-free enjoyment.',
+        'حوّل لحظاتك المميزة إلى قطعة تذكارية فريدة مع مجسم Safi الناطق من 2b SAYS. مصمّم بعناية بتفاصيل وجه معبّرة وألوان يدوية أنيقة فوق قاعدة صوتية دائرية باللون البني الداكن المطفي.\n\nيثبت المجسم بسلاسة على القاعدة بنظام تثبيت مغناطيسي مخفي يمنحه ثباتاً قوياً مع سهولة الفك والتركيب، وبضغطة زر واحدة على جانب القاعدة يُشغّل رسالتك الصوتية الخاصة بصوت نقي عبر بطارية قابلة للشحن بـ USB-C.',
+      full_description_en:
+        'Turn unforgettable moments into a one-of-a-kind keepsake with this custom collectible talking figurine by 2b SAYS. Sculpted with expressive details and hand-finished tones, it pairs effortlessly with our signature matte dark brown circular audio base.\n\nThe figurine attaches seamlessly via a hidden magnetic mount for secure display and easy removal. Press the side button to play your personal voice message through the built-in speaker, powered by a USB-C rechargeable battery.',
       regular_price: 1600,
       sale_price: null,
       stock_quantity: 1,
@@ -442,13 +410,21 @@ export function createInitialProducts(now: string): Product[] {
         is_primary: idx === 0 ? 1 : 0,
       })),
       variants: [],
-      specifications: [],
-      dimensions:
-        'Overall Assembled Size: 15.2 cm (H) × 12.6 cm (Ø) (152 × 126 mm) Figurine Size: 12.1 cm (H) × 5.5 cm (W) × 4.8 cm (D) (121 × 54.8 × 47.5 mm) Circular Audio Base: 12.6 cm (Diameter) × 3.1 cm (Height) (126 × 31 mm) Mounting: Dual flush neodymium magnetic mount (detachable & secure) Power & Audio: Built-in speaker, tactile side button, rechargeable via USB Type-C',
-      materials: 'PLA',
+      specifications: [
+        { label: 'المقاس', value: 'الارتفاع 15.2 سم × قطر القاعدة 12.6 سم' },
+        { label: 'التثبيت', value: 'نظام مغناطيسي مخفي قابل للفك والتركيب بسهولة' },
+        { label: 'الصوت والشحن', value: 'سماعة مدمجة وزر تشغيل جانبي مع شحن USB-C' },
+        { label: 'اللون والتشطيب', value: 'تشطيب يدوي فاخر وقاعدة بني داكن مطفي' },
+      ],
+      dimensions: 'الارتفاع 15.2 سم × قطر القاعدة 12.6 سم',
+      dimensions_en: '15.2 cm height × 12.6 cm base diameter',
+      materials: 'تشطيب فني يدوي وقاعدة صوتية دائرية قابلة للشحن عبر USB-C',
+      materials_en: 'Hand-finished sculpted figurine with USB-C rechargeable circular audio base',
       care_info:
-        "Gentle Cleaning: Dust lightly using a soft, dry microfiber cloth or a clean soft-bristle brush. Avoid water, alcohol, perfumes, or abrasive cleaners on both the figurine and the matte base. Keep Away from Heat & Sunlight: Display indoors away from direct sunlight, radiators, or high temperatures (above 45°C) to preserve the finish, colors, and structure. Safe USB-C Charging: Charge using a standard 5V / 1A USB Type-C cable and adapter. Do not press the play button or operate the device while the charger is connected, and unplug once charging is complete. Magnetic Handling: Lift and place the figurine gently straight up and down onto the magnetic base—avoid dropping or snapping it forcefully to protect the shoes and base surface. Moisture Protection: Keep the audio base, speaker perforations, and USB-C port completely dry at all times. Collectible Notice: This is a handcrafted decorative collectible, not a children's toy. Keep out of reach of small children due to delicate details and internal neodymium magnets.",
-      tags: [],
+        'يُمسح بلطف بقطعة قماش ناعمة وجافة دون استخدام الماء أو الكحول، ويُحفظ بعيدًا عن أشعة الشمس المباشرة والحرارة العالية. يُشحن بكابل USB-C ويُفصل بعد اكتمال الشحن.',
+      care_info_en:
+        'Dust gently with a soft dry cloth without water or alcohol, and display indoors away from direct sunlight and heat. Recharge via USB-C and unplug once charged.',
+      tags: ['مجسم ناطق', 'هدية مخصصة', 'كاريكاتير', 'قاعدة صوتية'],
       sales_count: 0,
       views_count: 1,
       created_at: now,

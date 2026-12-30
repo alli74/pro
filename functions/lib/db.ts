@@ -39,10 +39,12 @@ const SAMURAI_INCENSE_IMAGES = [
 ] as const;
 
 const DACHSHUND_HOLDER_IMAGES = [
-  '/assets/aistudio/WhiteBG_01_Hero_HotDog_Premium_bed911db.jpg',
-  '/assets/aistudio/01_Hero_Front3Q_1200x1200_f0f3fe41.png',
-  '/assets/aistudio/03_Rear3Q_Cavity_1200x1200_c4aad55e.png',
-  '/assets/aistudio/04_Side_Profile_1200x1200_a24083d9.png',
+  '/assets/aistudio/01_Main_Hero_With_HotDog_1200x1200_bfdaceaf.png',
+  '/assets/aistudio/03_Empty_SideProfile_1200x1200_efdb447f.png',
+  '/assets/aistudio/04_Empty_TopView_1200x1200_610fb464.png',
+  '/assets/aistudio/05_Lifestyle_Dining_Table_1200x1200_c83c075d.png',
+  '/assets/aistudio/06_Family_Friends_4Holders_1200x1200_6b06831d.png',
+  '/assets/aistudio/08_Premium_Serving_Experience_1200x1200_46f444a6.png',
 ] as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -1329,7 +1331,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1', 'dachshund_3d_copy_v2')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1384,7 +1386,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         if (!keys.has('samurai_incense_v1')) {
           await ensureSamuraiIncenseProductV1(db);
         }
-        if (!keys.has('dachshund_holder_v1')) {
+        if (!keys.has('dachshund_holder_v1') || !keys.has('dachshund_3d_copy_v2')) {
           await ensureDachshundHolderProductV1(db);
         }
         return;
@@ -1800,11 +1802,37 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
 
 async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
   try {
-    const doneFlag = await db
-      .prepare("SELECT key FROM store_settings WHERE key = 'samurai_incense_v1'")
+    const doneV6 = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'samurai_polish_v6'")
       .first<{ key: string }>()
       .catch(() => null);
-    if (doneFlag) return;
+    if (doneV6) return;
+
+    const specs = [
+      { label: 'المقاس', value: '25 × 5 × 10.3 سم' },
+      { label: 'اللون والتشطيب', value: 'أسود مطفي / ساتان' },
+      { label: 'الخامة', value: 'بلاستيك PLA عالي الجودة مطبوع ثلاثي الأبعاد' },
+      { label: 'التصميم', value: 'قطعة واحدة متماسكة مع وعاء مدمج لالتقاط الرماد' },
+    ];
+    const tags = ['مبخرة', 'مبخرة ساموراي', 'حامل بخور', 'ديكور مكتب', 'أسود مطفي', 'هدية'];
+    const nameAr = 'مبخرة الساموراي';
+    const nameEn = 'Samurai Incense Holder';
+    const shortAr =
+      'مبخرة فنية لمحارب ساموراي يحمل عود البخور كسيف كاتانا فوق قاعدة طويلة تلتقط الرماد بالكامل.';
+    const shortEn =
+      'Sculpted matte-black Samurai warrior incense holder with an elongated ash-catcher tray for clean, effortless use.';
+    const fullAr =
+      'أضف لمسة فنية يابانية مميزة لمكتبك أو منزلك مع مبخرة الساموراي. يجسّد التصميم محارب ساموراي يحمل عود البخور كأنه سيف كاتانا فوق قاعدة بيضاوية طويلة تلتقط الرماد بالكامل وتحافظ على نظافة المكان.\n\nأبرز المميزات:\n• تفاصيل فنية دقيقة لدرع وخوذة الساموراي.\n• قطعة واحدة متماسكة لثبات ومتانة عالية.\n• فتحة مفتوحة من الجهتين لسهولة تركيب وتنظيف عود البخور.\n• قاعدة طويلة بحافة مرتفعة تمنع تناثر الرماد.\n• تشطيب أسود مطفي أنيق يناسب المكاتب والديكور العصري.';
+    const fullEn =
+      'Elevate your desk or living space with the Samurai Incense Holder. Sculpted with intricate Japanese armor details, the warrior holds your incense stick aloft like a katana blade over a sleek elongated tray that catches ash cleanly.\n\nKey Highlights:\n• Detailed sculpted Japanese Samurai armor and helmet.\n• Solid one-piece construction for lasting stability.\n• Open through-hole grip for effortless mounting and cleaning.\n• Elongated ash-catcher tray with raised rim to keep surfaces clean.\n• Sleek matte satin black finish tailored for modern desks and rooms.';
+    const dimsAr = '25 × 5 × 10.3 سم';
+    const dimsEn = '25 × 5 × 10.3 cm';
+    const matAr = 'بلاستيك PLA عالي الجودة — أسود مطفي ساتان';
+    const matEn = 'High-quality 3D-printed PLA — Matte Satin Black';
+    const careAr =
+      'تُفرّغ القاعدة من الرماد بعد أن يبرد تمامًا وتُمسح بقطعة قماش ناعمة. يُحفظ بعيدًا عن اللهب المباشر والحرارة العالية.';
+    const careEn =
+      'Empty cooled ash after use and wipe gently with a soft cloth. Keep away from open flames and high heat.';
 
     const existing = await db
       .prepare("SELECT id FROM products WHERE slug = 'samurai-incense-holder'")
@@ -1812,16 +1840,6 @@ async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
       .catch(() => null);
 
     if (!existing) {
-      const specs = [
-        { label: 'الطول', value: '25 سم' },
-        { label: 'العرض', value: '5 سم' },
-        { label: 'الارتفاع الكلي', value: '10.3 سم' },
-        { label: 'ارتفاع حافة القاعدة (وعاء الرماد)', value: '1.2 سم' },
-        { label: 'قطر فتحة عود البخور', value: '2 مم (نافذة من الجهتين بزاوية ميل 10° تقريباً)' },
-        { label: 'اللون والتشطيب', value: 'أسود مطفي / ساتان (Matte Satin Black)' },
-        { label: 'الخامة', value: 'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA)' },
-      ];
-      const tags = ['مبخرة', 'مبخرة ساموراي', 'حامل بخور', 'عيدان بخور', 'ديكور مكتب', 'طباعة ثلاثية الأبعاد', 'أسود مطفي', 'هدية'];
       const info = await db
         .prepare(`
           INSERT OR IGNORE INTO products (
@@ -1836,15 +1854,15 @@ async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .bind(
-          'مبخرة الساموراي لعيدان البخور – تصميم ثلاثي الأبعاد أسود مطفي',
-          'Samurai Incense Stick Holder – Matte Black 3D Sculpted Ash Catcher',
+          nameAr,
+          nameEn,
           'samurai-incense-holder',
           '2BS-INC01',
           null,
-          'مبخرة فنية يابانية ثلاثية الأبعاد لمحارب ساموراي يحمل عود البخور كسيف كاتانا فوق قاعدة بيضاوية ممدودة لالتقاط الرماد بالكامل بتشطيب أسود مطفي أنيق.',
-          'Matte satin black 3D-sculpted Samurai warrior incense holder with an elongated oval ash-catcher tray and open through-hole katana hilt grip.',
-          'أضف لمسة فنية يابانية فريدة لمكتبك أو منزلك مع مبخرة الساموراي المصممة بدقة عالية. يجسّد التصميم محارب ساموراي في وضعية قتالية يحمل عود البخور وكأنه سيف كاتانا فوق قاعدة بيضاوية ممدودة تلتقط الرماد بالكامل وتحافظ على نظافة المكان. المبخرة مطبوعة كقطعة واحدة متماسكة بالكامل بدون فواصل، ومزودة بفتحة نافذة مفتوحة من الجهتين في مقبض السيف لتثبيت عود البخور بزاوية مثالية وثابتة.\n\nأبرز المميزات:\n• تصميم فني مجسّم بتفاصيل دقيقة لدرع وخوذة الساموراي.\n• قطعة واحدة مدمجة بالكامل لثبات ومتانة عالية.\n• حامل بخور نافذ مفتوح من الجهتين لسهولة تركيب وتنظيف بقايا عود البخور.\n• قاعدة طويلة بحافة مرتفعة لالتقاط الرماد بالكامل ومنع تناثره.\n• تشطيب أسود مطفي/ساتان أنيق يناسب الديكور العصري والمكاتب وغرف المعيشة.',
-          'Elevate your desk or living space with this Samurai Incense Holder. Sculpted with intricate Japanese armor details, the warrior holds your incense stick aloft like a katana blade over a sleek elongated oval ash-catcher tray. Crafted as a solid one-piece design with a clean open through-hole grip for effortless incense mounting and easy cleaning.\n\nKey Highlights:\n• Detailed sculpted Japanese Samurai armor and helmet craftsmanship.\n• Solid one-piece 3D-printed construction for stability and durability.\n• Open through-hole katana hilt grip for effortless incense stick mounting and cleaning.\n• Elongated oval ash-catcher tray with raised rim to keep surfaces completely clean.\n• Sleek Matte Satin Black finish tailored for modern desks, studios, and living spaces.',
+          shortAr,
+          shortEn,
+          fullAr,
+          fullEn,
           350,
           null,
           15,
@@ -1856,12 +1874,12 @@ async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
           0,
           SAMURAI_INCENSE_IMAGES[0],
           JSON.stringify(specs),
-          'الطول: 25 سم × العرض: 5 سم × الارتفاع الكلي: 10.3 سم (ارتفاع حافة القاعدة: 1.2 سم)',
-          'Length: 25.0 cm × Width: 5.0 cm × Total Height: 10.3 cm (Tray Rim Height: 1.2 cm)',
-          'خامة طباعة ثلاثية الأبعاد عالية الجودة (PLA) — أسود مطفي / ساتان',
-          'High-Quality 3D Printed PLA — Matte Satin Black Finish',
-          'تُفرّغ القاعدة من الرماد بعد أن يبرد تمامًا وتُمسح بقطعة قماش جافة أو مبللة خفيفًا. يُحفظ بعيدًا عن اللهب المباشر والحرارة العالية (فوق 45° مئوية).',
-          'Empty cooled ash after use and wipe gently with a soft dry or lightly damp cloth. Keep away from open flames and heat above 45°C to preserve the PLA finish.',
+          dimsAr,
+          dimsEn,
+          matAr,
+          matEn,
+          careAr,
+          careEn,
           JSON.stringify(tags),
           0,
           0
@@ -1878,11 +1896,44 @@ async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
           )
         );
       }
+    } else {
+      await db
+        .prepare(`
+          UPDATE products
+          SET name = ?, name_en = ?,
+              short_description = ?, short_description_en = ?,
+              full_description = ?, full_description_en = ?,
+              specifications_json = ?,
+              dimensions = ?, dimensions_en = ?,
+              materials = ?, materials_en = ?,
+              care_info = ?, care_info_en = ?,
+              tags_json = ?, updated_at = datetime('now')
+          WHERE id = ?
+        `)
+        .bind(
+          nameAr,
+          nameEn,
+          shortAr,
+          shortEn,
+          fullAr,
+          fullEn,
+          JSON.stringify(specs),
+          dimsAr,
+          dimsEn,
+          matAr,
+          matEn,
+          careAr,
+          careEn,
+          JSON.stringify(tags),
+          existing.id
+        )
+        .run();
     }
 
-    await db
-      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('samurai_incense_v1', 'true', datetime('now'))")
-      .run();
+    await db.batch([
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('samurai_incense_v1', 'true', datetime('now'))"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('samurai_polish_v6', 'true', datetime('now'))"),
+    ]);
   } catch {
     // Non-fatal one-time product seed guard
   }
@@ -1890,11 +1941,37 @@ async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
 
 async function ensureDachshundHolderProductV1(db: D1Database): Promise<void> {
   try {
-    const doneFlag = await db
-      .prepare("SELECT key FROM store_settings WHERE key = 'dachshund_holder_v1'")
+    const doneV6 = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'dachshund_polish_v6'")
       .first<{ key: string }>()
       .catch(() => null);
-    if (doneFlag) return;
+    if (doneV6) return;
+
+    const specs = [
+      { label: 'المقاس', value: '24.2 × 7.9 × 8.1 سم (يناسب ساندوتش حتى 18 سم)' },
+      { label: 'اللون', value: 'بني كستنائي غامق مع تفاصيل سوداء' },
+      { label: 'الخامة', value: 'بلاستيك PLA فاخر بتشطيب مطفي ساتان ناعم' },
+      { label: 'القاعدة', value: 'مسطحة بالكامل لثبات ممتاز على الأطباق والسفرة' },
+    ];
+    const tags = ['حامل هوت دوج', 'حامل ساندوتشات', 'داشهند', 'ديكور سفرة', 'بني كستنائي', 'هدية'];
+    const nameAr = 'حامل هوت دوج داشهند';
+    const nameEn = 'Dachshund Hot Dog Holder';
+    const shortAr =
+      'حامل هوت دوج أنيق على شكل كلب داشهند يثبّت الساندوتش بثبات وأناقة على السفرة بدون فوضى.';
+    const shortEn =
+      'A charming Dachshund-shaped hot dog holder that keeps your sandwich upright, neat, and mess-free on the table.';
+    const fullAr =
+      'ارتقِ بطريقة تقديم سفرتك مع حامل الهوت دوج بتصميم كلب الداشهند الجذاب. مصمّم بانحناءات ناعمة وملامح وجه معبّرة وتجويف مريح يثبّت الساندوتش بثبات وأناقة — مثالي للوجبات العائلية وتجمّعات الأصدقاء أو كهدية مميزة.\n\nأبرز المميزات:\n• تجويف مريح يثبّت ساندوتشات الهوت دوج والفينو بدون ما تقع أو تبهدل الطبق.\n• قاعدة مسطحة لثبات ممتاز على الأطباق والسفرة.\n• تفاصيل وجه سوداء بارزة تمنحه شكلاً أنيقاً ولافتاً.\n• تشطيب مطفي ساتان ناعم وعالي الدقة.';
+    const fullEn =
+      'Elevate your table presentation with this charming Dachshund-shaped hot dog holder. Crafted with smooth sculptural curves, expressive facial details, and a contoured cavity that cradles your sandwich neatly and securely—perfect for family meals, gatherings with friends, or as a fun, memorable gift.\n\nKey Highlights:\n• Contoured cavity keeps hot dogs and rolls upright, neat, and mess-free.\n• Fully flat base for solid stability on plates and dining tables.\n• Crisp contrasting jet-black facial accents for a clean, standout look.\n• Smooth matte-satin 3D-printed finish.';
+    const dimensionsAr = '24.2 × 7.9 × 8.1 سم (يناسب ساندوتش حتى 18 سم)';
+    const dimensionsEn = '24.2 × 7.9 × 8.1 cm (fits sandwiches up to 18 cm)';
+    const materialsAr = 'بلاستيك PLA فاخر مطبوع ثلاثي الأبعاد — بني كستنائي غامق بتشطيب مطفي ناعم';
+    const materialsEn = 'Premium 3D-printed PLA — Warm Chestnut Dark Brown with matte-satin finish';
+    const careAr =
+      'يُفضّل وضع ورقة زبدة أو منديل تقديم أسفل الساندوتش، ويُغسل يدويًا بماء فاتر وصابون لطيف دون غسالة أطباق أو ميكروويف.';
+    const careEn =
+      'Recommended with parchment liner paper under hot sandwiches. Hand-wash gently with lukewarm water and mild soap; not dishwasher or microwave safe.';
 
     const existing = await db
       .prepare("SELECT id FROM products WHERE slug = 'dachshund-hotdog-holder'")
@@ -1902,33 +1979,6 @@ async function ensureDachshundHolderProductV1(db: D1Database): Promise<void> {
       .catch(() => null);
 
     if (!existing) {
-      const specs = [
-        {
-          label: 'مقاس Small (1.00×) — فينو عادي',
-          value: 'عيش فينو مصري 15–18 سم | التجويف: 14.2 × 5.7 × 3.1 سم (فتحة عليا ~15.2 سم) | الأبعاد الخارجية: 24.4 × 8.9 × 10.6 سم | تخلوص الكونيكتورز: 0.25 mm',
-        },
-        {
-          label: 'مقاس Medium (1.20×) — فينو جامبو',
-          value: 'عيش فينو هوت دوج كبير 19–22 سم | التجويف: 17.0 × 6.8 × 3.7 سم (فتحة عليا ~18.2 سم) | الأبعاد الخارجية: 29.3 × 10.7 × 12.7 سم | تخلوص الكونيكتورز: 0.30 mm',
-        },
-        {
-          label: 'مقاس Large (1.40×) — باجيت طويل',
-          value: 'عيش باجيت / فرنساوي 24–28 سم | التجويف: 19.8 × 8.0 × 4.3 سم (فتحة عليا ~21.3 سم) | الأبعاد الخارجية: 34.2 × 12.5 × 14.8 سم | تخلوص الكونيكتورز: 0.35 mm',
-        },
-        {
-          label: 'اللون والتشطيب',
-          value: 'كراميل بيج دافئ لامع شبيه بالسيراميك مع تفاصيل وجه سوداء لامعة',
-        },
-        {
-          label: 'تفاصيل التثبيت',
-          value: 'قطع منفصلة بكونيكتورز تثبيت دقيقة (أنف، عينان، حاجبان) لطباعة ثنائية اللون بدون تلوين يدوي',
-        },
-        {
-          label: 'القاعدة والعلامة',
-          value: 'قاعدة أرجل مستوية لثبات مثالي مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور أسفل المجسم',
-        },
-      ];
-      const tags = ['حامل ساندوتشات', 'حامل هوت دوج', 'داشهند', 'ديكور سفرة', 'تقديم طعام', 'كافيهات ومطاعم', 'طباعة ثلاثية الأبعاد', 'هدية'];
       const info = await db
         .prepare(`
           INSERT OR IGNORE INTO products (
@@ -1943,17 +1993,17 @@ async function ensureDachshundHolderProductV1(db: D1Database): Promise<void> {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .bind(
-          'حامل ساندوتشات هوت دوج داشهند — 2b SAYS (مقاسات العيش المصري)',
-          '2b SAYS Ceramic-Style Dachshund Hot Dog & Sandwich Holder — 3 Sizes Collection',
+          nameAr,
+          nameEn,
           'dachshund-hotdog-holder',
           '2BS-HLD01',
           null,
-          'حامل ساندوتشات الهوت دوج والفينو والباجيت بتصميم كلب داشهند لامع شبيه بالسيراميك بلون كراميل بيج دافئ وتجويف عميق يثبّت الساندوتش بأناقة — متوفر بـ 3 مقاسات للعيش المصري.',
-          'Glossy ceramic-inspired 3D-printed Dachshund hot dog & sandwich holder with a deep U-shaped back cavity and snap-in glossy black facial details — available in 3 sizes for Fino, Jumbo, and Baguette.',
-          'قدّم ساندوتشات الهوت دوج والفينو والباجيت بأشيك وألطف طريقة مع حامل الهوت دوج الداكسهاوند (Dachshund Hot Dog Holder) من 2b SAYS!\n\nتصميم مستوحى من السيراميك اللامع الفاخر بانحناءات ناعمة متصلة، ملامح وجه مبتسمة (:3) وسحبة بوز لطيفة وتفاصيل سوداء بارزة شديدة اللمعان (الأنف والعيون والحواجب)، مع تجويف عميق ومريح على ظهر الكلب يثبّت الساندوتش بدون ما يقع أو يبهدل الطبق — مثالي لتقديم ساندوتشات الهوت دوج، السجق، الشاورما، والفينو المحشي في البيت أو الكافيهات والمطاعم!\n\nمتوفر بـ 3 مقاسات مدروسة خصيصاً لمقاسات العيش المصري:\n• مقاس Small (فينو عادي 15–18 سم): مناسب للعيش الفينو المصري اليومي وساندوتشات الأطفال.\n• مقاس Medium (فينو جامبو / هوت دوج كبير 19–22 سم): المقاس المثالي لساندوتشات الهوت دوج المشوي والصوصات الغنية.\n• مقاس Large (باجيت مصري طويل 24–28 سم): مصمم للعيش الباجيت والفرنساوي الطويل والساندوتشات المليانة إضافات.\n\nمميزات التصميم والجودة:\n• مظهر ناعم ولامع شبيه بالسيراميك بلون كراميل بيج دافئ وخلفية نظيفة عصرية.\n• تجويف داخلي حقيقي بحواف مستديرة ناعمة يثبّت الساندوتش بثبات كامل.\n• تفاصيل الوجه السوداء (الأنف، العينان، الحاجبان) مصممة كقطع منفصلة بكونيكتورز تثبيت دقيقة لطباعة ثنائية اللون بدون تلوين يدوي وبأعلى دقة تشطيب.\n• قاعدة أرجل مستوية تماماً لثبات مثالي على السفرة أو الطبق، مع ختم لوجو 2b SAYS — TOYS & GAMES المحفور بدقة أسفل المجسم.',
-          'Serve hot dogs, subs, and gourmet sandwiches in unforgettable style with the 2b SAYS Dachshund Hot Dog & Sandwich Holder!\n\nSculpted with continuous, glossy ceramic-inspired curves, an expressive smiling face, smooth floppy ears, and chubby rounded paws, this functional tabletop piece features a deep, smoothly rounded U-shaped back cavity that cradles your sandwich cleanly and upright. Engineered specifically for multi-color 3D printing, the glossy black facial details (nose, eyes, and raised arched eyebrows) are separate self-aligning connector parts for effortless snap-and-glue assembly with zero hand painting.\n\nAvailable in 3 real-world sizes tailored to everyday Fino rolls, Jumbo hot dog buns, and full-length Baguettes—each finished with the signature recessed 2b SAYS — TOYS & GAMES mark on the underside:\n• Small — Fino Roll (15–18 cm): Ideal for everyday Egyptian Fino rolls and kids’ sandwiches.\n• Medium — Jumbo Hot Dog (19–22 cm): Built for grilled hot dogs and loaded gourmet subs.\n• Large — Long Baguette (24–28 cm): Designed for full-length French/Egyptian baguettes packed with toppings.',
-          350,
-          null,
+          shortAr,
+          shortEn,
+          fullAr,
+          fullEn,
+          650,
+          550,
           30,
           5,
           'published',
@@ -1963,12 +2013,12 @@ async function ensureDachshundHolderProductV1(db: D1Database): Promise<void> {
           0,
           DACHSHUND_HOLDER_IMAGES[0],
           JSON.stringify(specs),
-          'Small: 24.4 × 8.9 × 10.6 سم | Medium: 29.3 × 10.7 × 12.7 سم | Large: 34.2 × 12.5 × 14.8 سم',
-          'Small: 24.4 × 8.9 × 10.6 cm | Medium: 29.3 × 10.7 × 12.7 cm | Large: 34.2 × 12.5 × 14.8 cm',
-          'خامة طباعة ثلاثية الأبعاد عالية الجودة بتشطيب لامع شبيه بالسيراميك (كراميل بيج + تفاصيل سوداء لامعة)',
-          'High-Quality Multi-Color 3D Printed Ceramic-Style Glossy Finish (Caramel Beige + Glossy Black Details)',
-          'يُفضّل وضع ورقة زبدة أو منديل تقديم أسفل الساندوتش، ويُغسل يدويًا بماء فاتر وصابون لطيف دون غسالة أطباق أو ميكروويف للحفاظ على اللمعة.',
-          'Recommended with parchment liner paper under hot sandwiches. Hand-wash gently with lukewarm water and mild soap; not dishwasher or microwave safe.',
+          dimensionsAr,
+          dimensionsEn,
+          materialsAr,
+          materialsEn,
+          careAr,
+          careEn,
           JSON.stringify(tags),
           0,
           0
@@ -1977,34 +2027,110 @@ async function ensureDachshundHolderProductV1(db: D1Database): Promise<void> {
 
       if (info.meta.changes) {
         const productId = Number(info.meta.last_row_id);
-        await db.batch([
-          ...DACHSHUND_HOLDER_IMAGES.map((imgUrl, idx) =>
+        await db.batch(
+          DACHSHUND_HOLDER_IMAGES.map((imgUrl, idx) =>
             db
               .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
               .bind(productId, imgUrl, idx, idx === 0 ? 1 : 0)
-          ),
-          db
-            .prepare(
-              'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
-            )
-            .bind(productId, 'المقاس', 'Small — فينو عادي (15–18 سم)', 0, 10, '-SM'),
-          db
-            .prepare(
-              'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
-            )
-            .bind(productId, 'المقاس', 'Medium — فينو جامبو / هوت دوج كبير (19–22 سم)', 100, 10, '-MD'),
-          db
-            .prepare(
-              'INSERT INTO product_variants (product_id, name, option_value, price_delta, stock_quantity, sku_suffix) VALUES (?, ?, ?, ?, ?, ?)'
-            )
-            .bind(productId, 'المقاس', 'Large — باجيت مصري طويل (24–28 سم)', 200, 10, '-LG'),
-        ]);
+          )
+        );
       }
+    } else {
+      await db.batch([
+        db
+          .prepare(`
+            UPDATE products
+            SET name = ?, name_en = ?,
+                short_description = ?, short_description_en = ?,
+                full_description = ?, full_description_en = ?,
+                regular_price = ?, sale_price = ?,
+                main_image = ?,
+                specifications_json = ?,
+                dimensions = ?, dimensions_en = ?,
+                materials = ?, materials_en = ?,
+                care_info = ?, care_info_en = ?,
+                tags_json = ?, updated_at = datetime('now')
+            WHERE id = ?
+          `)
+          .bind(
+            nameAr,
+            nameEn,
+            shortAr,
+            shortEn,
+            fullAr,
+            fullEn,
+            650,
+            550,
+            DACHSHUND_HOLDER_IMAGES[0],
+            JSON.stringify(specs),
+            dimensionsAr,
+            dimensionsEn,
+            materialsAr,
+            materialsEn,
+            careAr,
+            careEn,
+            JSON.stringify(tags),
+            existing.id
+          ),
+        db.prepare('DELETE FROM product_images WHERE product_id = ?').bind(existing.id),
+        db.prepare('DELETE FROM product_variants WHERE product_id = ?').bind(existing.id),
+        ...DACHSHUND_HOLDER_IMAGES.map((imgUrl, idx) =>
+          db
+            .prepare('INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)')
+            .bind(existing.id, imgUrl, idx, idx === 0 ? 1 : 0)
+        ),
+      ]);
     }
 
-    await db
-      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_holder_v1', 'true', datetime('now'))")
-      .run();
+    // Also polish Safi product copy & dimensions if present in D1
+    const existingSafi = await db
+      .prepare("SELECT id FROM products WHERE slug = 'safi'")
+      .first<{ id: number }>()
+      .catch(() => null);
+    if (existingSafi) {
+      const safiSpecs = [
+        { label: 'المقاس', value: 'الارتفاع 15.2 سم × قطر القاعدة 12.6 سم' },
+        { label: 'التثبيت', value: 'نظام مغناطيسي مخفي قابل للفك والتركيب بسهولة' },
+        { label: 'الصوت والشحن', value: 'سماعة مدمجة وزر تشغيل جانبي مع شحن USB-C' },
+        { label: 'اللون والتشطيب', value: 'تشطيب يدوي فاخر وقاعدة بني داكن مطفي' },
+      ];
+      await db
+        .prepare(`
+          UPDATE products
+          SET short_description = ?, short_description_en = ?,
+              full_description = ?, full_description_en = ?,
+              specifications_json = ?,
+              dimensions = ?, dimensions_en = ?,
+              materials = ?, materials_en = ?,
+              care_info = ?, care_info_en = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `)
+        .bind(
+          'مجسم كاريكاتير ثلاثي الأبعاد بتشطيب يدوي فاخر، يثبت مغناطيسيًا فوق قاعدة صوتية دائرية قابلة للشحن عبر USB-C.',
+          'A bespoke hand-finished 3D caricature figurine mounted magnetically on a sleek matte dark brown USB-C rechargeable talking base.',
+          'حوّل لحظاتك المميزة إلى قطعة تذكارية فريدة مع مجسم Safi الناطق من 2b SAYS. مصمّم بعناية بتفاصيل وجه معبّرة وألوان يدوية أنيقة فوق قاعدة صوتية دائرية باللون البني الداكن المطفي.\n\nيثبت المجسم بسلاسة على القاعدة بنظام تثبيت مغناطيسي مخفي يمنحه ثباتاً قوياً مع سهولة الفك والتركيب، وبضغطة زر واحدة على جانب القاعدة يُشغّل رسالتك الصوتية الخاصة بصوت نقي عبر بطارية قابلة للشحن بـ USB-C.',
+          'Turn unforgettable moments into a one-of-a-kind keepsake with this custom collectible talking figurine by 2b SAYS. Sculpted with expressive details and hand-finished tones, it pairs effortlessly with our signature matte dark brown circular audio base.\n\nThe figurine attaches seamlessly via a hidden magnetic mount for secure display and easy removal. Press the side button to play your personal voice message through the built-in speaker, powered by a USB-C rechargeable battery.',
+          JSON.stringify(safiSpecs),
+          'الارتفاع 15.2 سم × قطر القاعدة 12.6 سم',
+          '15.2 cm height × 12.6 cm base diameter',
+          'تشطيب فني يدوي وقاعدة صوتية دائرية قابلة للشحن عبر USB-C',
+          'Hand-finished sculpted figurine with USB-C rechargeable circular audio base',
+          'يُمسح بلطف بقطعة قماش ناعمة وجافة دون استخدام الماء أو الكحول، ويُحفظ بعيدًا عن أشعة الشمس المباشرة والحرارة العالية. يُشحن بكابل USB-C ويُفصل بعد اكتمال الشحن.',
+          'Dust gently with a soft dry cloth without water or alcohol, and display indoors away from direct sunlight and heat. Recharge via USB-C and unplug once charged.',
+          existingSafi.id
+        )
+        .run();
+    }
+
+    await db.batch([
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_holder_v1', 'true', datetime('now'))"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_3d_copy_v2', 'true', datetime('now'))"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_images_v3', 'true', datetime('now'))"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_copy_v4', 'true', datetime('now'))"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_chestnut_v5', 'true', datetime('now'))"),
+      db.prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('dachshund_polish_v6', 'true', datetime('now'))"),
+    ]);
   } catch {
     // Non-fatal one-time product seed guard
   }

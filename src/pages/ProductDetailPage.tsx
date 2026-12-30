@@ -12,85 +12,6 @@ import { DEFAULT_STORE_SETTINGS } from '../lib/localStoreSeed';
 import { isVoiceEnabledProduct } from '../utils/productVoice';
 import type { Product } from '../types';
 
-interface VariantSizeSpec {
-  scale: string;
-  shortTitleAr: string;
-  shortTitleEn: string;
-  commercialNameAr: string;
-  commercialNameEn: string;
-  breadAr: string;
-  breadEn: string;
-  cavityAr: string;
-  cavityEn: string;
-  outerAr: string;
-  outerEn: string;
-  clearance: string;
-  idealForAr: string;
-  idealForEn: string;
-}
-
-const DACHSHUND_SIZE_SPECS: Record<string, VariantSizeSpec> = {
-  '-SM': {
-    scale: '1.00×',
-    shortTitleAr: 'Small — فينو عادي',
-    shortTitleEn: 'Small — Fino Roll',
-    commercialNameAr: 'Dachshund Holder — Small Fino (فينو عادي)',
-    commercialNameEn: 'Dachshund Holder — Small Fino',
-    breadAr: 'عيش فينو مصري عادي/وسط (15–18 سم)',
-    breadEn: 'Everyday Egyptian Fino Roll (15–18 cm)',
-    cavityAr: '14.2 × 5.7 × 3.1 سم (فتحة عليا ~15.2 سم)',
-    cavityEn: '14.2 × 5.7 × 3.1 cm (Top ~15.2 cm)',
-    outerAr: '24.4 × 8.9 × 10.6 سم',
-    outerEn: '24.4 × 8.9 × 10.6 cm',
-    clearance: '0.25 mm',
-    idealForAr: 'مناسب للعيش الفينو المصري اليومي وساندوتشات الأطفال.',
-    idealForEn: 'Ideal for everyday Egyptian Fino rolls and kids’ sandwiches.',
-  },
-  '-MD': {
-    scale: '1.20×',
-    shortTitleAr: 'Medium — فينو جامبو',
-    shortTitleEn: 'Medium — Jumbo Fino',
-    commercialNameAr: 'Dachshund Holder — Medium Jumbo Fino (فينو جامبو)',
-    commercialNameEn: 'Dachshund Holder — Medium Jumbo Fino',
-    breadAr: 'عيش فينو هوت دوج كبير / جامبو (19–22 سم)',
-    breadEn: 'Jumbo Hot Dog Bun / Sub Roll (19–22 cm)',
-    cavityAr: '17.0 × 6.8 × 3.7 سم (فتحة عليا ~18.2 سم)',
-    cavityEn: '17.0 × 6.8 × 3.7 cm (Top ~18.2 cm)',
-    outerAr: '29.3 × 10.7 × 12.7 سم',
-    outerEn: '29.3 × 10.7 × 12.7 cm',
-    clearance: '0.30 mm',
-    idealForAr: 'المقاس المثالي لساندوتشات الهوت دوج المشوي والصوصات الغنية.',
-    idealForEn: 'Built for grilled hot dogs, sausage subs, and loaded sauces.',
-  },
-  '-LG': {
-    scale: '1.40×',
-    shortTitleAr: 'Large — باجيت طويل',
-    shortTitleEn: 'Large — Long Baguette',
-    commercialNameAr: 'Dachshund Holder — Large Baguette (باجيت طويل)',
-    commercialNameEn: 'Dachshund Holder — Large Baguette',
-    breadAr: 'عيش باجيت / فرنساوي مصري طويل (24–28 سم)',
-    breadEn: 'Long Egyptian / French Baguette (24–28 cm)',
-    cavityAr: '19.8 × 8.0 × 4.3 سم (فتحة عليا ~21.3 سم)',
-    cavityEn: '19.8 × 8.0 × 4.3 cm (Top ~21.3 cm)',
-    outerAr: '34.2 × 12.5 × 14.8 سم',
-    outerEn: '34.2 × 12.5 × 14.8 cm',
-    clearance: '0.35 mm',
-    idealForAr: 'مصمم للعيش الباجيت والفرنساوي الطويل والساندوتشات المليانة إضافات.',
-    idealForEn: 'Designed for full-length French/Egyptian baguettes packed with toppings.',
-  },
-};
-
-function getVariantSizeSpec(productSlug: string, skuSuffix?: string | null, index?: number): VariantSizeSpec | null {
-  if (productSlug !== 'dachshund-hotdog-holder') return null;
-  const key = String(skuSuffix || '').trim().toUpperCase();
-  if (key && DACHSHUND_SIZE_SPECS[key]) return DACHSHUND_SIZE_SPECS[key];
-  const fallbackKeys = ['-SM', '-MD', '-LG'];
-  if (typeof index === 'number' && fallbackKeys[index]) {
-    return DACHSHUND_SIZE_SPECS[fallbackKeys[index]] || null;
-  }
-  return null;
-}
-
 export function ProductDetailPage({ slug }: { slug: string }) {
   const { products: allProducts, navigate, addToCart, toggleWishlist, isWishlisted, settings, lang, t, openWhatsappNotice, storeVersion } =
     useStore();
@@ -299,11 +220,6 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     : 0;
 
   const activeSku = `${product.sku}${selectedVariant?.sku_suffix || ''}`;
-  const selectedSizeSpec = selectedVariant
-    ? getVariantSizeSpec(product.slug, selectedVariant.sku_suffix, selectedVariantIdx)
-    : null;
-  const hasRichSizeSpecs =
-    product.slug === 'dachshund-hotdog-holder' && localizedVariants.length > 0;
 
   const wishlisted = isWishlisted(product.id);
   const whatsappNumber = (settings?.payment.whatsappNumber || '201554941515').replace(/\D/g, '');
@@ -591,152 +507,25 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   {localizedVariants[0].name}:{' '}
                   <span className="text-[#111111] font-semibold">{selectedVariant?.option_value}</span>
                 </label>
-                {hasRichSizeSpecs && (
-                  <span className="text-[11px] text-neutral-500">
-                    {lang === 'ar' ? 'اختر المقاس لعرض الأبعاد والسعر' : 'Select a size for dimensions & price'}
-                  </span>
-                )}
               </div>
 
-              {hasRichSizeSpecs ? (
-                <div className="grid grid-cols-1 gap-2">
-                  {localizedVariants.map((v, idx) => {
-                    const spec = getVariantSizeSpec(product.slug, v.sku_suffix, idx);
-                    const variantPrice = basePrice + v.price_delta;
-                    const isSelected = selectedVariantIdx === idx;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedVariantIdx(idx)}
-                        className={`w-full text-start px-4 py-3 rounded-none border transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-white text-[#111111] border-neutral-300 hover:border-[#111111]'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs sm:text-[13px] font-semibold">
-                                {spec ? (lang === 'ar' ? spec.shortTitleAr : spec.shortTitleEn) : v.option_value}
-                              </span>
-                              {spec && (
-                                <span
-                                  className={`text-[10px] font-mono ${
-                                    isSelected ? 'text-white/75' : 'text-neutral-500'
-                                  }`}
-                                >
-                                  ({spec.scale})
-                                </span>
-                              )}
-                            </div>
-                            {spec && (
-                              <p
-                                className={`text-[11px] leading-snug ${
-                                  isSelected ? 'text-white/80' : 'text-neutral-500'
-                                }`}
-                              >
-                                {lang === 'ar' ? spec.breadAr : spec.breadEn}
-                              </p>
-                            )}
-                          </div>
-                          <div className="shrink-0 text-end tabular-nums">
-                            <span className="block text-sm font-semibold">
-                              {variantPrice.toLocaleString()} {t('currency')}
-                            </span>
-                            {spec && (
-                              <span
-                                className={`block text-[10px] font-mono mt-0.5 ${
-                                  isSelected ? 'text-white/70' : 'text-neutral-400'
-                                }`}
-                              >
-                                {lang === 'ar' ? spec.outerAr : spec.outerEn}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {localizedVariants.map((v, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setSelectedVariantIdx(idx)}
-                      className={`min-h-[44px] px-4 py-2 rounded-none text-xs font-medium border transition-colors cursor-pointer ${
-                        selectedVariantIdx === idx
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : 'bg-white text-[#111111] border-neutral-300 hover:border-[#111111]'
-                      }`}
-                    >
-                      {v.option_value}
-                      {v.price_delta !== 0 && ` (${v.price_delta > 0 ? '+' : ''}${v.price_delta} ${t('currency')})`}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Live Per-Size Detailed Specification Card */}
-              {selectedSizeSpec && (
-                <div className="bg-[#F7F8FA] border border-neutral-200 p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-neutral-200">
-                    <div>
-                      <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--brand-accent)] font-semibold">
-                        {lang === 'ar' ? 'تفاصيل المقاس المختار' : 'SELECTED SIZE SPECS'} · {selectedSizeSpec.scale}
-                      </p>
-                      <p className="text-xs sm:text-[13px] font-semibold text-[#111111] mt-0.5">
-                        {lang === 'ar' ? selectedSizeSpec.commercialNameAr : selectedSizeSpec.commercialNameEn}
-                      </p>
-                    </div>
-                    <span className="font-editorial text-lg font-semibold text-[#111111] tabular-nums">
-                      {finalPrice.toLocaleString()} {t('currency')}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-neutral-600 leading-relaxed">
-                    {lang === 'ar' ? selectedSizeSpec.idealForAr : selectedSizeSpec.idealForEn}
-                  </p>
-
-                  <div className="divide-y divide-neutral-200/80 border-t border-neutral-200/80 text-xs">
-                    <div className="py-2 flex items-start justify-between gap-3">
-                      <span className="text-neutral-500 shrink-0">
-                        {lang === 'ar' ? 'نوع العيش المناسب' : 'Suitable Bread'}
-                      </span>
-                      <span className="font-medium text-[#111111] text-end">
-                        {lang === 'ar' ? selectedSizeSpec.breadAr : selectedSizeSpec.breadEn}
-                      </span>
-                    </div>
-                    <div className="py-2 flex items-start justify-between gap-3">
-                      <span className="text-neutral-500 shrink-0">
-                        {lang === 'ar' ? 'أبعاد التجويف الداخلي' : 'Inner Cavity (L × W × D)'}
-                      </span>
-                      <span className="font-medium text-[#111111] text-end tabular-nums">
-                        {lang === 'ar' ? selectedSizeSpec.cavityAr : selectedSizeSpec.cavityEn}
-                      </span>
-                    </div>
-                    <div className="py-2 flex items-start justify-between gap-3">
-                      <span className="text-neutral-500 shrink-0">
-                        {lang === 'ar' ? 'الأبعاد الخارجية للمجسم' : 'Outer Dimensions (L × W × H)'}
-                      </span>
-                      <span className="font-medium text-[#111111] text-end tabular-nums">
-                        {lang === 'ar' ? selectedSizeSpec.outerAr : selectedSizeSpec.outerEn}
-                      </span>
-                    </div>
-                    <div className="py-2 flex items-start justify-between gap-3">
-                      <span className="text-neutral-500 shrink-0">
-                        {lang === 'ar' ? 'تخلوص الكونيكتورز' : 'Connector Clearance'}
-                      </span>
-                      <span className="font-mono font-medium text-[#111111] text-end tabular-nums" dir="ltr">
-                        {selectedSizeSpec.clearance}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {localizedVariants.map((v, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedVariantIdx(idx)}
+                    className={`min-h-[44px] px-4 py-2 rounded-none text-xs font-medium border transition-colors cursor-pointer ${
+                      selectedVariantIdx === idx
+                        ? 'bg-[#111111] text-white border-[#111111]'
+                        : 'bg-white text-[#111111] border-neutral-300 hover:border-[#111111]'
+                    }`}
+                  >
+                    {v.option_value}
+                    {v.price_delta !== 0 && ` (${v.price_delta > 0 ? '+' : ''}${v.price_delta} ${t('currency')})`}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
