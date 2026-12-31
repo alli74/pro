@@ -23,8 +23,8 @@ export function AdminAuthGate({ children }: { children: React.ReactNode }) {
     setStatusError('');
     try {
       const res = await apiFetch('/api/admin/auth/status');
-      if (!res.ok) throw new Error('Unable to reach admin server.');
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data as { error?: string }).error || 'Unable to reach admin server.');
       setNeedsSetup(Boolean(data.needsSetup));
       setEnvPasscodeConfigured(Boolean(data.envPasscodeConfigured));
     } catch (err) {

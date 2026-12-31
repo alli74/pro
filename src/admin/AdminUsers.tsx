@@ -21,7 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useAdminApi, useAdminPermissions } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { translateServerError } from '../i18n';
 import {
@@ -588,6 +588,12 @@ export function AdminUsers() {
       setLoading(false);
     }
   }, [adminFetch, canViewUsers, canManageRoles, showToast]);
+
+  useAdminLiveSync(() => {
+    if (!saving && !userDraft && !roleDraft) {
+      void loadDirectory();
+    }
+  });
 
   const loadAuditLogs = useCallback(async () => {
     if (!canViewAudit) return;

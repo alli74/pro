@@ -6,7 +6,8 @@ import {
   type Lang,
   type TranslationKey,
 } from '../i18n';
-import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL, STORE_SYNC_TS_KEY } from '../lib/localApi';
+import { apiFetch } from '../lib/localApi';
+import { subscribeToServerSync } from '../lib/liveSync';
 import type {
   AdminRole,
   CartItem,
@@ -339,75 +340,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     void refreshStore(true);
   }, [refreshStore]);
 
-  // Live sync storefront whenever admin writes in this tab or another browser tab,
-  // when the user switches back to the storefront tab, or periodically across devices.
+  // Real-time cross-device storefront sync via SSE (Express) + lightweight
+  // 3-second server version checks (Cloudflare D1) + instant same-browser signals.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let lastFocusRefresh = 0;
-    const scheduleRefresh = (forceFresh = true, delayMs = 20) => {
+    const scheduleRefresh = (delayMs = 40) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        void refreshStore(forceFresh);
+        void refreshStore(true);
       }, delayMs);
     };
 
-    const isOnAdminRoute = () =>
-      typeof window !== 'undefined' &&
-      (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/'));
-
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === DB_STORAGE_KEY || e.key === STORE_SYNC_TS_KEY) {
-        scheduleRefresh(true, 10);
-      }
-    };
-    const onDbUpdated = () => {
-      scheduleRefresh(true, 10);
-    };
-    const refreshOnReturn = () => {
-      if (typeof window === 'undefined' || isOnAdminRoute()) return;
-      const now = Date.now();
-      if (now - lastFocusRefresh < 300) return;
-      lastFocusRefresh = now;
-      scheduleRefresh(true, 10);
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        refreshOnReturn();
-      }
-    };
-
-    window.addEventListener('storage', onStorage);
-    window.addEventListener('bimmypo:db-updated', onDbUpdated);
-    window.addEventListener('focus', refreshOnReturn);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    let channel: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        channel = new BroadcastChannel(STORE_SYNC_CHANNEL);
-        channel.onmessage = () => scheduleRefresh(true, 10);
-      } catch {
-        channel = null;
-      }
-    }
-
-    // Background live sync for edits made from another device or incognito window
-    const livePoll = setInterval(() => {
-      if (document.visibilityState === 'visible' && !isOnAdminRoute()) {
-        if (Date.now() - lastRefreshAtRef.current >= 9000) {
-          void refreshStore(true);
-        }
-      }
-    }, 10000);
+    const unsubscribe = subscribeToServerSync(() => {
+      scheduleRefresh(40);
+    });
 
     return () => {
       if (timer) clearTimeout(timer);
-      clearInterval(livePoll);
-      window.removeEventListener('storage', onStorage);
-      window.removeEventListener('bimmypo:db-updated', onDbUpdated);
-      window.removeEventListener('focus', refreshOnReturn);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      channel?.close();
+      unsubscribe();
     };
   }, [refreshStore]);
 

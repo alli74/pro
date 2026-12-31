@@ -247,6 +247,7 @@ export interface Category {
   is_visible: number;
   product_count?: number;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface ProductImage {
@@ -401,6 +402,7 @@ export interface StoreSettings {
     metaDescription: string;
     ogImage: string;
   };
+  updated_at?: string;
 }
 
 export interface HomepageSection {

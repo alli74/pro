@@ -49,7 +49,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params, n
     `SELECT p.*, c.name as category_name, c.slug as category_slug
      FROM products p
      LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.slug = ? AND p.status = 'published'`
+     WHERE p.slug = ? AND p.status = 'published' AND (c.id IS NULL OR c.is_visible = 1)`
   )
     .bind(slug)
     .first<Record<string, unknown>>();

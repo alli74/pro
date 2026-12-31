@@ -796,7 +796,7 @@ export function HomePage() {
                     </a>
                   );
                 })()
-              ) : (
+              ) : figurineCats.length > 1 ? (
                 <div className={`${keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'} grid grid-cols-2 gap-3 sm:gap-5 lg:gap-6`}>
                   {figurineCats.map((cat, idx) => {
                     const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
@@ -845,7 +845,7 @@ export function HomePage() {
                     );
                   })}
                 </div>
-              )}
+              ) : null}
 
               {/* Group 2: 3D Keychains Adaptive Spotlight (Horizontal 2-Col on Tablet sm-md, Tall Column on Desktop lg+) */}
               {keychainCat &&
@@ -865,7 +865,7 @@ export function HomePage() {
                     <a
                       href={kcHref}
                       onClick={spaLink(kcHref)}
-                      className="lg:col-span-4 group flex flex-col sm:grid sm:grid-cols-12 sm:items-center sm:gap-6 lg:flex lg:flex-col lg:justify-between bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14] p-5 sm:p-6 lg:p-8"
+                      className={`${figurineCats.length > 0 ? 'lg:col-span-4 lg:flex lg:flex-col lg:justify-between' : 'lg:col-span-12'} group flex flex-col sm:grid sm:grid-cols-12 sm:items-center sm:gap-6 bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14] p-5 sm:p-6 lg:p-8`}
                     >
                       <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500 sm:hidden lg:flex w-full">
                         <span>{lang === 'ar' ? 'إكسسوارات 3D' : '3D ACCESSORIES'}</span>
@@ -1057,11 +1057,12 @@ export function HomePage() {
 
       case 'keychains_collection': {
         const keychainsCat = categories.find((c) => c.slug === 'keychains');
+        if (!keychainsCat) return null;
         const items = publishedProducts
           .filter(
             (p) =>
               p.category_slug === 'keychains' ||
-              (keychainsCat && p.category_id === keychainsCat.id)
+              p.category_id === keychainsCat.id
           )
           .slice(0, Number(content.maxItems || 5));
         if (items.length === 0) return null;
@@ -1326,5 +1327,34 @@ export function HomePage() {
     }
   };
 
-  return <div>{homepageSections.map(renderSection)}</div>;
+  const firstSectionIsHero = homepageSections[0]?.section_key === 'hero';
+
+  if (homepageSections.length === 0) {
+    return (
+      <div className="pt-24 pb-20 store-container text-center space-y-5">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#111111]">
+          {settings?.general.storeName || '2b SAYS'}
+        </h1>
+        <p className="text-sm text-neutral-600 max-w-md mx-auto">
+          {lang === 'ar'
+            ? 'تصفح جميع منتجاتنا المتاحة حاليًا في المتجر.'
+            : 'Browse all currently available collectibles in our catalog.'}
+        </p>
+        <a
+          href="/shop"
+          onClick={spaLink('/shop')}
+          className="inline-flex items-center justify-center gap-2 min-h-[46px] px-7 bg-[#111111] hover:bg-[var(--brand-accent)] text-white text-xs font-semibold transition-colors"
+        >
+          <span>{t('shopAll')}</span>
+          <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className={firstSectionIsHero ? undefined : 'pt-14 sm:pt-[72px]'}>
+      {homepageSections.map(renderSection)}
+    </div>
+  );
 }

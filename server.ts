@@ -167,6 +167,9 @@ interface StoredReview extends ProductReview {
 
 interface StoreDatabase {
   seedVersion?: number;
+  syncVersion?: number;
+  lastSyncAt?: string;
+  settingsUpdatedAt?: string;
   proofSecret?: string;
   sandboxMeta?: {
     generatedAt: string;
@@ -646,6 +649,13 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
 
 function nowIso(): string {
   return new Date().toISOString().replace('T', ' ').slice(0, 19);
+}
+
+function nextRevisionTimestamp(prev?: string | null): string {
+  const iso = new Date().toISOString();
+  if (!prev || iso !== prev) return iso;
+  const ms = Date.parse(prev);
+  return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : `${iso}-${++saveDbSeq}`;
 }
 
 function slugify(input: string): string {
@@ -1561,11 +1571,28 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
 }
 
 let saveDbSeq = 0;
+const syncSseClients = new Set<Response>();
 
-function saveDb(db: StoreDatabase, explicitEnv?: DbEnv): void {
+function broadcastServerSyncEvent(version: number, updatedAt: string): void {
+  if (syncSseClients.size === 0) return;
+  const payload = `event: sync\ndata: ${JSON.stringify({ version, updatedAt })}\n\n`;
+  for (const client of Array.from(syncSseClients)) {
+    try {
+      client.write(payload);
+    } catch {
+      syncSseClients.delete(client);
+    }
+  }
+}
+
+function saveDb(db: StoreDatabase, explicitEnv?: DbEnv, options?: { silentSync?: boolean }): void {
   const env: DbEnv = explicitEnv || dbEnvMap.get(db) || 'production';
   dbEnvMap.set(db, env);
   const targetFile = env === 'sandbox' ? SANDBOX_DB_FILE : DB_FILE;
+  if (env === 'production' && !options?.silentSync) {
+    db.syncVersion = Math.max(1, Number(db.syncVersion || 0) + 1);
+    db.lastSyncAt = nowIso();
+  }
   if (env === 'sandbox') {
     cachedSandboxDb = db;
   } else {
@@ -1586,6 +1613,9 @@ function saveDb(db: StoreDatabase, explicitEnv?: DbEnv): void {
     }
     throw err;
   }
+  if (env === 'production' && !options?.silentSync && db.syncVersion) {
+    broadcastServerSyncEvent(db.syncVersion, db.lastSyncAt || nowIso());
+  }
 }
 
 function getMergedSettings(db: StoreDatabase): StoreSettings {
@@ -1603,6 +1633,7 @@ function getMergedSettings(db: StoreDatabase): StoreSettings {
     },
     appearance: { ...DEFAULT_STORE_SETTINGS.appearance, ...(s.appearance || {}) },
     seo: { ...DEFAULT_STORE_SETTINGS.seo, ...(s.seo || {}) },
+    updated_at: db.settingsUpdatedAt || db.lastSyncAt || '',
   };
 }
 
@@ -2127,6 +2158,39 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
+    // Canonical URL enforcement on production custom domains (HTTP -> HTTPS, www -> apex, alternate host -> CANONICAL_ORIGIN)
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const canonicalRaw = String(process.env.CANONICAL_ORIGIN || '').trim();
+      const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      const reqHostName = reqHost.split(':')[0];
+      const isLocalOrPreview =
+        !reqHostName ||
+        reqHostName === 'localhost' ||
+        reqHostName === '127.0.0.1' ||
+        reqHostName === '::1' ||
+        reqHostName.endsWith('.local') ||
+        reqHostName.endsWith('.run.app');
+      if (canonicalRaw && !isLocalOrPreview && req.path !== '/api/health') {
+        try {
+          const canonical = new URL(canonicalRaw);
+          if (canonical.protocol === 'https:' || canonical.protocol === 'http:') {
+            const reqProto = `${String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim().toLowerCase()}:`;
+            if (reqHost !== canonical.host.toLowerCase() || reqProto !== canonical.protocol) {
+              const target = `${canonical.origin}${req.originalUrl || req.url || '/'}`;
+              res.redirect(301, target);
+              return;
+            }
+          }
+        } catch {
+          // ignore malformed CANONICAL_ORIGIN
+        }
+      }
+    }
+
     const rawUrl = req.originalUrl || req.url || '';
     if (/(^|[\\/]|%2f|%5c)\.\.([\\/]|%2f|%5c|$)|%2e%2e|%00/i.test(rawUrl)) {
       res.status(400).json({ error: 'Invalid path.' });
@@ -2229,7 +2293,7 @@ async function startServer() {
     pendingViewFlushTimer = setTimeout(() => {
       pendingViewFlushTimer = null;
       try {
-        saveDb(loadDb('production'), 'production');
+        saveDb(loadDb('production'), 'production', { silentSync: true });
       } catch {
         // non-fatal background flush
       }
@@ -2240,13 +2304,63 @@ async function startServer() {
   };
 
   // ==========================================
-  // HEALTH & SAFE PUBLIC UPLOADS
+  // HEALTH, REAL-TIME SYNC & SAFE PUBLIC UPLOADS
   // ==========================================
 
   app.get('/api/health', (_req, res) => {
     res.setHeader('X-App-Runtime', 'express-node');
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, runtime: 'express-node' });
+  });
+
+  app.get('/api/sync/version', (_req, res) => {
+    const db = loadDb('production');
+    res.setHeader('X-App-Runtime', 'express-node');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json({
+      version: Math.max(1, Number(db.syncVersion || 1)),
+      updatedAt: db.lastSyncAt || nowIso(),
+      runtime: 'express-node',
+      sseSupported: true,
+    });
+  });
+
+  app.get('/api/sync/events', (req, res) => {
+    if (syncSseClients.size >= 200) {
+      res.status(503).json({ error: 'Too many active sync streams.' });
+      return;
+    }
+    const db = loadDb('production');
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.setHeader('X-App-Runtime', 'express-node');
+    res.flushHeaders?.();
+
+    const initialPayload = JSON.stringify({
+      version: Math.max(1, Number(db.syncVersion || 1)),
+      updatedAt: db.lastSyncAt || nowIso(),
+    });
+    res.write(`event: sync\ndata: ${initialPayload}\n\n`);
+    syncSseClients.add(res);
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        syncSseClients.delete(res);
+      }
+    }, 25_000);
+    if (typeof heartbeat.unref === 'function') {
+      heartbeat.unref();
+    }
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      syncSseClients.delete(res);
+    });
   });
 
   app.get('/uploads/:folder/:filename', (req, res) => {
@@ -2340,6 +2454,13 @@ async function startServer() {
     return publicProduct;
   };
 
+  const isProductVisibleInStorefront = (db: StoreDatabase, p: Product): boolean => {
+    if (p.status !== 'published') return false;
+    if (p.category_id === null || p.category_id === undefined) return true;
+    const cat = db.categories.find((c) => c.id === p.category_id);
+    return !cat || cat.is_visible === 1;
+  };
+
   app.get('/api/store/bootstrap', (_req, res) => {
     const db = loadDb();
     const settings = getMergedSettings(db);
@@ -2354,7 +2475,7 @@ async function startServer() {
       .filter((s) => s.is_visible === 1)
       .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
     const products = db.products
-      .filter((p) => p.status === 'published')
+      .filter((p) => isProductVisibleInStorefront(db, p))
       .sort((a, b) => {
         const pinA = a.slug === 'custom-your-figurine' ? 0 : 1;
         const pinB = b.slug === 'custom-your-figurine' ? 0 : 1;
@@ -2381,7 +2502,7 @@ async function startServer() {
     const onSale = req.query.onSale;
     const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
 
-    let list = db.products.filter((p) => p.status === 'published').map((p) => hydrateProduct(db, p));
+    let list = db.products.filter((p) => isProductVisibleInStorefront(db, p)).map((p) => hydrateProduct(db, p));
     if (category && category !== 'all') {
       list = list.filter((p) => p.category_slug === category);
     }
@@ -2446,7 +2567,7 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid product slug' });
       return;
     }
-    const found = db.products.find((p) => p.slug === slug && p.status === 'published');
+    const found = db.products.find((p) => p.slug === slug && isProductVisibleInStorefront(db, p));
     if (!found) {
       res.status(404).json({ error: 'Product not found' });
       return;
@@ -2457,7 +2578,7 @@ async function startServer() {
     const related = db.products
       .filter(
         (p) =>
-          p.status === 'published' &&
+          isProductVisibleInStorefront(db, p) &&
           p.id !== product.id &&
           (p.category_id === product.category_id || p.is_best_seller === 1)
       )
@@ -2481,7 +2602,7 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid product slug.' });
       return;
     }
-    const found = db.products.find((p) => p.slug === slug && p.status === 'published');
+    const found = db.products.find((p) => p.slug === slug && isProductVisibleInStorefront(db, p));
     if (!found) {
       res.status(404).json({ error: 'Product not found.' });
       return;
@@ -2505,7 +2626,7 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid product slug.' });
       return;
     }
-    const found = db.products.find((p) => p.slug === slug && p.status === 'published');
+    const found = db.products.find((p) => p.slug === slug && isProductVisibleInStorefront(db, p));
     if (!found) {
       res.status(404).json({ error: 'Product not found.' });
       return;
@@ -3960,6 +4081,16 @@ async function startServer() {
       return;
     }
     const b = (req.body || {}) as Record<string, unknown>;
+    const expectedUpdatedAt = typeof b.expected_updated_at === 'string' ? b.expected_updated_at.trim() : '';
+    const forceOverwrite = b.force_overwrite === true;
+    if (expectedUpdatedAt && !forceOverwrite && existing.updated_at && String(existing.updated_at) !== expectedUpdatedAt) {
+      res.status(409).json({
+        error: 'This product was updated from another device. Reload the latest version before saving to avoid overwriting changes.',
+        code: 'CONFLICT',
+        current: redactProductForPermissions(hydrateProduct(db, existing), session.permissions),
+      });
+      return;
+    }
     const canEditProduct = hasPermission(session.permissions, 'products.edit');
     const canEditCost = hasPermission(session.permissions, 'products.edit_cost');
 
@@ -4010,7 +4141,7 @@ async function startServer() {
           return;
         }
         existing.cost_price = parsedCost;
-        existing.updated_at = nowIso();
+        existing.updated_at = nextRevisionTimestamp(existing.updated_at);
         logActivity(db, session.userId, session.name, 'product_cost_updated', 'product', String(id), `Cost updated for ${existing.name}`);
         saveDb(db);
       }
@@ -4107,7 +4238,7 @@ async function startServer() {
     existing.care_info = String(b.care_info ?? existing.care_info);
     if (b.care_info_en !== undefined) existing.care_info_en = String(b.care_info_en).trim();
     if (b.tags !== undefined) existing.tags = b.tags as string[];
-    existing.updated_at = now;
+    existing.updated_at = nextRevisionTimestamp(existing.updated_at);
 
     if (imagesInput) {
       const allImages = mainImage ? [mainImage, ...imagesInput.filter((u) => u !== mainImage)] : imagesInput;
@@ -4213,6 +4344,7 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid category image URL.' });
       return;
     }
+    const now = nowIso();
     const created: Category = {
       id: db.nextIds.category++,
       name,
@@ -4223,7 +4355,8 @@ async function startServer() {
       image_url: imageUrl,
       sort_order: Number.isFinite(Number(b.sort_order)) ? Number(b.sort_order) : 0,
       is_visible: isVisible,
-      created_at: nowIso(),
+      created_at: now,
+      updated_at: now,
     };
     db.categories.push(created);
     logActivity(db, session.userId, session.name, 'category_created', 'category', String(created.id), name);
@@ -4242,6 +4375,17 @@ async function startServer() {
       return;
     }
     const b = (req.body || {}) as Record<string, unknown>;
+    const expectedUpdatedAt = typeof b.expected_updated_at === 'string' ? b.expected_updated_at.trim() : '';
+    const forceOverwrite = b.force_overwrite === true;
+    const currentUpdatedAt = String(existing.updated_at || existing.created_at || '');
+    if (expectedUpdatedAt && !forceOverwrite && currentUpdatedAt && currentUpdatedAt !== expectedUpdatedAt) {
+      res.status(409).json({
+        error: 'This category was updated from another device. Reload the latest version before saving.',
+        code: 'CONFLICT',
+        current: existing,
+      });
+      return;
+    }
     const name = String(b.name ?? existing.name).trim();
     if (!name) {
       res.status(400).json({ error: 'Category name is required.' });
@@ -4275,6 +4419,7 @@ async function startServer() {
       ? Number(b.sort_order ?? existing.sort_order)
       : existing.sort_order;
     existing.is_visible = isVisible;
+    existing.updated_at = nextRevisionTimestamp(existing.updated_at || existing.created_at);
     logActivity(db, session.userId, session.name, 'category_updated', 'category', String(id), name);
     saveDb(db);
     res.json(existing);
@@ -6086,6 +6231,20 @@ async function startServer() {
     const session = requireAdmin(req, res, db, 'homepage.edit');
     if (!session) return;
     const b = (req.body || {}) as Record<string, unknown>;
+    const expectedUpdatedAt = typeof b.expected_updated_at === 'string' ? b.expected_updated_at.trim() : '';
+    const forceOverwrite = b.force_overwrite === true;
+    const latestHomepageUpdatedAt = db.homepageSections.reduce(
+      (max, s) => (s.updated_at && s.updated_at > max ? s.updated_at : max),
+      ''
+    );
+    if (expectedUpdatedAt && !forceOverwrite && latestHomepageUpdatedAt && latestHomepageUpdatedAt !== expectedUpdatedAt) {
+      res.status(409).json({
+        error: 'Homepage sections were updated from another device. Reload the latest version before saving.',
+        code: 'CONFLICT',
+        current: [...db.homepageSections].sort((a, b2) => a.sort_order - b2.sort_order || a.id - b2.id),
+      });
+      return;
+    }
     const sections = Array.isArray(b.sections) ? (b.sections as Array<Record<string, unknown>>) : [];
     for (const sec of sections) {
       const content = (sec.content && typeof sec.content === 'object' ? sec.content : {}) as Record<string, unknown>;
@@ -6109,7 +6268,7 @@ async function startServer() {
         }
       }
     }
-    const now = nowIso();
+    const now = nextRevisionTimestamp(latestHomepageUpdatedAt);
     sections.forEach((sec, index) => {
       const target = db.homepageSections.find((s) => s.section_key === String(sec.section_key));
       if (target) {
@@ -6457,7 +6616,18 @@ async function startServer() {
     const session = requireAdmin(req, res, db, ['settings.edit', 'settings.payment_config']);
     if (!session) return;
     const current = getMergedSettings(db);
-    const incoming = (req.body || {}) as Partial<StoreSettings>;
+    const rawBody = (req.body || {}) as Partial<StoreSettings> & { expected_updated_at?: string; force_overwrite?: boolean };
+    const expectedUpdatedAt = typeof rawBody.expected_updated_at === 'string' ? rawBody.expected_updated_at.trim() : '';
+    const forceOverwrite = rawBody.force_overwrite === true;
+    if (expectedUpdatedAt && !forceOverwrite && current.updated_at && current.updated_at !== expectedUpdatedAt) {
+      res.status(409).json({
+        error: 'Store settings were updated from another device. Reload the latest version before saving.',
+        code: 'CONFLICT',
+        current,
+      });
+      return;
+    }
+    const incoming = rawBody as Partial<StoreSettings>;
     const canEditGeneral = hasPermission(session.permissions, 'settings.edit');
     const canEditPaymentConfig = hasPermission(session.permissions, 'settings.payment_config');
 
@@ -6587,9 +6757,10 @@ async function startServer() {
       seo: mergedSeo,
     };
     db.settings = merged;
+    db.settingsUpdatedAt = nextRevisionTimestamp(current.updated_at);
     logActivity(db, session.userId, session.name, 'settings_updated', 'settings', 'store_settings', 'Updated store settings');
     saveDb(db);
-    res.json(merged);
+    res.json({ ...merged, updated_at: db.settingsUpdatedAt });
   });
 
   app.get('/api/admin/newsletter', (req, res) => {

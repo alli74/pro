@@ -42,7 +42,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
       const [catsRes, prodsRes, cmsRes] = await env.DB.batch([
         env.DB.prepare('SELECT slug, name FROM categories WHERE is_visible = 1 ORDER BY sort_order ASC, id ASC'),
         env.DB.prepare(
-          "SELECT slug, name, main_image, updated_at FROM products WHERE status = 'published' ORDER BY updated_at DESC, id DESC"
+          `SELECT p.slug, p.name, p.main_image, p.updated_at
+           FROM products p
+           LEFT JOIN categories c ON c.id = p.category_id
+           WHERE p.status = 'published' AND (c.id IS NULL OR c.is_visible = 1)
+           ORDER BY p.updated_at DESC, p.id DESC`
         ),
         env.DB.prepare('SELECT slug, title, updated_at FROM cms_pages ORDER BY slug ASC'),
       ]);

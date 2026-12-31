@@ -135,10 +135,54 @@ export function parseStoreSettingsJson(raw?: string | null): StoreSettings {
 
 export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
   const row = await db
-    .prepare('SELECT value_json FROM store_settings WHERE key = ?')
+    .prepare('SELECT value_json, updated_at FROM store_settings WHERE key = ?')
     .bind('store_settings')
-    .first<{ value_json: string }>();
-  return parseStoreSettingsJson(row?.value_json);
+    .first<{ value_json: string; updated_at?: string }>();
+  const parsed = parseStoreSettingsJson(row?.value_json);
+  if (row?.updated_at) {
+    return { ...parsed, updated_at: row.updated_at };
+  }
+  return parsed;
+}
+
+export async function getD1SyncVersion(db: D1Database): Promise<{ version: number; updatedAt: string }> {
+  try {
+    const row = await db
+      .prepare("SELECT value_json, updated_at FROM store_settings WHERE key = 'sync_meta_v1'")
+      .first<{ value_json?: string; updated_at?: string }>();
+    if (row?.value_json) {
+      const parsed = JSON.parse(row.value_json) as { version?: number; updatedAt?: string };
+      return {
+        version: Number(parsed.version) || 1,
+        updatedAt: String(parsed.updatedAt || row.updated_at || new Date().toISOString()),
+      };
+    }
+  } catch {
+    // fall through to default
+  }
+  return { version: 1, updatedAt: new Date().toISOString() };
+}
+
+export async function bumpD1SyncVersion(db: D1Database): Promise<{ version: number; updatedAt: string }> {
+  const now = new Date().toISOString();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO store_settings (key, value_json, updated_at)
+         VALUES ('sync_meta_v1', json_object('version', 1, 'updatedAt', ?), ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value_json = json_object(
+             'version', COALESCE(CAST(json_extract(store_settings.value_json, '$.version') AS INTEGER), 0) + 1,
+             'updatedAt', excluded.updated_at
+           ),
+           updated_at = excluded.updated_at`
+      )
+      .bind(now, now)
+      .run();
+    return getD1SyncVersion(db);
+  } catch {
+    return { version: 1, updatedAt: now };
+  }
 }
 
 // =========================================================================

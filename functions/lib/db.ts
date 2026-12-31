@@ -1339,6 +1339,33 @@ async function ensureMultilingualSchemaUpgrade(db: D1Database): Promise<void> {
   }
 }
 
+async function ensureSyncSchemaUpgrade(db: D1Database): Promise<void> {
+  try {
+    await db.prepare("ALTER TABLE categories ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''").run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db
+      .prepare("UPDATE categories SET updated_at = COALESCE(NULLIF(updated_at, ''), created_at, datetime('now')) WHERE updated_at = '' OR updated_at IS NULL")
+      .run();
+  } catch {
+    // Non-fatal backfill guard
+  }
+  const now = new Date().toISOString();
+  try {
+    await db
+      .prepare("INSERT OR IGNORE INTO store_settings (key, value_json, updated_at) VALUES ('sync_meta_v1', json_object('version', 1, 'updatedAt', ?), ?)")
+      .bind(now, now)
+      .run();
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('sync_schema_v1', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal migration marker guard
+  }
+}
+
 async function runSchemaAndSeed(db: D1Database): Promise<void> {
   // Fast check: if media_chunks and store_settings already exist and settings are seeded, skip DDL
   try {
@@ -1347,7 +1374,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1', 'dachshund_3d_copy_v2', 'spiderman_popcorn_v1', 'spiderman_popcorn_copy_v2', 'unified_characters_v7', 'batman_popcorn_v1')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'sync_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1', 'dachshund_3d_copy_v2', 'spiderman_popcorn_v1', 'spiderman_popcorn_copy_v2', 'unified_characters_v7', 'batman_popcorn_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1413,6 +1440,9 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('batman_popcorn_v1')) {
           await ensureBatmanPopcornProductV1(db);
+        }
+        if (!keys.has('sync_schema_v1')) {
+          await ensureSyncSchemaUpgrade(db);
         }
         return;
       }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Lock, Save, Trash2, Upload } from 'lucide-react';
-import { useAdminApi, useAdminPermissions } from './adminApi';
+import { isConflictError, useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { formatDateTime, getGovernorateLabel, translateServerError } from '../i18n';
 import type { StoreSettings } from '../types';
@@ -28,27 +28,45 @@ export function AdminSettings() {
   const [deletingSubId, setDeletingSubId] = useState<number | null>(null);
   const [newGovName, setNewGovName] = useState('');
   const [newGovRate, setNewGovRate] = useState('80');
+  const settingsSnapshotRef = React.useRef<string>('');
+  const settingsRef = React.useRef<StoreSettings | null>(null);
+  settingsRef.current = settings;
 
-  useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      canAccessSettingsTabs ? adminFetch<StoreSettings>('/api/admin/settings') : Promise.resolve(null),
-      canViewNewsletter
-        ? adminFetch<Array<{ id: number; email: string; created_at: string }>>('/api/admin/newsletter')
-        : Promise.resolve([]),
-    ])
-      .then(([s, subs]) => {
+  const loadSettings = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [s, subs] = await Promise.all([
+        canAccessSettingsTabs ? adminFetch<StoreSettings>('/api/admin/settings') : Promise.resolve(null),
+        canViewNewsletter
+          ? adminFetch<Array<{ id: number; email: string; created_at: string }>>('/api/admin/newsletter')
+          : Promise.resolve([]),
+      ]);
+      if (s && (!silent || JSON.stringify(settingsRef.current) === settingsSnapshotRef.current)) {
         setSettings(s);
-        setSubscribers(subs);
-      })
-      .catch((err) => {
+        settingsSnapshotRef.current = JSON.stringify(s);
+      }
+      setSubscribers(subs);
+    } catch (err) {
+      if (!silent) {
         showToast(
           translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.settings.loadFailed'),
           'error'
         );
-      })
-      .finally(() => setLoading(false));
+      }
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadSettings(false);
   }, [canAccessSettingsTabs, canViewNewsletter, lang]);
+
+  useAdminLiveSync(() => {
+    if (!saving && !uploading) {
+      void loadSettings(true);
+    }
+  });
 
   useEffect(() => {
     if (!canAccessSettingsTabs && canViewNewsletter && tab !== 'newsletter') {
@@ -117,16 +135,36 @@ export function AdminSettings() {
     try {
       const updated = await adminFetch<StoreSettings>('/api/admin/settings', {
         method: 'PUT',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...payload,
+          expected_updated_at: settings.updated_at || undefined,
+        }),
       });
       setSettings(updated);
+      settingsSnapshotRef.current = JSON.stringify(updated);
       await refreshStore(true);
       showToast(t('admin.settings.saved'));
     } catch (err) {
-      showToast(
-        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.settings.saveFailed'),
-        'error'
-      );
+      if (isConflictError(err)) {
+        const currentSettings = (err.payload as { current?: StoreSettings } | undefined)?.current;
+        if (currentSettings) {
+          setSettings(currentSettings);
+          settingsSnapshotRef.current = JSON.stringify(currentSettings);
+        } else {
+          void loadSettings(false);
+        }
+        showToast(
+          isAr
+            ? 'تم تعديل إعدادات المتجر من جهاز آخر. تم تحميل أحدث نسخة لمنع فقدان التعديلات.'
+            : 'Store settings were updated from another device. Latest version loaded to prevent overwriting.',
+          'error'
+        );
+      } else {
+        showToast(
+          translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.settings.saveFailed'),
+          'error'
+        );
+      }
     } finally {
       setSaving(false);
     }

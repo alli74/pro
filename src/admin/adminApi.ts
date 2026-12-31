@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
 import { translateServerError } from '../i18n';
-import { apiFetch, DB_STORAGE_KEY, STORE_SYNC_CHANNEL, STORE_SYNC_TS_KEY } from '../lib/localApi';
+import { apiFetch } from '../lib/localApi';
+import { subscribeToServerSync } from '../lib/liveSync';
 import {
   canAccessAdminModule,
   hasAnyPermission,
@@ -12,6 +13,24 @@ import {
 import type { AdminRole, PermissionKey } from '../types';
 
 export type { AdminModuleKey };
+
+export class AdminApiError extends Error {
+  status: number;
+  code?: string;
+  payload?: unknown;
+
+  constructor(message: string, status: number, code?: string, payload?: unknown) {
+    super(message);
+    this.name = 'AdminApiError';
+    this.status = status;
+    this.code = code;
+    this.payload = payload;
+  }
+}
+
+export function isConflictError(err: unknown): err is AdminApiError {
+  return err instanceof AdminApiError && (err.status === 409 || err.code === 'CONFLICT');
+}
 
 export function useAdminApi() {
   const { adminToken, logoutAdmin, lang } = useStore();
@@ -28,11 +47,21 @@ export function useAdminApi() {
       const res = await apiFetch(url, { ...options, headers });
       if (res.status === 401) {
         logoutAdmin();
-        throw new Error(translateServerError('Session expired. Please sign in again.', lang));
+        throw new AdminApiError(
+          translateServerError('Session expired. Please sign in again.', lang),
+          401,
+          'UNAUTHORIZED'
+        );
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(translateServerError((data as { error?: string }).error || 'Request failed.', lang));
+        const body = data as { error?: string; code?: string };
+        throw new AdminApiError(
+          translateServerError(body.error || 'Request failed.', lang),
+          res.status,
+          body.code,
+          data
+        );
       }
       const reqMethod = String(options.method || 'GET').toUpperCase();
       if (
@@ -101,64 +130,34 @@ export function useAdminPermissions() {
   };
 }
 
-export function useAdminLiveSync(onRefresh: () => void, intervalMs = 60000) {
+/**
+ * Real-time cross-device sync hook for all Admin Dashboard pages.
+ * Immediately triggers `onRefresh` whenever ANY device (mobile, laptop, other admin)
+ * commits a change to the central database (via SSE push or 3s version check),
+ * as well as on same-browser tab updates.
+ */
+export function useAdminLiveSync(onRefresh: () => void, _intervalMs = 30000) {
   const callbackRef = useRef(onRefresh);
   callbackRef.current = onRefresh;
-  const lastRunRef = useRef<number>(Date.now());
-  const effectiveInterval = Math.max(45000, intervalMs);
 
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const trigger = (force = false) => {
-      if (!force && Date.now() - lastRunRef.current < 12000) return;
+    const scheduleRefresh = () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        lastRunRef.current = Date.now();
         callbackRef.current();
-      }, 180);
+      }, 120);
     };
 
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') trigger(false);
-    };
-    const onFocus = () => trigger(false);
-    const onDbUpdated = () => trigger(true);
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === DB_STORAGE_KEY || e.key === STORE_SYNC_TS_KEY) trigger(true);
-    };
-
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('bimmypo:db-updated', onDbUpdated);
-    window.addEventListener('storage', onStorage);
-    document.addEventListener('visibilitychange', onVisibility);
-
-    let channel: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        channel = new BroadcastChannel(STORE_SYNC_CHANNEL);
-        channel.onmessage = () => trigger(true);
-      } catch {
-        channel = null;
-      }
-    }
-
-    const poll = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        lastRunRef.current = Date.now();
-        callbackRef.current();
-      }
-    }, effectiveInterval);
+    const unsubscribe = subscribeToServerSync(() => {
+      scheduleRefresh();
+    });
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
-      clearInterval(poll);
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('bimmypo:db-updated', onDbUpdated);
-      window.removeEventListener('storage', onStorage);
-      document.removeEventListener('visibilitychange', onVisibility);
-      channel?.close();
+      unsubscribe();
     };
-  }, [effectiveInterval]);
+  }, []);
 }
 
 export function canAccessModule(

@@ -43,6 +43,7 @@ import {
 import { isVoiceEnabledOrderItem, isVoiceEnabledProduct } from '../../src/utils/productVoice';
 import { ensureDatabaseInitialized } from '../lib/db';
 import {
+  bumpD1SyncVersion,
   computeOrderFinancialsRow,
   computeShippingCost,
   createNotification,
@@ -50,6 +51,7 @@ import {
   deleteNotificationsForOrderD1,
   deleteNotificationsForProductsD1,
   deleteNotificationsForReviewD1,
+  getD1SyncVersion,
   getStoreSettings,
   hydrateHomepageSection,
   hydrateOrder,
@@ -311,10 +313,6 @@ function checkEdgeRateLimit(request: Request, bucket: string, maxRequests: numbe
   return null;
 }
 
-const PUBLIC_API_CACHE_HEADERS: Record<string, string> = {
-  'Cache-Control': 'public, max-age=0, s-maxage=60, must-revalidate',
-  'X-Cache-Status': 'MISS',
-};
 
 const INVISIBLE_URL_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 const DANGEROUS_SCHEME_RE = /^(javascript|data|vbscript|file|blob):/i;
@@ -646,11 +644,46 @@ async function parseCouponInput(
   };
 }
 
+function nextRevisionTimestampD1(prev?: string | null): string {
+  const iso = new Date().toISOString();
+  if (!prev || iso !== prev) return iso;
+  const ms = Date.parse(prev);
+  return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : `${iso}-1`;
+}
+
 export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const urlObj = new URL(request.url);
   const method = request.method.toUpperCase();
   const pathname = urlObj.pathname;
 
+  const response = await handleApiRoute(request, env, waitUntil, urlObj, method, pathname);
+
+  const isDataMutation =
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    method !== 'OPTIONS' &&
+    !pathname.startsWith('/api/auth/') &&
+    !pathname.endsWith('/view');
+
+  if (env.DB && isDataMutation && response.status >= 200 && response.status < 300) {
+    try {
+      await bumpD1SyncVersion(env.DB);
+    } catch {
+      // non-fatal sync version bump
+    }
+  }
+
+  return response;
+};
+
+async function handleApiRoute(
+  request: Request,
+  env: Env,
+  waitUntil: (promise: Promise<unknown>) => void,
+  urlObj: URL,
+  method: string,
+  pathname: string
+): Promise<Response> {
   try {
     try {
       decodeURIComponent(pathname);
@@ -725,6 +758,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
     const db = env.DB;
     await ensureDatabaseInitialized(db);
 
+    if (method === 'GET' && pathname === '/api/sync/version') {
+      const meta = await getD1SyncVersion(db);
+      return jsonResponse({
+        version: meta.version,
+        updatedAt: meta.updatedAt,
+        runtime: 'cloudflare-pages-d1',
+        sseSupported: false,
+      });
+    }
+
     // ==========================================
     // STOREFRONT PUBLIC API
     // ==========================================
@@ -745,7 +788,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           SELECT p.*, c.name as category_name, c.slug as category_slug
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
-          WHERE p.status = 'published'
+          WHERE p.status = 'published' AND (c.id IS NULL OR c.is_visible = 1)
           ORDER BY CASE WHEN p.slug = 'custom-your-figurine' THEN 0 ELSE 1 END ASC, p.created_at DESC, p.id DESC
         `),
         db.prepare('SELECT slug, title, subtitle FROM cms_pages ORDER BY slug ASC'),
@@ -787,7 +830,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       const onSale = q.get('onSale');
       const sort = q.get('sort') || 'newest';
 
-      const where: string[] = [`p.status = 'published'`];
+      const where: string[] = [`p.status = 'published'`, `(c.id IS NULL OR c.is_visible = 1)`];
       const params: Array<string | number> = [];
 
       if (category && category !== 'all') {
@@ -853,7 +896,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         return jsonResponse({ error: 'Invalid product slug.' }, 400);
       }
       const productRow = await db
-        .prepare("SELECT id, name, slug, main_image FROM products WHERE slug = ? AND status = 'published'")
+        .prepare(`
+          SELECT p.id, p.name, p.slug, p.main_image
+          FROM products p
+          LEFT JOIN categories c ON c.id = p.category_id
+          WHERE p.slug = ? AND p.status = 'published' AND (c.id IS NULL OR c.is_visible = 1)
+        `)
         .bind(slug)
         .first<{ id: number; name: string; slug: string; main_image: string }>();
       if (!productRow) {
@@ -990,7 +1038,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           SELECT p.*, c.name as category_name, c.slug as category_slug
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
-          WHERE p.slug = ? AND p.status = 'published'
+          WHERE p.slug = ? AND p.status = 'published' AND (c.id IS NULL OR c.is_visible = 1)
         `)
         .bind(slug)
         .first<Record<string, unknown>>();
@@ -1019,7 +1067,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             SELECT p.*, c.name as category_name, c.slug as category_slug
             FROM products p
             LEFT JOIN categories c ON c.id = p.category_id
-            WHERE p.status = 'published' AND p.id != ? AND (p.category_id IS ? OR p.is_best_seller = 1)
+            WHERE p.status = 'published' AND (c.id IS NULL OR c.is_visible = 1) AND p.id != ? AND (p.category_id IS ? OR p.is_best_seller = 1)
             ORDER BY CASE WHEN p.category_id IS ? THEN 0 ELSE 1 END, p.sales_count DESC
             LIMIT 4
           `)
@@ -2729,6 +2777,25 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         if (!existing) return jsonResponse({ error: 'Product not found.' }, 404);
 
         const b = await readJsonBody(request);
+        const expectedUpdatedAt = typeof b.expected_updated_at === 'string' ? b.expected_updated_at.trim() : '';
+        const forceOverwrite = b.force_overwrite === true;
+        if (expectedUpdatedAt && !forceOverwrite && existing.updated_at && String(existing.updated_at) !== expectedUpdatedAt) {
+          const latestRow = await db
+            .prepare('SELECT p.*, c.name as category_name, c.slug as category_slug FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?')
+            .bind(id)
+            .first<Record<string, unknown>>();
+          return jsonResponse(
+            {
+              error: 'This product was updated from another device. Reload the latest version before saving to avoid overwriting changes.',
+              code: 'CONFLICT',
+              current: redactProductForPermissions(
+                (await hydrateProduct(db, latestRow || existing)) as unknown as SharedProduct,
+                auth.user.permissions
+              ),
+            },
+            409
+          );
+        }
         const canEditProduct = hasPermission(auth.user.permissions, 'products.edit');
         const canEditCost = hasPermission(auth.user.permissions, 'products.edit_cost');
 
@@ -2846,6 +2913,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           b.cost_price !== undefined && hasPermission(auth.user.permissions, 'products.edit_cost')
             ? Math.max(0, Number(b.cost_price) || 0)
             : Number(existing.cost_price || 0);
+        const nextProductUpdatedAt = nextRevisionTimestampD1(String(existing.updated_at || ''));
         const stmts: D1PreparedStatement[] = [
           db
             .prepare(`
@@ -2854,7 +2922,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
                 regular_price = ?, sale_price = ?, cost_price = ?, stock_quantity = ?, low_stock_threshold = ?, status = ?,
                 is_featured = ?, is_new_arrival = ?, is_best_seller = ?, is_demo = ?, main_image = ?,
                 specifications_json = ?, dimensions = ?, dimensions_en = ?, materials = ?, materials_en = ?, care_info = ?, care_info_en = ?, tags_json = ?,
-                updated_at = datetime('now')
+                updated_at = ?
               WHERE id = ?
             `)
             .bind(
@@ -2888,6 +2956,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
               String(b.care_info ?? existing.care_info ?? ''),
               b.care_info_en !== undefined ? String(b.care_info_en).trim() : String(existing.care_info_en || ''),
               b.tags !== undefined ? JSON.stringify(b.tags) : String(existing.tags_json || '[]'),
+              nextProductUpdatedAt,
               id
             ),
         ];
@@ -3054,6 +3123,19 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         if (!existing) return jsonResponse({ error: 'Category not found.' }, 404);
 
         const b = await readJsonBody(request);
+        const expectedUpdatedAt = typeof b.expected_updated_at === 'string' ? b.expected_updated_at.trim() : '';
+        const forceOverwrite = b.force_overwrite === true;
+        const currentCatUpdatedAt = String(existing.updated_at || existing.created_at || '');
+        if (expectedUpdatedAt && !forceOverwrite && currentCatUpdatedAt && currentCatUpdatedAt !== expectedUpdatedAt) {
+          return jsonResponse(
+            {
+              error: 'This category was updated from another device. Reload the latest version before saving.',
+              code: 'CONFLICT',
+              current: existing,
+            },
+            409
+          );
+        }
         const name = String(b.name ?? existing.name).trim();
         if (!name) return jsonResponse({ error: 'Category name is required.' }, 400);
         const rawSlugInput = typeof b.slug === 'string' ? b.slug.trim() : '';
@@ -3077,8 +3159,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           return jsonResponse({ error: 'Invalid category image URL.' }, 400);
         }
 
+        const nextCatUpdatedAt = nextRevisionTimestampD1(currentCatUpdatedAt);
         await db
-          .prepare('UPDATE categories SET name = ?, name_en = ?, slug = ?, description = ?, description_en = ?, image_url = ?, sort_order = ?, is_visible = ? WHERE id = ?')
+          .prepare('UPDATE categories SET name = ?, name_en = ?, slug = ?, description = ?, description_en = ?, image_url = ?, sort_order = ?, is_visible = ?, updated_at = ? WHERE id = ?')
           .bind(
             name,
             b.name_en !== undefined ? String(b.name_en).trim() : String(existing.name_en || ''),
@@ -3088,6 +3171,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             categoryImageUrl,
             sortOrder,
             isVisible,
+            nextCatUpdatedAt,
             id
           )
           .run();
@@ -5018,6 +5102,28 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if ('error' in auth) return auth.error;
 
       const b = await readJsonBody(request);
+      const expectedUpdatedAt = typeof b.expected_updated_at === 'string' ? b.expected_updated_at.trim() : '';
+      const forceOverwrite = b.force_overwrite === true;
+      if (expectedUpdatedAt && !forceOverwrite) {
+        const currentRows = await db
+          .prepare('SELECT * FROM homepage_sections ORDER BY sort_order ASC, id ASC')
+          .all<Record<string, unknown>>();
+        const hydratedCurrent = (currentRows.results || []).map(hydrateHomepageSection);
+        const latestUpdatedAt = hydratedCurrent.reduce(
+          (max, s) => (s.updated_at && s.updated_at > max ? s.updated_at : max),
+          ''
+        );
+        if (latestUpdatedAt && latestUpdatedAt !== expectedUpdatedAt) {
+          return jsonResponse(
+            {
+              error: 'Homepage sections were updated from another device. Reload the latest version before saving.',
+              code: 'CONFLICT',
+              current: hydratedCurrent,
+            },
+            409
+          );
+        }
+      }
       const sections = Array.isArray(b.sections) ? (b.sections as Array<Record<string, unknown>>) : [];
       for (const sec of sections) {
         const content = (sec.content && typeof sec.content === 'object' ? sec.content : {}) as Record<string, unknown>;
@@ -5042,11 +5148,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
           }
         }
       }
+      const nextHomepageUpdatedAt = nextRevisionTimestampD1(expectedUpdatedAt || null);
       const stmts = sections.map((sec, index) =>
         db
           .prepare(`
             UPDATE homepage_sections
-            SET title = ?, title_en = ?, subtitle = ?, subtitle_en = ?, content_json = ?, sort_order = ?, is_visible = ?, updated_at = datetime('now')
+            SET title = ?, title_en = ?, subtitle = ?, subtitle_en = ?, content_json = ?, sort_order = ?, is_visible = ?, updated_at = ?
             WHERE section_key = ?
           `)
           .bind(
@@ -5057,6 +5164,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
             JSON.stringify(sec.content || {}),
             Number(sec.sort_order ?? index + 1),
             sec.is_visible ? 1 : 0,
+            nextHomepageUpdatedAt,
             String(sec.section_key || '')
           )
       );
@@ -5497,7 +5605,24 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
       if ('error' in auth) return auth.error;
 
       const current = await getStoreSettings(db);
-      const incoming = (await readJsonBody(request)) as Partial<StoreSettings>;
+      const rawIncoming = (await readJsonBody(request)) as Partial<StoreSettings> & {
+        expected_updated_at?: string;
+        force_overwrite?: boolean;
+      };
+      const expectedUpdatedAt =
+        typeof rawIncoming.expected_updated_at === 'string' ? rawIncoming.expected_updated_at.trim() : '';
+      const forceOverwrite = rawIncoming.force_overwrite === true;
+      if (expectedUpdatedAt && !forceOverwrite && current.updated_at && current.updated_at !== expectedUpdatedAt) {
+        return jsonResponse(
+          {
+            error: 'Store settings were updated from another device. Reload the latest version before saving.',
+            code: 'CONFLICT',
+            current,
+          },
+          409
+        );
+      }
+      const incoming = rawIncoming as Partial<StoreSettings>;
       const canEditGeneral = hasPermission(auth.user.permissions, 'settings.edit');
       const canEditPaymentConfig = hasPermission(auth.user.permissions, 'settings.payment_config');
 
@@ -5621,9 +5746,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         seo: mergedSeo,
       };
 
+      const nextSettingsUpdatedAt = nextRevisionTimestampD1(current.updated_at || null);
       await db
-        .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, datetime('now'))")
-        .bind(JSON.stringify(merged))
+        .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('store_settings', ?, ?)")
+        .bind(JSON.stringify(merged), nextSettingsUpdatedAt)
         .run();
 
       await purgeStorefrontEdgeCache(urlObj.origin, [], waitUntil);
@@ -5636,7 +5762,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
         'store_settings',
         'Updated store settings'
       );
-      return jsonResponse(merged);
+      return jsonResponse(await getStoreSettings(db));
     }
 
     if (method === 'GET' && pathname === '/api/admin/newsletter') {
@@ -6253,4 +6379,4 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, waitUntil })
     console.error('Unhandled API error:', err);
     return jsonResponse({ error: 'Internal server error.' }, 500);
   }
-};
+}

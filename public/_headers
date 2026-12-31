@@ -19,14 +19,23 @@
 /favicon.ico
   Cache-Control: public, max-age=604800
 
+# Always fetch fresh HTML shell so every device immediately receives the latest deployment
+/
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
 # Block search engines and shared proxies from indexing or caching private, admin, transactional, or API endpoints
 /admin
   X-Robots-Tag: noindex, nofollow, noarchive
-  Cache-Control: private, no-store
+  Cache-Control: private, no-store, no-cache, must-revalidate
 
 /admin/*
   X-Robots-Tag: noindex, nofollow, noarchive
-  Cache-Control: private, no-store
+  Cache-Control: private, no-store, no-cache, must-revalidate
 
 /checkout
   X-Robots-Tag: noindex, nofollow, noarchive
@@ -46,7 +55,8 @@
 
 /api/*
   X-Robots-Tag: noindex, nofollow, noarchive
-  Cache-Control: private, no-store
+  Cache-Control: private, no-store, no-cache, must-revalidate
+  Pragma: no-cache
 
 /uploads/*
   X-Content-Type-Options: nosniff

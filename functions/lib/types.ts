@@ -276,6 +276,7 @@ export interface StoreSettings {
     metaDescription: string;
     ogImage: string;
   };
+  updated_at?: string;
 }
 
 export interface HomepageSection {

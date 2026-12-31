@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Edit2, Plus, Trash2, X } from 'lucide-react';
-import { useAdminApi, useAdminPermissions } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { getLocalizedCategoryText, getLocalizedProductText, translateServerError } from '../i18n';
 import type { Category, Coupon, Product } from '../types';
@@ -61,8 +61,8 @@ export function AdminCoupons() {
     return { code: 'valid', label: t('admin.coupons.statusActive'), tone: 'text-emerald-600 dark:text-emerald-400' };
   };
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [cp, cats, prods] = await Promise.all([
         adminFetch<Coupon[]>('/api/admin/coupons'),
@@ -73,15 +73,23 @@ export function AdminCoupons() {
       setCategories(cats);
       setProducts(prods);
     } catch (err) {
-      showToast(translateServerError(err instanceof Error ? err.message : t('admin.coupons.loadFailed'), lang), 'error');
+      if (!silent) {
+        showToast(translateServerError(err instanceof Error ? err.message : t('admin.coupons.loadFailed'), lang), 'error');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    void load(false);
   }, [canViewCategories, canViewProducts]);
+
+  useAdminLiveSync(() => {
+    if (!saving) {
+      void load(true);
+    }
+  });
 
   const openCreate = () => {
     setEditing({

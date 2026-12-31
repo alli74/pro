@@ -55,15 +55,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, next }) =
             `SELECT p.slug, p.name, p.main_image
              FROM products p
              INNER JOIN categories c ON c.id = p.category_id
-             WHERE p.status = 'published' AND c.slug = ?
+             WHERE p.status = 'published' AND c.is_visible = 1 AND c.slug = ?
              ORDER BY p.is_featured DESC, p.sales_count DESC
              LIMIT 24`
           ).bind(categorySlug)
         : env.DB.prepare(
-            `SELECT slug, name, main_image
-             FROM products
-             WHERE status = 'published'
-             ORDER BY is_featured DESC, sales_count DESC
+            `SELECT p.slug, p.name, p.main_image
+             FROM products p
+             LEFT JOIN categories c ON c.id = p.category_id
+             WHERE p.status = 'published' AND (c.id IS NULL OR c.is_visible = 1)
+             ORDER BY p.is_featured DESC, p.sales_count DESC
              LIMIT 24`
           );
       const prodRes = await prodQuery.all<{ slug: string; name: string; main_image: string }>();

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Save, Trash2, Upload } from 'lucide-react';
-import { useAdminApi, useAdminPermissions } from './adminApi';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Eye, EyeOff, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { isConflictError, useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { hasEnglishTranslation, translateServerError, type TranslationKey } from '../i18n';
 import type { HomepageSection } from '../types';
@@ -27,26 +27,52 @@ export function AdminHomepageBuilder() {
   const { can } = useAdminPermissions();
   const canEdit = can('homepage.edit');
   const { showToast, refreshStore, lang, t } = useStore();
+  const isAr = lang === 'ar';
   const [sections, setSections] = useState<HomepageSection[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
+  const [expandedHiddenKeys, setExpandedHiddenKeys] = useState<Record<string, boolean>>({});
+  const serverSnapshotRef = React.useRef<string>('');
+  const latestUpdatedAtRef = React.useRef<string>('');
+  const sectionsRef = React.useRef<HomepageSection[]>([]);
+  sectionsRef.current = sections;
 
-  const load = async () => {
-    setLoading(true);
+  const recordServerSections = (data: HomepageSection[]) => {
+    setSections(data);
+    serverSnapshotRef.current = JSON.stringify(data);
+    latestUpdatedAtRef.current = data.reduce(
+      (max, s) => (s.updated_at && s.updated_at > max ? s.updated_at : max),
+      ''
+    );
+  };
+
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await adminFetch<HomepageSection[]>('/api/admin/homepage');
-      setSections(data);
+      if (!silent || JSON.stringify(sectionsRef.current) === serverSnapshotRef.current) {
+        recordServerSections(data);
+      }
     } catch (err) {
-      showToast(translateServerError(err instanceof Error ? err.message : t('admin.homepage.loadFailed'), lang), 'error');
+      if (!silent) {
+        showToast(translateServerError(err instanceof Error ? err.message : t('admin.homepage.loadFailed'), lang), 'error');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    void load(false);
   }, []);
+
+  useAdminLiveSync(() => {
+    if (!saving && !uploading && !togglingKey) {
+      void load(true);
+    }
+  });
 
   const updateSection = (idx: number, patch: Partial<HomepageSection>) => {
     setSections((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
@@ -93,23 +119,89 @@ export function AdminHomepageBuilder() {
     }
   };
 
-  const handleSaveAll = async () => {
-    if (saving || uploading || loading) return;
-    setSaving(true);
+  const persistSections = async (nextSections: HomepageSection[], successMsg: string, keyMarker?: string) => {
+    if (saving || uploading || loading || togglingKey) return;
+    if (keyMarker) setTogglingKey(keyMarker);
+    else setSaving(true);
     try {
       const updated = await adminFetch<HomepageSection[]>('/api/admin/homepage', {
         method: 'PUT',
-        body: JSON.stringify({ sections }),
+        body: JSON.stringify({
+          sections: nextSections,
+          expected_updated_at: latestUpdatedAtRef.current || undefined,
+        }),
       });
-      setSections(updated);
+      recordServerSections(updated);
       await refreshStore(true);
-      showToast(t('admin.homepage.published'));
+      showToast(successMsg);
     } catch (err) {
-      showToast(translateServerError(err instanceof Error ? err.message : t('admin.homepage.saveFailed'), lang), 'error');
+      if (isConflictError(err)) {
+        const currentSections = (err.payload as { current?: HomepageSection[] } | undefined)?.current;
+        if (Array.isArray(currentSections)) {
+          recordServerSections(currentSections);
+        } else {
+          void load(false);
+        }
+        showToast(
+          isAr
+            ? 'تم تعديل أقسام الصفحة الرئيسية من جهاز آخر. تم تحميل أحدث نسخة لمنع فقدان التعديلات.'
+            : 'Homepage sections were updated from another device. Latest version loaded to prevent overwriting.',
+          'error'
+        );
+      } else {
+        showToast(translateServerError(err instanceof Error ? err.message : t('admin.homepage.saveFailed'), lang), 'error');
+      }
     } finally {
-      setSaving(false);
+      if (keyMarker) setTogglingKey(null);
+      else setSaving(false);
     }
   };
+
+  const handleToggleSectionVisibility = async (idx: number) => {
+    if (!canEdit || saving || uploading || loading || togglingKey) return;
+    const sec = sections[idx];
+    if (!sec) return;
+    const nextVisible = sec.is_visible ? 0 : 1;
+    const nextSections = sections.map((s, i) => (i === idx ? { ...s, is_visible: nextVisible } : s));
+    const secLabelKey = SECTION_LABEL_KEYS[sec.section_key];
+    const secDisplayName = secLabelKey ? t(secLabelKey) : sec.section_key.replace(/_/g, ' ');
+    setSections(nextSections);
+    await persistSections(
+      nextSections,
+      nextVisible
+        ? isAr
+          ? `تم إظهار قسم «${secDisplayName}» في المتجر`
+          : `Section "${secDisplayName}" is now visible`
+        : isAr
+        ? `تم إخفاء قسم «${secDisplayName}» من المتجر`
+        : `Section "${secDisplayName}" is now hidden`,
+      sec.section_key
+    );
+  };
+
+  const handleSetAllVisibility = async (visible: 0 | 1) => {
+    if (!canEdit || saving || uploading || loading || togglingKey) return;
+    const nextSections = sections.map((s) => ({ ...s, is_visible: visible }));
+    setSections(nextSections);
+    await persistSections(
+      nextSections,
+      visible
+        ? isAr
+          ? 'تم إظهار جميع أقسام الصفحة الرئيسية'
+          : 'All homepage sections are now visible'
+        : isAr
+        ? 'تم إخفاء جميع أقسام الصفحة الرئيسية'
+        : 'All homepage sections are now hidden',
+      '__all__'
+    );
+  };
+
+  const handleSaveAll = async () => {
+    await persistSections(sections, t('admin.homepage.published'));
+  };
+
+  const visibleSectionsCount = sections.filter((s) => Boolean(s.is_visible)).length;
+  const hiddenSectionsCount = sections.length - visibleSectionsCount;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -153,7 +245,71 @@ export function AdminHomepageBuilder() {
           ))}
         </div>
       ) : (
-        <fieldset disabled={!canEdit} className="space-y-4 min-w-0">
+        <>
+          {/* Quick 1-Click Section Visibility Control Bar */}
+          <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display font-bold text-xs text-zinc-950 dark:text-white">
+                  {isAr ? 'التحكم السريع في إظهار وإخفاء الأقسام' : 'Quick Section Visibility'}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold tabular-nums">
+                  <Eye className="w-3 h-3" />
+                  <span>{isAr ? `${visibleSectionsCount} ظاهر` : `${visibleSectionsCount} visible`}</span>
+                </span>
+                {hiddenSectionsCount > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold tabular-nums">
+                    <EyeOff className="w-3 h-3" />
+                    <span>{isAr ? `${hiddenSectionsCount} مخفي` : `${hiddenSectionsCount} hidden`}</span>
+                  </span>
+                )}
+              </div>
+              {canEdit && hiddenSectionsCount > 0 && (
+                <button
+                  type="button"
+                  disabled={Boolean(togglingKey) || saving}
+                  onClick={() => handleSetAllVisibility(1)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'إظهار جميع الأقسام' : 'Show All Sections'}</span>
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-zinc-500">
+              {isAr
+                ? 'اضغط على أي قسم لإظهاره أو إخفائه فورًا على المتجر بدون الحاجة للضغط على زر النشر.'
+                : 'Click any section below to show or hide it on the storefront immediately.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {sections.map((sec, idx) => {
+                const secLabelKey = SECTION_LABEL_KEYS[sec.section_key];
+                const secDisplayName = secLabelKey ? t(secLabelKey) : sec.section_key.replace(/_/g, ' ');
+                const isVis = Boolean(sec.is_visible);
+                const isBusy = togglingKey === sec.section_key || togglingKey === '__all__';
+                return (
+                  <button
+                    key={sec.section_key}
+                    type="button"
+                    disabled={!canEdit || Boolean(togglingKey) || saving}
+                    onClick={() => canEdit && handleToggleSectionVisibility(idx)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors min-h-[34px] ${
+                      canEdit ? 'cursor-pointer' : 'cursor-default'
+                    } disabled:opacity-60 ${
+                      isVis
+                        ? 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700 hover:bg-amber-50 hover:text-amber-800 line-through decoration-zinc-400'
+                    }`}
+                  >
+                    {isVis ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{isBusy ? (isAr ? 'جارٍ...' : '...') : secDisplayName}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <fieldset disabled={!canEdit} className="space-y-4 min-w-0">
           {sections.map((sec, idx) => {
             const isGridSection = ['categories', 'new_arrivals', 'keychains_collection', 'best_sellers', 'featured_products'].includes(
               sec.section_key
@@ -164,18 +320,39 @@ export function AdminHomepageBuilder() {
             const secLabelKey = SECTION_LABEL_KEYS[sec.section_key];
             const secDisplayName = secLabelKey ? t(secLabelKey) : sec.section_key.replace(/_/g, ' ');
             const enReady = hasEnglishTranslation('section', sec);
+            const isVis = Boolean(sec.is_visible);
+            const isBodyExpanded = isVis || Boolean(expandedHiddenKeys[sec.section_key]);
+            const isTogglingThis = togglingKey === sec.section_key || togglingKey === '__all__';
 
             return (
               <div
                 key={sec.section_key}
-                className="p-4 sm:p-5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-4"
+                className={`p-4 sm:p-5 rounded-xl border space-y-4 transition-colors ${
+                  isVis
+                    ? 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800'
+                    : 'bg-zinc-50/90 dark:bg-zinc-900/60 border-amber-300/80 dark:border-amber-700/60'
+                }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 ${
+                    isBodyExpanded ? 'pb-3 border-b border-zinc-100 dark:border-zinc-800' : ''
+                  }`}
+                >
                   <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                     <span className="font-mono text-xs text-zinc-400">#{idx + 1}</span>
-                    <span className="font-display font-bold text-sm text-zinc-950 dark:text-white truncate">
+                    <span
+                      className={`font-display font-bold text-sm truncate ${
+                        isVis ? 'text-zinc-950 dark:text-white' : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
                       {secDisplayName}
                     </span>
+                    {!isVis && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                        <EyeOff className="w-3 h-3" />
+                        <span>{isAr ? 'مخفي من المتجر' : 'Hidden from storefront'}</span>
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
                         enReady
@@ -188,6 +365,21 @@ export function AdminHomepageBuilder() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {!isVis && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedHiddenKeys((prev) => ({
+                            ...prev,
+                            [sec.section_key]: !prev[sec.section_key],
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 text-xs font-medium min-h-[36px] cursor-pointer hover:bg-white"
+                      >
+                        {isBodyExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        <span>{isAr ? 'المحتوى' : 'Content'}</span>
+                      </button>
+                    )}
                     {canEdit && (
                       <>
                         <button
@@ -214,21 +406,43 @@ export function AdminHomepageBuilder() {
                     )}
                     <button
                       type="button"
-                      disabled={!canEdit}
-                      onClick={() => canEdit && updateSection(idx, { is_visible: sec.is_visible ? 0 : 1 })}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold min-h-[36px] ${
+                      disabled={!canEdit || Boolean(togglingKey) || saving}
+                      onClick={() => canEdit && handleToggleSectionVisibility(idx)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold min-h-[36px] transition-colors disabled:opacity-60 ${
                         canEdit ? 'cursor-pointer' : 'cursor-default opacity-85'
                       } ${
-                        sec.is_visible
-                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                        isVis
+                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200'
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                       }`}
+                      title={
+                        isVis
+                          ? isAr
+                            ? 'إخفاء هذا القسم من الصفحة الرئيسية'
+                            : 'Hide this section from homepage'
+                          : isAr
+                          ? 'إظهار هذا القسم في الصفحة الرئيسية'
+                          : 'Show this section on homepage'
+                      }
                     >
-                      {sec.is_visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                      <span>{sec.is_visible ? t('admin.homepage.visible') : t('admin.homepage.hidden')}</span>
+                      {isVis ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      <span>
+                        {isTogglingThis
+                          ? isAr
+                            ? 'جارٍ...'
+                            : '...'
+                          : isVis
+                          ? t('admin.homepage.visible')
+                          : isAr
+                          ? 'إظهار القسم'
+                          : 'Show Section'}
+                      </span>
                     </button>
                   </div>
                 </div>
+
+                {isBodyExpanded && (
+                <>
 
                 <div className="grid sm:grid-cols-2 gap-4 text-xs">
                   <div>
@@ -562,10 +776,13 @@ export function AdminHomepageBuilder() {
                     </div>
                   </div>
                 )}
+                </>
+                )}
               </div>
             );
           })}
-        </fieldset>
+          </fieldset>
+        </>
       )}
     </div>
   );

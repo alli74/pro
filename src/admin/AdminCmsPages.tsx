@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Plus, Save, Trash2, Upload, X } from 'lucide-react';
-import { useAdminApi, useAdminPermissions } from './adminApi';
+import { useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { clearCmsPageCache } from '../pages/SecondaryPages';
 import { getLocalizedCmsPage, hasEnglishTranslation, translateServerError } from '../i18n';
@@ -31,25 +31,39 @@ export function AdminCmsPages() {
   const [newSlug, setNewSlug] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<CmsPage | null>(null);
+  const pagesSnapshotRef = React.useRef<string>('');
+  const pagesRef = React.useRef<CmsPage[]>([]);
+  pagesRef.current = pages;
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const rows = await adminFetch<CmsPage[]>('/api/admin/cms');
-      setPages(rows);
-      if (rows.length > 0 && !rows.find((r) => r.slug === activeSlug)) {
-        setActiveSlug(rows[0].slug);
+      if (!silent || JSON.stringify(pagesRef.current) === pagesSnapshotRef.current) {
+        setPages(rows);
+        pagesSnapshotRef.current = JSON.stringify(rows);
+        if (rows.length > 0 && !rows.find((r) => r.slug === activeSlug)) {
+          setActiveSlug(rows[0].slug);
+        }
       }
     } catch (err) {
-      showToast(translateServerError(err instanceof Error ? err.message : t('admin.cms.loadFailed'), lang), 'error');
+      if (!silent) {
+        showToast(translateServerError(err instanceof Error ? err.message : t('admin.cms.loadFailed'), lang), 'error');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    void load(false);
   }, []);
+
+  useAdminLiveSync(() => {
+    if (!saving && !uploading) {
+      void load(true);
+    }
+  });
 
   const current = pages.find((p) => p.slug === activeSlug);
 
@@ -97,7 +111,11 @@ export function AdminCmsPages() {
           hero_image_url: stripInvisibleUrlChars(current.hero_image_url),
         }),
       });
-      setPages((prev) => prev.map((p) => (p.slug === current.slug ? saved : p)));
+      setPages((prev) => {
+        const next = prev.map((p) => (p.slug === current.slug ? saved : p));
+        pagesSnapshotRef.current = JSON.stringify(next);
+        return next;
+      });
       clearCmsPageCache(saved.slug);
       await refreshStore(true);
       showToast(t('admin.cms.saved', { title: saved.title }));

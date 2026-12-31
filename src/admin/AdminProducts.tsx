@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, Copy, Edit2, Eye, EyeOff, Plus, Search, Trash2, Upload, X } from 'lucide-react';
-import { useAdminApi, useAdminPermissions } from './adminApi';
+import { isConflictError, useAdminApi, useAdminLiveSync, useAdminPermissions } from './adminApi';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from '../components/ResilientImage';
 import { stripInvisibleUrlChars } from '../utils/urlSafety';
@@ -46,8 +46,8 @@ export function AdminProducts() {
   >([]);
   const [tagsInput, setTagsInput] = useState('');
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
@@ -63,18 +63,26 @@ export function AdminProducts() {
       setProducts(prods);
       setCategories(cats);
     } catch (err) {
-      showToast(
-        translateServerError(err instanceof Error ? err.message : '', lang) || t('errors.requestFailed'),
-        'error'
-      );
+      if (!silent) {
+        showToast(
+          translateServerError(err instanceof Error ? err.message : '', lang) || t('errors.requestFailed'),
+          'error'
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    void load(false);
   }, [search, filterCategory, filterStatus]);
+
+  useAdminLiveSync(() => {
+    if (!saving && !actionBusy) {
+      void load(true);
+    }
+  });
 
   const openCreate = () => {
     setShowAdvanced(false);
@@ -245,6 +253,10 @@ export function AdminProducts() {
       }
 
       if (editing.id) {
+        const expectedUpdatedAt = editing.updated_at || editBaselineRef.current?.updated_at;
+        if (expectedUpdatedAt) {
+          payload.expected_updated_at = expectedUpdatedAt;
+        }
         await adminFetch(`/api/admin/products/${editing.id}`, {
           method: 'PUT',
           body: JSON.stringify(payload),
@@ -261,10 +273,24 @@ export function AdminProducts() {
       await load();
       await refreshStore(true);
     } catch (err) {
-      showToast(
-        translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.saveFailed'),
-        'error'
-      );
+      if (isConflictError(err)) {
+        const currentProduct = (err.payload as { current?: Product } | undefined)?.current;
+        if (currentProduct) {
+          openEdit(currentProduct);
+        }
+        void load(true);
+        showToast(
+          isAr
+            ? 'تم تعديل هذا المنتج من جهاز آخر. تم تحميل أحدث نسخة لمنع فقدان التعديلات — راجعها ثم احفظ مجدداً.'
+            : 'This product was updated from another device. Latest version loaded to prevent overwriting — review and save again.',
+          'error'
+        );
+      } else {
+        showToast(
+          translateServerError(err instanceof Error ? err.message : '', lang) || t('admin.products.saveFailed'),
+          'error'
+        );
+      }
     } finally {
       setSaving(false);
     }
