@@ -611,7 +611,7 @@ export function AdminProducts() {
                     <button
                       type="button"
                       onClick={() => openEdit(p)}
-                      className="min-h-[42px] rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-xs font-semibold text-zinc-900 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                       <span>{isAr ? 'تعديل' : 'Edit'}</span>
@@ -621,7 +621,7 @@ export function AdminProducts() {
                     <button
                       type="button"
                       onClick={() => handleToggleVisibility(p)}
-                      className="min-h-[42px] rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-xs font-semibold text-zinc-900 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       {p.status === 'published' ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       <span>{p.status === 'published' ? (isAr ? 'إخفاء' : 'Hide') : isAr ? 'نشر' : 'Show'}</span>
@@ -631,7 +631,7 @@ export function AdminProducts() {
                     <button
                       type="button"
                       onClick={() => handleDuplicate(p)}
-                      className="min-h-[42px] rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-xs font-semibold text-zinc-900 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>{isAr ? 'نسخ' : 'Copy'}</span>
@@ -641,7 +641,7 @@ export function AdminProducts() {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(p)}
-                      className="min-h-[42px] rounded-lg border border-red-200 text-xs font-semibold text-red-600 flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] rounded-lg bg-white hover:bg-red-50 border border-red-200 text-xs font-semibold text-red-600 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>{isAr ? 'حذف' : 'Delete'}</span>

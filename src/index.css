@@ -1,6 +1,8 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --bg-page: #FFFFFF;
   --bg-surface: #FFFFFF;
   --bg-surface-soft: #F7F8FA;
@@ -41,6 +43,7 @@
 
 @layer base {
   html {
+    color-scheme: light;
     font-family: 'Poppins', 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     scroll-behavior: smooth;
     background-color: var(--bg-page);
