@@ -60,7 +60,6 @@ export function HomePage() {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [subscribing, setSubscribing] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
-  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [copiedPromoCode, setCopiedPromoCode] = useState(false);
 
   const resolveSafeCtaHref = (raw: string, fallback = '/shop'): string => {
@@ -111,8 +110,8 @@ export function HomePage() {
     [publishedProducts]
   );
 
-  // Curate up to 3 published lookbook pieces for the interactive first-fold switcher
-  const heroSlides = useMemo(() => {
+  // Primary flagship piece displayed on the Hero 3D stage
+  const activeSlide = useMemo(() => {
     const heroSec = homepageSections.find((s) => s.section_key === 'hero');
     const rawCmsHeroImg =
       typeof heroSec?.content?.imageUrl === 'string' ? heroSec.content.imageUrl.trim() : '';
@@ -127,115 +126,40 @@ export function HomePage() {
     const figurinePool = publishedProducts.filter((p) => isVoiceEnabledProduct(p));
     const fallbackPool = figurinePool.length > 0 ? figurinePool : publishedProducts;
     const flagship = flagshipCustomProduct || fallbackPool[0] || null;
-    const second =
-      fallbackPool.find((p) => p.slug === 'tarab-star-edition' && p.id !== flagship?.id) ||
-      fallbackPool.find((p) => p.id !== flagship?.id) ||
-      null;
-    const third =
-      fallbackPool.find((p) => p.slug === 'kimo-trend' && p.id !== flagship?.id && p.id !== second?.id) ||
-      fallbackPool.find((p) => p.id !== flagship?.id && p.id !== second?.id) ||
-      null;
+    if (!flagship) return null;
 
-    const list: Array<{
-      id: string;
-      number: string;
-      name: string;
-      subtitle: string;
-      price: number;
-      image: string;
-      href: string;
-      supportsVoice: boolean;
-    }> = [];
+    const loc = getLocalizedProductText(flagship, lang);
+    const flagshipVoice = isVoiceEnabledProduct(flagship);
+    const flagshipPrice =
+      flagship.sale_price !== null && flagship.sale_price < flagship.regular_price
+        ? flagship.sale_price
+        : flagship.regular_price;
+    const primaryHeroImg =
+      isCustomCmsHero && flagship.slug === 'custom-your-figurine'
+        ? rawCmsHeroImg
+        : flagship.main_image || FIGURINE_IMAGES.customBlankHero;
 
-    if (flagship) {
-      const loc = getLocalizedProductText(flagship, lang);
-      const flagshipVoice = isVoiceEnabledProduct(flagship);
-      const flagshipPrice =
-        flagship.sale_price !== null && flagship.sale_price < flagship.regular_price
-          ? flagship.sale_price
-          : flagship.regular_price;
-      const primaryHeroImg =
-        isCustomCmsHero && flagship.slug === 'custom-your-figurine'
-          ? rawCmsHeroImg
-          : flagship.main_image || FIGURINE_IMAGES.customBlankHero;
-      list.push({
-        id: String(flagship.id),
-        number: '01',
-        name: loc.name,
-        subtitle:
-          flagship.slug === 'custom-your-figurine'
-            ? lang === 'ar'
-              ? 'نحت يدوي بصورتك وصوتك'
-              : 'Sculpted From Your Photo & Voice'
-            : flagshipVoice
-            ? lang === 'ar'
-              ? 'قاعدة صوتية مدمجة'
-              : 'Built-in Audio Base'
-            : lang === 'ar'
-            ? 'تصميم 3D من استوديو 2b SAYS'
-            : '3D Studio Collectible',
-        price: Number(flagshipPrice),
-        image: primaryHeroImg,
-        href: `/product/${encodeURIComponent(flagship.slug)}`,
-        supportsVoice: flagshipVoice,
-      });
-    }
-
-    if (second) {
-      const loc = getLocalizedProductText(second, lang);
-      const secondVoice = isVoiceEnabledProduct(second);
-      const secondPrice =
-        second.sale_price !== null && second.sale_price < second.regular_price
-          ? second.sale_price
-          : second.regular_price;
-      list.push({
-        id: String(second.id),
-        number: '02',
-        name: loc.name,
-        subtitle: secondVoice
+    return {
+      id: String(flagship.id),
+      name: loc.name,
+      subtitle:
+        flagship.slug === 'custom-your-figurine'
+          ? lang === 'ar'
+            ? 'نحت يدوي بصورتك وصوتك'
+            : 'Sculpted From Your Photo & Voice'
+          : flagshipVoice
           ? lang === 'ar'
             ? 'قاعدة صوتية مدمجة'
             : 'Built-in Audio Base'
           : lang === 'ar'
           ? 'تصميم 3D من استوديو 2b SAYS'
           : '3D Studio Collectible',
-        price: Number(secondPrice),
-        image: second.main_image,
-        href: `/product/${encodeURIComponent(second.slug)}`,
-        supportsVoice: secondVoice,
-      });
-    }
-
-    if (third) {
-      const loc = getLocalizedProductText(third, lang);
-      const thirdVoice = isVoiceEnabledProduct(third);
-      const thirdPrice =
-        third.sale_price !== null && third.sale_price < third.regular_price
-          ? third.sale_price
-          : third.regular_price;
-      list.push({
-        id: String(third.id),
-        number: '03',
-        name: loc.name,
-        subtitle: thirdVoice
-          ? lang === 'ar'
-            ? 'تلوين يدوي بصوت مخصص'
-            : 'Hand-Painted with Custom Voice'
-          : lang === 'ar'
-          ? 'تصميم 3D من استوديو 2b SAYS'
-          : '3D Studio Collectible',
-        price: Number(thirdPrice),
-        image: third.main_image,
-        href: `/product/${encodeURIComponent(third.slug)}`,
-        supportsVoice: thirdVoice,
-      });
-    }
-
-    return list;
+      price: Number(flagshipPrice),
+      image: primaryHeroImg,
+      href: `/product/${encodeURIComponent(flagship.slug)}`,
+      supportsVoice: flagshipVoice,
+    };
   }, [homepageSections, publishedProducts, flagshipCustomProduct, lang]);
-
-  const safeHeroSlideIdx = heroSlideIdx < heroSlides.length ? heroSlideIdx : 0;
-  const activeSlide = heroSlides[safeHeroSlideIdx] || null;
 
   const renderSection = (sec: HomepageSection) => {
     const localized = getLocalizedSectionText(
@@ -418,71 +342,6 @@ export function HomePage() {
                       <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
                     </a>
                   </div>
-
-                  {/* Interactive Campaign Lookbook Switcher (Tablet md+ & Desktop) */}
-                  {activeSlide && heroSlides.length > 1 && (
-                    <div className="hidden md:block pt-4 border-t border-neutral-200/90 max-w-xl">
-                      <div className="flex items-center justify-between gap-4 mb-2.5">
-                        <span
-                          className={
-                            lang === 'ar'
-                              ? 'text-[11px] font-medium text-neutral-500'
-                              : 'text-[10px] font-medium uppercase tracking-[0.2em] text-neutral-400'
-                          }
-                        >
-                          {lang === 'ar' ? 'نماذج من الاستوديو' : 'STUDIO EXAMPLES'}
-                        </span>
-                        <a
-                          href={activeSlide.href}
-                          onClick={spaLink(activeSlide.href)}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#111111] hover:text-[var(--brand-accent)] underline underline-offset-4 transition-colors"
-                        >
-                          <span>{lang === 'ar' ? 'عرض القطعة' : 'VIEW PIECE'}</span>
-                          <ArrowRight className="w-3 h-3 rtl:rotate-180" />
-                        </a>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-3 lg:gap-4">
-                        {heroSlides.map((slide, idx) => {
-                          const isCurrent = idx === safeHeroSlideIdx;
-                          return (
-                            <button
-                              key={slide.id}
-                              type="button"
-                              onClick={() => setHeroSlideIdx(idx)}
-                              className={`group text-start pt-2 pb-1 border-t transition-studio cursor-pointer ${
-                                isCurrent
-                                  ? 'border-[var(--brand-accent)]'
-                                  : 'border-neutral-300/70 hover:border-[#111111]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span
-                                  className={`text-[10px] font-mono tabular-nums ${
-                                    isCurrent ? 'text-[var(--brand-accent)] font-semibold' : 'text-neutral-400'
-                                  }`}
-                                >
-                                  {slide.number}
-                                </span>
-                                <span className="text-[10px] font-mono tabular-nums text-neutral-500">
-                                  {slide.price.toLocaleString()} {t('currency')}
-                                </span>
-                              </div>
-                              <p
-                                className={`mt-1 text-xs truncate transition-colors ${
-                                  isCurrent
-                                    ? 'text-[#111111] font-semibold'
-                                    : 'text-neutral-500 group-hover:text-[#111111]'
-                                }`}
-                              >
-                                {slide.name}
-                              </p>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Seamless Open-Canvas 3D Hero Figurine */}
@@ -515,42 +374,6 @@ export function HomePage() {
                       onActivate={() => navigate(activeSlide ? activeSlide.href : '/shop')}
                     />
                   </div>
-
-                  {/* Mobile & Small-Tablet Studio Piece Switcher */}
-                  {activeSlide && heroSlides.length > 1 && (
-                    <div className="md:hidden w-full mt-2 pt-2.5 border-t border-neutral-200/80 grid grid-cols-3 gap-2">
-                      {heroSlides.map((slide, idx) => {
-                        const isCurrent = idx === safeHeroSlideIdx;
-                        return (
-                          <button
-                            key={slide.id}
-                            type="button"
-                            onClick={() => setHeroSlideIdx(idx)}
-                            className={`text-start py-1.5 px-2 border transition-colors cursor-pointer min-h-[44px] flex flex-col justify-center ${
-                              isCurrent
-                                ? 'border-[#111111] bg-white'
-                                : 'border-transparent bg-transparent text-neutral-500'
-                            }`}
-                          >
-                            <span
-                              className={`text-[10px] font-mono tabular-nums leading-none ${
-                                isCurrent ? 'text-[var(--brand-accent)] font-semibold' : 'text-neutral-400'
-                              }`}
-                            >
-                              {slide.number}
-                            </span>
-                            <span
-                              className={`mt-1 text-[11px] truncate leading-tight ${
-                                isCurrent ? 'text-[#111111] font-semibold' : 'text-neutral-500'
-                              }`}
-                            >
-                              {slide.name}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               </div>
 
