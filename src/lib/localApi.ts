@@ -390,6 +390,10 @@ const LEGACY_DEMO_CATEGORY_SLUGS = new Set([
   'cyber-beasts',
   'designer-vinyl',
   'scale-vehicles',
+  'comedy-icons',
+  'egyptian-home',
+  'viral-trends',
+  'shaabi-tarab',
 ]);
 
 function migrateLegacyCatalogIfNeeded(db: LocalDatabase): boolean {

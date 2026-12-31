@@ -1,20 +1,190 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Filter, Search, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Filter, MessageCircle, Search, Sparkles, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../lib/localApi';
 import { ProductCard } from '../components/ProductCard';
 import { MatchedProductThumb } from '../components/MatchedProductThumb';
+import { ResilientImage } from '../components/ResilientImage';
 import { HighlightText, saveRecentSearch } from '../components/SearchOverlay';
 import { getLocalizedCategoryText, getLocalizedProductText } from '../i18n';
 import { getKeywordSuggestions, getProductSuggestions, scoreProductMatch } from '../utils/searchEngine';
+import { useProductImageBackground } from '../utils/imageBgSampler';
 import type { Product } from '../types';
+
+const LEGACY_CHARACTER_CATEGORY_SLUGS = new Set([
+  'comedy-icons',
+  'egyptian-home',
+  'viral-trends',
+  'shaabi-tarab',
+]);
+
+function normalizeCategorySlug(raw: string | null): string {
+  const val = (raw || '').trim();
+  if (!val || val === 'all') return 'all';
+  if (LEGACY_CHARACTER_CATEGORY_SLUGS.has(val)) return 'characters';
+  return val;
+}
+
+function PinnedCustomHeroCard({ product }: { product: Product }) {
+  const { navigate, addToCart, lang, t } = useStore();
+  const localized = getLocalizedProductText(product, lang);
+  const { handleSampled, stageStyle } = useProductImageBackground(product.main_image);
+  const hasDiscount = product.sale_price !== null && product.sale_price < product.regular_price;
+  const finalPrice = hasDiscount ? product.sale_price! : product.regular_price;
+  const productUrl = `/product/${encodeURIComponent(product.slug)}`;
+
+  const handleDirectOrder = () => {
+    if (product.stock_quantity > 0) {
+      const defaultVariant = product.variants?.[0];
+      addToCart(localized, 1, defaultVariant?.option_value, defaultVariant?.price_delta || 0, {
+        silentNotification: true,
+      });
+      navigate('/checkout?method=whatsapp');
+    } else {
+      navigate(productUrl);
+    }
+  };
+
+  return (
+    <div className="mb-7 sm:mb-9 border border-neutral-900/15 bg-[#F7F8FA] overflow-hidden">
+      <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+        {/* Seamless Studio Visual Stage */}
+        <a
+          href={productUrl}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            navigate(productUrl);
+          }}
+          className="md:col-span-5 relative flex items-center justify-center p-5 sm:p-7 min-h-[240px] sm:min-h-[290px] overflow-hidden group border-b md:border-b-0 md:border-e border-neutral-200/90"
+          style={stageStyle}
+        >
+          <span
+            className={`absolute top-3 start-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#111111] text-white ${
+              lang === 'ar'
+                ? 'text-[10px] font-semibold'
+                : 'text-[9px] font-mono uppercase tracking-[0.16em] font-semibold'
+            }`}
+          >
+            <Sparkles className="w-3 h-3 text-[var(--brand-accent)] shrink-0" />
+            <span>{lang === 'ar' ? 'المجسم الرئيسي' : 'HERO PIECE'}</span>
+          </span>
+          <ResilientImage
+            src={product.main_image}
+            alt={localized.name}
+            seamless
+            onBackgroundSampled={handleSampled}
+            className="w-full max-w-[260px] h-[220px] sm:h-[260px] object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
+          />
+        </a>
+
+        {/* Editorial Hero Copy & Direct Conversion CTAs */}
+        <div className="md:col-span-7 p-5 sm:p-7 lg:p-8 flex flex-col justify-between gap-4 bg-white">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="w-6 h-[2px] shrink-0"
+                style={{ background: 'var(--brand-gradient)' }}
+                aria-hidden="true"
+              />
+              <span
+                className={
+                  lang === 'ar'
+                    ? 'text-[11px] font-semibold text-[var(--brand-accent)]'
+                    : 'text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--brand-accent)] font-semibold'
+                }
+              >
+                {lang === 'ar' ? 'تصميم خاص بصورتك وصوتك' : 'CUSTOM STUDIO · YOUR PHOTO & VOICE'}
+              </span>
+            </div>
+
+            <a
+              href={productUrl}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                navigate(productUrl);
+              }}
+              className="block group"
+            >
+              <h3
+                className={`font-display text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors text-balance ${
+                  lang === 'ar'
+                    ? 'text-xl sm:text-2xl lg:text-[26px] font-bold leading-snug'
+                    : 'text-xl sm:text-2xl lg:text-[26px] font-semibold tracking-tight leading-tight'
+                }`}
+              >
+                {localized.name}
+              </h3>
+            </a>
+
+            {localized.short_description && (
+              <p className="text-xs sm:text-[13.5px] text-neutral-600 leading-relaxed line-clamp-3">
+                {localized.short_description}
+              </p>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-neutral-200/80 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-0.5 tabular-nums">
+              <span className="block text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400">
+                {lang === 'ar' ? 'سعر الطلب المخصص' : 'CUSTOM ORDER'}
+              </span>
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-xl sm:text-2xl font-bold text-[#111111]">
+                  {finalPrice.toLocaleString()} {t('currency')}
+                </span>
+                {hasDiscount && (
+                  <span className="text-xs text-neutral-400 line-through">
+                    {product.regular_price.toLocaleString()} {t('currency')}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleDirectOrder}
+                className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-5 bg-[#111111] hover:bg-[var(--brand-accent)] text-white transition-colors cursor-pointer whitespace-nowrap ${
+                  lang === 'ar'
+                    ? 'text-xs font-semibold'
+                    : 'text-[11px] uppercase tracking-[0.14em] font-semibold'
+                }`}
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'ar' ? 'اطلب مجسمك الآن' : 'ORDER CUSTOM'}</span>
+              </button>
+              <a
+                href={productUrl}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigate(productUrl);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 border border-[#111111] text-[#111111] hover:bg-[#111111] hover:text-white transition-colors whitespace-nowrap ${
+                  lang === 'ar'
+                    ? 'text-xs font-semibold'
+                    : 'text-[11px] uppercase tracking-[0.14em] font-medium'
+                }`}
+              >
+                <span>{lang === 'ar' ? 'التفاصيل' : 'DETAILS'}</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180 shrink-0" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ShopPage() {
   const { categories, products: allProducts, loading: storeLoading, storeVersion, route, navigate, lang, t } = useStore();
 
   const searchParams = new URLSearchParams(route.split('?')[1] || '');
 
-  const [category, setCategory] = useState(searchParams.get('category') || 'all');
+  const [category, setCategory] = useState(() => normalizeCategorySlug(searchParams.get('category')));
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -32,7 +202,7 @@ export function ShopPage() {
 
   useEffect(() => {
     const sp = new URLSearchParams(route.split('?')[1] || '');
-    setCategory(sp.get('category') || 'all');
+    setCategory(normalizeCategorySlug(sp.get('category')));
     setSearch(sp.get('search') || '');
     setIsNew(sp.get('isNew') === 'true');
     setIsBestSeller(sp.get('isBestSeller') === 'true');
@@ -121,6 +291,11 @@ export function ShopPage() {
 
     const sorted = [...filtered];
     sorted.sort((a, b) => {
+      // Keep the Custom Figurine pinned first on default browsing & inside Characters
+      if (sort === 'newest' || sort === 'popular' || sort === 'best_selling') {
+        if (a.slug === 'custom-your-figurine' && b.slug !== 'custom-your-figurine') return -1;
+        if (b.slug === 'custom-your-figurine' && a.slug !== 'custom-your-figurine') return 1;
+      }
       const priceA = a.sale_price !== null && a.sale_price < a.regular_price ? a.sale_price : a.regular_price;
       const priceB = b.sale_price !== null && b.sale_price < b.regular_price ? b.sale_price : b.regular_price;
       switch (sort) {
@@ -141,6 +316,17 @@ export function ShopPage() {
     });
     return sorted;
   }, [baseCatalog, category, minPrice, maxPrice, inStock, isNew, isBestSeller, onSale, search, sort, lang]);
+
+  const pinnedHeroProduct = useMemo(() => {
+    if (search.trim()) return null;
+    if (sort === 'price_asc' || sort === 'price_desc') return null;
+    return items.find((p) => p.slug === 'custom-your-figurine') || null;
+  }, [items, search, sort]);
+
+  const gridItems = useMemo(() => {
+    if (!pinnedHeroProduct) return items;
+    return items.filter((p) => p.id !== pinnedHeroProduct.id);
+  }, [items, pinnedHeroProduct]);
 
   const liveKeywords = useMemo(
     () => getKeywordSuggestions(search, baseCatalog, categories, lang, 6),
@@ -723,11 +909,14 @@ export function ShopPage() {
               <h2 id="catalog-grid-heading" className="sr-only">
                 {activeCategoryName || t('catalogTitle')}
               </h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-x-3 sm:gap-x-5 lg:gap-x-6 gap-y-6 sm:gap-y-10 lg:gap-y-12">
-                {items.map((product) => (
-                  <ProductCard key={product.id} product={product} />
-                ))}
-              </div>
+              {pinnedHeroProduct && <PinnedCustomHeroCard product={pinnedHeroProduct} />}
+              {gridItems.length > 0 && (
+                <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-x-3 sm:gap-x-5 lg:gap-x-6 gap-y-6 sm:gap-y-10 lg:gap-y-12">
+                  {gridItems.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))}
+                </div>
+              )}
             </section>
           )}
         </div>

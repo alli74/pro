@@ -228,6 +228,8 @@ interface StoreDatabase {
   catalogPolishV6?: boolean;
   spidermanPopcornSeededV1?: boolean;
   spidermanPopcornCopyV2?: boolean;
+  unifiedCharactersCategoryV7?: boolean;
+  batmanPopcornSeededV1?: boolean;
 }
 
 function logSecurityAudit(
@@ -1371,6 +1373,119 @@ function loadDb(explicitEnv?: DbEnv): StoreDatabase {
             existingSpidey.updated_at = nowIso();
           }
           parsed.spidermanPopcornCopyV2 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.categories) && Array.isArray(parsed.products) && !parsed.unifiedCharactersCategoryV7) {
+          const oldCharSlugs = new Set(['comedy-icons', 'egyptian-home', 'viral-trends', 'shaabi-tarab']);
+          const oldCharCatIds = new Set(
+            parsed.categories.filter((c) => oldCharSlugs.has(c.slug)).map((c) => c.id)
+          );
+          let charactersCat = parsed.categories.find((c) => c.slug === 'characters');
+          if (!charactersCat) {
+            const firstOld = parsed.categories.find((c) => oldCharSlugs.has(c.slug));
+            if (firstOld) {
+              firstOld.slug = 'characters';
+              firstOld.name = 'الشخصيات';
+              firstOld.name_en = 'Characters';
+              firstOld.description = 'المجسم المخصص وكل الشخصيات الصوتية المرسومة يدويًا في مكان واحد.';
+              firstOld.description_en =
+                'Custom talking figurines and all hand-painted voice characters in one collection.';
+              firstOld.image_url = FIGURINE_IMAGES.customBlankHero;
+              firstOld.sort_order = 1;
+              firstOld.is_visible = 1;
+              charactersCat = firstOld;
+            } else {
+              const newCatId = Math.max(
+                1,
+                parsed.nextIds?.category || 1,
+                ...parsed.categories.map((c) => Number(c.id || 0) + 1)
+              );
+              charactersCat = {
+                id: newCatId,
+                name: 'الشخصيات',
+                name_en: 'Characters',
+                slug: 'characters',
+                description: 'المجسم المخصص وكل الشخصيات الصوتية المرسومة يدويًا في مكان واحد.',
+                description_en:
+                  'Custom talking figurines and all hand-painted voice characters in one collection.',
+                image_url: FIGURINE_IMAGES.customBlankHero,
+                sort_order: 1,
+                is_visible: 1,
+                created_at: nowIso(),
+              };
+              parsed.categories.unshift(charactersCat);
+              if (parsed.nextIds) {
+                parsed.nextIds.category = Math.max(parsed.nextIds.category || 1, newCatId + 1);
+              }
+            }
+          }
+
+          const charProductSlugs = new Set([
+            'custom-your-figurine',
+            'safi',
+            'el-meallem-sultan',
+            'tante-ensherah',
+            'el-osta-reda',
+            'kimo-trend',
+            'sett-el-kol',
+            'el-nigm-el-shaabi',
+            'tarab-star-edition',
+          ]);
+          for (const p of parsed.products) {
+            if (
+              (p.category_id !== null && oldCharCatIds.has(p.category_id)) ||
+              charProductSlugs.has(p.slug)
+            ) {
+              p.category_id = charactersCat.id;
+            }
+          }
+
+          parsed.categories = parsed.categories.filter(
+            (c) => c.id === charactersCat!.id || !oldCharSlugs.has(c.slug)
+          );
+          const kc = parsed.categories.find((c) => c.slug === 'keychains');
+          if (kc && kc.sort_order > 2) {
+            kc.sort_order = 2;
+          }
+          parsed.unifiedCharactersCategoryV7 = true;
+          dirty = true;
+        }
+        if (Array.isArray(parsed.products) && !parsed.batmanPopcornSeededV1) {
+          if (!parsed.products.some((p) => p.slug === 'batman-popcorn-bowl')) {
+            const batmanTemplate = createInitialProducts(nowIso()).find(
+              (p) => p.slug === 'batman-popcorn-bowl'
+            );
+            if (batmanTemplate) {
+              const maxProdId = parsed.products.reduce((m, p) => Math.max(m, Number(p.id || 0)), 0);
+              const maxImgId = parsed.products.reduce(
+                (m, p) => Math.max(m, ...(p.images || []).map((im) => Number(im.id || 0))),
+                0
+              );
+              const newProdId = Math.max(18, Number(parsed.nextIds?.product || 18), maxProdId + 1);
+              let nextImgId = Math.max(39, Number(parsed.nextIds?.productImage || 39), maxImgId + 1);
+              const insertedBatman: Product = {
+                ...batmanTemplate,
+                id: newProdId,
+                images: (batmanTemplate.images || []).map((im) => ({
+                  ...im,
+                  id: nextImgId++,
+                  product_id: newProdId,
+                })),
+                variants: [],
+              };
+              const flagshipIdx = parsed.products.findIndex((p) => p.slug === 'custom-your-figurine');
+              if (flagshipIdx >= 0) {
+                parsed.products.splice(flagshipIdx + 1, 0, insertedBatman);
+              } else {
+                parsed.products.unshift(insertedBatman);
+              }
+              if (parsed.nextIds) {
+                parsed.nextIds.product = Math.max(Number(parsed.nextIds.product || 1), newProdId + 1);
+                parsed.nextIds.productImage = Math.max(Number(parsed.nextIds.productImage || 1), nextImgId);
+              }
+            }
+          }
+          parsed.batmanPopcornSeededV1 = true;
           dirty = true;
         }
         if (Array.isArray(parsed.products)) {

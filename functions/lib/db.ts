@@ -56,6 +56,13 @@ const SPIDERMAN_POPCORN_IMAGES = [
   '/assets/aistudio/Gemini_Generated_Image__5__d0fef068.jpeg',
 ] as const;
 
+const BATMAN_POPCORN_IMAGES = [
+  '/assets/aistudio/Gemini_Generated_Image__7__8403d43a.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__8__2e2dd9d1.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__9__2aaed320.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__11__3bdaf88b.jpeg',
+] as const;
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   general: {
     storeName: '2b SAYS',
@@ -1340,7 +1347,7 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
       .all<{ name: string }>();
     if ((existingCheck.results?.length || 0) === 2) {
       const flags = await db
-        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1', 'dachshund_3d_copy_v2', 'spiderman_popcorn_v1', 'spiderman_popcorn_copy_v2')")
+        .prepare("SELECT key FROM store_settings WHERE key IN ('store_settings', 'catalog_seed_v4', 'schema_v5_optimized', 'brand_2bsays_v1', 'brand_full_parity_v3', 'flagship_custom_figurine_v4', 'flagship_custom_figurine_art_v5', 'flagship_custom_figurine_png_v6', 'plastic_base_copy_v7', 'whatsapp_only_checkout_v1', 'voice_duration_10s_v1', 'reviews_schema_v2', 'finance_schema_v4', 'rbac_schema_v1', 'rbac_schema_v2', 'startup_finance_v1', 'i18n_schema_v1', 'samurai_incense_v1', 'dachshund_holder_v1', 'dachshund_3d_copy_v2', 'spiderman_popcorn_v1', 'spiderman_popcorn_copy_v2', 'unified_characters_v7', 'batman_popcorn_v1')")
         .all<{ key: string }>();
       const keys = new Set((flags.results || []).map((r) => r.key));
       if (keys.has('store_settings')) {
@@ -1400,6 +1407,12 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
         }
         if (!keys.has('spiderman_popcorn_v1') || !keys.has('spiderman_popcorn_copy_v2')) {
           await ensureSpidermanPopcornProductV1(db);
+        }
+        if (!keys.has('unified_characters_v7')) {
+          await ensureUnifiedCharactersCategoryV7(db);
+        }
+        if (!keys.has('batman_popcorn_v1')) {
+          await ensureBatmanPopcornProductV1(db);
         }
         return;
       }
@@ -1811,6 +1824,8 @@ async function runSchemaAndSeed(db: D1Database): Promise<void> {
   await ensureSamuraiIncenseProductV1(db);
   await ensureDachshundHolderProductV1(db);
   await ensureSpidermanPopcornProductV1(db);
+  await ensureUnifiedCharactersCategoryV7(db);
+  await ensureBatmanPopcornProductV1(db);
 }
 
 async function ensureSamuraiIncenseProductV1(db: D1Database): Promise<void> {
@@ -2285,6 +2300,171 @@ async function ensureSpidermanPopcornProductV1(db: D1Database): Promise<void> {
   }
 }
 
+async function ensureUnifiedCharactersCategoryV7(db: D1Database): Promise<void> {
+  try {
+    const done = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'unified_characters_v7'")
+      .first<{ key: string }>();
+    if (done) return;
+
+    let charsCat = await db
+      .prepare("SELECT id FROM categories WHERE slug = 'characters'")
+      .first<{ id: number }>();
+
+    if (!charsCat) {
+      const firstOld = await db
+        .prepare("SELECT id FROM categories WHERE slug IN ('comedy-icons', 'egyptian-home', 'viral-trends', 'shaabi-tarab') ORDER BY sort_order ASC, id ASC LIMIT 1")
+        .first<{ id: number }>();
+      if (firstOld) {
+        await db
+          .prepare(
+            "UPDATE categories SET slug = 'characters', name = 'الشخصيات', name_en = 'Characters', description = 'المجسم المخصص وكل الشخصيات الصوتية المرسومة يدويًا في مكان واحد.', description_en = 'Custom talking figurines and all hand-painted voice characters in one collection.', image_url = ?, sort_order = 1, is_visible = 1 WHERE id = ?"
+          )
+          .bind(FIGURINE_IMAGES.customBlankHero, firstOld.id)
+          .run();
+        charsCat = { id: firstOld.id };
+      } else {
+        await db
+          .prepare(
+            "INSERT OR IGNORE INTO categories (name, name_en, slug, description, description_en, image_url, sort_order, is_visible) VALUES ('الشخصيات', 'Characters', 'characters', 'المجسم المخصص وكل الشخصيات الصوتية المرسومة يدويًا في مكان واحد.', 'Custom talking figurines and all hand-painted voice characters in one collection.', ?, 1, 1)"
+          )
+          .bind(FIGURINE_IMAGES.customBlankHero)
+          .run();
+        charsCat = await db
+          .prepare("SELECT id FROM categories WHERE slug = 'characters'")
+          .first<{ id: number }>();
+      }
+    }
+
+    if (charsCat) {
+      await db.batch([
+        db
+          .prepare(
+            "UPDATE products SET category_id = ? WHERE category_id IN (SELECT id FROM categories WHERE slug IN ('comedy-icons', 'egyptian-home', 'viral-trends', 'shaabi-tarab')) OR slug IN ('custom-your-figurine', 'safi', 'el-meallem-sultan', 'tante-ensherah', 'el-osta-reda', 'kimo-trend', 'sett-el-kol', 'el-nigm-el-shaabi', 'tarab-star-edition')"
+          )
+          .bind(charsCat.id),
+        db.prepare(
+          "DELETE FROM categories WHERE slug IN ('comedy-icons', 'egyptian-home', 'viral-trends', 'shaabi-tarab')"
+        ),
+        db.prepare("UPDATE categories SET sort_order = 2 WHERE slug = 'keychains' AND sort_order > 2"),
+      ]);
+    }
+
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('unified_characters_v7', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal category consolidation guard
+  }
+}
+
+async function ensureBatmanPopcornProductV1(db: D1Database): Promise<void> {
+  try {
+    const done = await db
+      .prepare("SELECT key FROM store_settings WHERE key = 'batman_popcorn_v1'")
+      .first<{ key: string }>()
+      .catch(() => null);
+    if (done) return;
+
+    const specs = [
+      { label: 'المقاس الخارجي', value: 'العرض 13.1 × العمق 16.1 × ارتفاع البولة 12.6 سم' },
+      { label: 'الارتفاع الكلي مع الأذنين', value: '18 سم' },
+      { label: 'السعة الداخلية', value: '1.47 لتر' },
+      {
+        label: 'الخامة والتشطيب',
+        value: 'بلاستيك PLA عالي الجودة بتشطيب فائق النعومة من الداخل والخارج لسهولة التنظيف',
+      },
+    ];
+    const tags = ['بولة فشار', 'باتمان', 'فارس الظلام', 'سهرات الأفلام', 'أبطال خارقين', 'ديكور غرفة', 'هدية'];
+    const nameAr = 'بولة فشار باتمان';
+    const nameEn = 'Batman Head Popcorn Bowl';
+    const shortAr =
+      'بولة فشار ثلاثية الأبعاد على شكل رأس باتمان بتفاصيل قناع "فارس الظلام" الأيقونية، مثالية لسهرات الأفلام والسناكس أو كقطعة ديكور مميزة.';
+    const shortEn =
+      'Batman Head 3D Printed Popcorn Bowl — Dark Knight Edition with sculpted cowl details and an ultra-smooth interior for movie nights and snacks.';
+    const fullAr =
+      'حوّل سهرة الأفلام لتجربة سينمائية فريدة مع بولة الفشار المصممة على شكل رأس باتمان بتفاصيل قناع "فارس الظلام" الأيقونية، والخطوط المحفورة الدقيقة، وتشطيب فائق النعومة من الداخل والخارج لسهولة التنظيف. تصميم عصري متين ومثالي لتقديم الفشار والسناكس في ليالي الأفلام، أو كقطعة ديكور مميزة وهدية رائعة لعشاق باتمان والأبطال الخارقين.';
+    const fullEn =
+      'Elevate your movie nights with this iconic Batman Head Popcorn Bowl, crafted with precision sculpted cowl details, clean engraved armor lines, and an ultra-smooth interior for effortless cleaning. Stylish, durable, and functional—perfect for serving popcorn and snacks during movie marathons, or as a bold collectible gift for Batman and DC fans.';
+    const dimsAr =
+      'العرض 13.1 × العمق 16.1 × ارتفاع البولة 12.6 سم (الارتفاع الكلي مع الأذنين: 18 سم) — السعة الداخلية: 1.47 لتر';
+    const dimsEn =
+      'Width 13.1 × Depth 16.1 × Bowl Height 12.6 cm (Total height with ears: 18.0 cm) · Capacity: 1.47 Liters';
+    const matAr = 'بلاستيك PLA عالي الجودة (طباعة ثلاثية الأبعاد احترافية بتشطيب ناعم ومتين)';
+    const matEn = 'Premium 3D-Printed PLA Plastic (smooth, lightweight, and durable finish)';
+    const careAr =
+      'يُغسل يدويًا بماء فاتر وصابون لطيف، ويُفضّل وضع ورقة زبدة أو كيس تقديم مع الفشار الساخن. غير مناسب لغسالة الأطباق أو الميكروويف.';
+    const careEn =
+      'Hand-wash gently with lukewarm water and mild soap; optional liner paper recommended for hot popcorn. Not dishwasher or microwave safe.';
+
+    const existing = await db
+      .prepare("SELECT id FROM products WHERE slug = 'batman-popcorn-bowl'")
+      .first<{ id: number }>()
+      .catch(() => null);
+
+    if (!existing) {
+      const inserted = await db
+        .prepare(`
+          INSERT INTO products (
+            name, name_en, slug, sku, category_id,
+            short_description, short_description_en,
+            full_description, full_description_en,
+            regular_price, sale_price, stock_quantity, low_stock_threshold,
+            status, is_featured, is_new_arrival, is_best_seller, is_demo,
+            main_image, specifications_json,
+            dimensions, dimensions_en,
+            materials, materials_en,
+            care_info, care_info_en,
+            tags_json, sales_count, views_count, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'published', 0, 1, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'))
+        `)
+        .bind(
+          nameAr,
+          nameEn,
+          'batman-popcorn-bowl',
+          '2BS-POP02',
+          shortAr,
+          shortEn,
+          fullAr,
+          fullEn,
+          650,
+          550,
+          20,
+          5,
+          BATMAN_POPCORN_IMAGES[0],
+          JSON.stringify(specs),
+          dimsAr,
+          dimsEn,
+          matAr,
+          matEn,
+          careAr,
+          careEn,
+          JSON.stringify(tags)
+        )
+        .run();
+
+      const productId = Number(inserted.meta?.last_row_id || 0);
+      if (productId > 0) {
+        await db.batch(
+          BATMAN_POPCORN_IMAGES.map((imgUrl, idx) =>
+            db
+              .prepare(
+                'INSERT INTO product_images (product_id, image_url, sort_order, is_primary) VALUES (?, ?, ?, ?)'
+              )
+              .bind(productId, imgUrl, idx, idx === 0 ? 1 : 0)
+          )
+        );
+      }
+    }
+
+    await db
+      .prepare("INSERT OR REPLACE INTO store_settings (key, value_json, updated_at) VALUES ('batman_popcorn_v1', 'true', datetime('now'))")
+      .run();
+  } catch {
+    // Non-fatal one-time product seed guard
+  }
+}
+
 async function migrateLegacyDemoCatalogInD1(db: D1Database): Promise<void> {
   try {
     const legacy = await db
@@ -2746,20 +2926,29 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
   if (forceInsert || (catRow?.cnt || 0) === 0) {
     await db.batch([
       db
-        .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('نجوم الكوميديا', 'comedy-icons', 'شخصيات الشارع والقهوة المصرية بصوت مدمج.', FIGURINE_IMAGES.ahwaBoss, 1, 1),
+        .prepare('INSERT OR IGNORE INTO categories (name, name_en, slug, description, description_en, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(
+          'الشخصيات',
+          'Characters',
+          'characters',
+          'المجسم المخصص وكل الشخصيات الصوتية المرسومة يدويًا في مكان واحد.',
+          'Custom talking figurines and all hand-painted voice characters in one collection.',
+          FIGURINE_IMAGES.customBlankHero,
+          1,
+          1
+        ),
       db
-        .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('البيت المصري', 'egyptian-home', 'مواقف ولقطات لا تُنسى من قلب البيت المصري.', FIGURINE_IMAGES.mamaShibshib, 2, 1),
-      db
-        .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('تريندات السوشيال', 'viral-trends', 'شخصيات التريند وصنّاع المحتوى بلمسة كوميدية.', FIGURINE_IMAGES.trendCreator, 3, 1),
-      db
-        .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('الطرب والأفراح', 'shaabi-tarab', 'نجوم الطرب والأفراح الشعبية بقاعدة صوتية.', FIGURINE_IMAGES.shaabiStar, 4, 1),
-      db
-        .prepare('INSERT OR IGNORE INTO categories (name, slug, description, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('ميداليات 3D', 'keychains', 'ميداليات مجسمة للأبطال الخارقين للمفاتيح والشنط.', KEYCHAIN_IMAGES.batman, 5, 1),
+        .prepare('INSERT OR IGNORE INTO categories (name, name_en, slug, description, description_en, image_url, sort_order, is_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(
+          'ميداليات 3D',
+          '3D Keychains',
+          'keychains',
+          'ميداليات مجسمة للأبطال الخارقين للمفاتيح والشنط.',
+          'Sculpted 3D superhero keychains for keys and bags.',
+          KEYCHAIN_IMAGES.batman,
+          2,
+          1
+        ),
     ]);
   }
 
@@ -2803,7 +2992,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'مجسمك الخاص بشكلك',
         slug: 'custom-your-figurine',
         sku: '2BS-CUST01',
-        categoryId: null,
+        categoryId: catMap.get('characters') || null,
         shortDesc:
           'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
         fullDesc:
@@ -2839,7 +3028,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'Safi',
         slug: 'safi',
         sku: '2BS-6641',
-        categoryId: null,
+        categoryId: catMap.get('characters') || null,
         shortDesc:
           'A bespoke hand-finished 3D caricature figurine mounted magnetically on a sleek matte dark brown USB-C rechargeable talking base by 2b SAYS.',
         fullDesc:
@@ -2868,7 +3057,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'المعلم سلطان',
         slug: 'el-meallem-sultan',
         sku: '2BS-EG01',
-        categoryId: catMap.get('comedy-icons') || null,
+        categoryId: catMap.get('characters') || null,
         shortDesc: 'شخصية القهوة البلدي بكوب الشاي بالنعناع فوق قاعدة بلاستيكية صوتية.',
         fullDesc:
           'يطل المعلم سلطان بالصديري النبيتي المطرز وشاربه المميز وكوب الشاي بالنعناع الساخن. قطعة من الريزن المرسوم يدويًا فوق قاعدة بلاستيكية بسماعة مدمجة، متاحة بإفيهات جاهزة أو بتسجيلك الصوتي الخاص.',
@@ -2899,7 +3088,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'طنط إنشراح',
         slug: 'tante-ensherah',
         sku: '2BS-EG02',
-        categoryId: catMap.get('egyptian-home') || null,
+        categoryId: catMap.get('characters') || null,
         shortDesc: 'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
         fullDesc:
           'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة بلاستيكية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
@@ -2930,7 +3119,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'الأسطى رضا',
         slug: 'el-osta-reda',
         sku: '2BS-EG03',
-        categoryId: catMap.get('comedy-icons') || null,
+        categoryId: catMap.get('characters') || null,
         shortDesc: 'الكاب ونظارة الأفياتور والسبحة وحركة اليد المصرية الشهيرة.',
         fullDesc:
           'يجسد الأسطى رضا روح الحكي في شوارع القاهرة بالكاب ونظارة الأفياتور والسبحة وحركته المعهودة. مرسوم يدويًا بتشطيب استوديو فوق قاعدة بلاستيكية صوتية قابلة لإعادة الشحن.',
@@ -2961,7 +3150,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'كيمو تريند',
         slug: 'kimo-trend',
         sku: '2BS-EG04',
-        categoryId: catMap.get('viral-trends') || null,
+        categoryId: catMap.get('characters') || null,
         shortDesc: 'صانع المحتوى بالهودي الأسود والليموني والهاتف مع إضاءة الرينج لايت.',
         fullDesc:
           'يظهر كيمو تريند بهودي 2b SAYS والسماعة حول الرقبة والهاتف المزود برينج لايت. قطعة مثالية لمكاتب الجيمينج وصنّاع المحتوى، مع إمكانية اختيار أصوات التريند الجاهزة أو تسجيل صوتك.',
@@ -2992,7 +3181,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'الحاجة سعاد',
         slug: 'sett-el-kol',
         sku: '2BS-EG05',
-        categoryId: catMap.get('egyptian-home') || null,
+        categoryId: catMap.get('characters') || null,
         shortDesc: 'ست الكل في أشهر لقطة مصرية بالمريلة المزهرة والشبشب الأحمر.',
         fullDesc:
           'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة بلاستيكية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
@@ -3023,7 +3212,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'حمادة أبو الدهب',
         slug: 'el-nigm-el-shaabi',
         sku: '2BS-EG06',
-        categoryId: catMap.get('shaabi-tarab') || null,
+        categoryId: catMap.get('characters') || null,
         shortDesc: 'نجم الفرح الشعبي بالجاكيت الذهبي اللامع والمايكروفون.',
         fullDesc:
           'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة بلاستيكية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
@@ -3054,7 +3243,7 @@ async function seedCatalogAndSections(db: D1Database, forceInsert: boolean): Pro
         name: 'نجمة الطرب',
         slug: 'tarab-star-edition',
         sku: '2BS-EG07',
-        categoryId: catMap.get('shaabi-tarab') || null,
+        categoryId: catMap.get('characters') || null,
         shortDesc: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على قاعدة بلاستيكية صوتية.',
         fullDesc:
           'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',

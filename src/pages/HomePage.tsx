@@ -706,55 +706,146 @@ export function HomePage() {
             </div>
 
             <div className="grid lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
-              {/* Group 1: Audio Figurines Lookbook Tiles */}
-              <div className={`${keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'} grid grid-cols-2 gap-3 sm:gap-5 lg:gap-6`}>
-                {figurineCats.map((cat, idx) => {
-                  const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
-                    name_en: cat.name_en,
-                    description_en: cat.description_en,
+              {/* Group 1: Unified Characters Collection Spotlight (or multi-tile grid if admin adds more categories) */}
+              {figurineCats.length === 1 ? (
+                (() => {
+                  const charCat = figurineCats[0];
+                  const localizedCat = getLocalizedCategoryText(charCat.slug, charCat.name, charCat.description, lang, {
+                    name_en: charCat.name_en,
+                    description_en: charCat.description_en,
                   });
-                  const catHref = `/shop?category=${encodeURIComponent(cat.slug)}`;
+                  const catHref = `/shop?category=${encodeURIComponent(charCat.slug)}`;
+                  const charPreviewList = publishedProducts
+                    .filter((p) => p.category_slug === charCat.slug && p.slug !== 'custom-your-figurine')
+                    .slice(0, 4);
                   return (
                     <a
-                      key={cat.id}
+                      key={charCat.id}
                       href={catHref}
                       onClick={spaLink(catHref)}
-                      className="group flex flex-col bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14]"
+                      className={`${
+                        keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'
+                      } group grid grid-cols-1 sm:grid-cols-12 bg-white border border-black/[0.08] transition-colors hover:border-black/[0.2] overflow-hidden`}
                     >
                       <CategoryImageStage
-                        src={cat.image_url}
+                        src={charCat.image_url || flagshipCustomProduct?.main_image || FIGURINE_IMAGES.customBlankHero}
                         alt={`${localizedCat.name}, 2b SAYS`}
-                        indexLabel={String(idx + 1).padStart(2, '0')}
-                        containerClassName="relative aspect-square overflow-hidden flex items-center justify-center p-3 sm:p-5"
-                        imageClassName="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
+                        indexLabel="01"
+                        containerClassName="sm:col-span-6 relative aspect-square sm:aspect-auto sm:min-h-[340px] overflow-hidden flex items-center justify-center p-5 sm:p-7 border-b sm:border-b-0 sm:border-e border-black/[0.06]"
+                        imageClassName="w-full h-full max-h-[320px] object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1.5"
                       />
-                      <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-3.5 sm:pb-4 flex items-baseline justify-between gap-2 bg-white border-t border-black/[0.04]">
-                        <div className="min-w-0">
+                      <div className="sm:col-span-6 p-5 sm:p-7 lg:p-8 flex flex-col justify-between gap-5 bg-white">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+                            <span className="text-[var(--brand-accent)] font-semibold">
+                              {lang === 'ar' ? 'المجسم المخصص وكل الشخصيات' : 'CUSTOM HERO & ALL CHARACTERS'}
+                            </span>
+                            {typeof charCat.product_count === 'number' && (
+                              <span className="tabular-nums">({charCat.product_count})</span>
+                            )}
+                          </div>
                           <h3
-                            className={`text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors line-clamp-2 leading-snug ${
+                            className={`font-display text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors ${
                               lang === 'ar'
-                                ? 'text-[13px] sm:text-base font-semibold'
-                                : 'text-xs sm:text-sm uppercase tracking-[0.06em] font-semibold'
+                                ? 'text-2xl sm:text-[28px] font-bold leading-snug'
+                                : 'text-2xl sm:text-3xl font-semibold tracking-tight leading-tight'
                             }`}
                           >
                             {localizedCat.name}
                           </h3>
                           {localizedCat.description && (
-                            <p className="text-[11px] sm:text-xs text-neutral-500 mt-0.5 line-clamp-1">
+                            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
                               {localizedCat.description}
                             </p>
                           )}
+
+                          {charPreviewList.length > 0 && (
+                            <div className="pt-2">
+                              <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-400 mb-2">
+                                {lang === 'ar' ? 'تشمل الشخصيات الجاهزة + المجسم المخصص' : 'INCLUDES CUSTOM + READY CHARACTERS'}
+                              </p>
+                              <div className="grid grid-cols-4 gap-2">
+                                {charPreviewList.map((cp) => (
+                                  <div
+                                    key={cp.id}
+                                    className="aspect-square bg-[#F7F8FA] border border-black/[0.06] p-1 flex items-center justify-center overflow-hidden"
+                                  >
+                                    <ResilientImage
+                                      src={cp.main_image}
+                                      alt={getLocalizedProductText(cp, lang).name}
+                                      className="w-full h-full object-contain"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                        {typeof cat.product_count === 'number' && (
-                          <span className="text-[11px] font-mono text-neutral-400 tabular-nums shrink-0">
-                            ({cat.product_count})
-                          </span>
-                        )}
+
+                        <span
+                          className={`inline-flex items-center justify-between w-full min-h-[46px] px-5 bg-[#111111] group-hover:bg-[var(--brand-accent)] text-white transition-colors ${
+                            lang === 'ar'
+                              ? 'text-xs font-semibold'
+                              : 'text-[11px] uppercase tracking-[0.16em] font-semibold'
+                          }`}
+                        >
+                          <span>{lang === 'ar' ? 'تصفح كل الشخصيات' : 'SHOP ALL CHARACTERS'}</span>
+                          <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                        </span>
                       </div>
                     </a>
                   );
-                })}
-              </div>
+                })()
+              ) : (
+                <div className={`${keychainCat ? 'lg:col-span-8' : 'lg:col-span-12'} grid grid-cols-2 gap-3 sm:gap-5 lg:gap-6`}>
+                  {figurineCats.map((cat, idx) => {
+                    const localizedCat = getLocalizedCategoryText(cat.slug, cat.name, cat.description, lang, {
+                      name_en: cat.name_en,
+                      description_en: cat.description_en,
+                    });
+                    const catHref = `/shop?category=${encodeURIComponent(cat.slug)}`;
+                    return (
+                      <a
+                        key={cat.id}
+                        href={catHref}
+                        onClick={spaLink(catHref)}
+                        className="group flex flex-col bg-white border border-black/[0.06] transition-colors hover:border-black/[0.14]"
+                      >
+                        <CategoryImageStage
+                          src={cat.image_url}
+                          alt={`${localizedCat.name}, 2b SAYS`}
+                          indexLabel={String(idx + 1).padStart(2, '0')}
+                          containerClassName="relative aspect-square overflow-hidden flex items-center justify-center p-3 sm:p-5"
+                          imageClassName="w-full h-full object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1"
+                        />
+                        <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-3.5 sm:pb-4 flex items-baseline justify-between gap-2 bg-white border-t border-black/[0.04]">
+                          <div className="min-w-0">
+                            <h3
+                              className={`text-[#111111] group-hover:text-[var(--brand-accent)] transition-colors line-clamp-2 leading-snug ${
+                                lang === 'ar'
+                                  ? 'text-[13px] sm:text-base font-semibold'
+                                  : 'text-xs sm:text-sm uppercase tracking-[0.06em] font-semibold'
+                              }`}
+                            >
+                              {localizedCat.name}
+                            </h3>
+                            {localizedCat.description && (
+                              <p className="text-[11px] sm:text-xs text-neutral-500 mt-0.5 line-clamp-1">
+                                {localizedCat.description}
+                              </p>
+                            )}
+                          </div>
+                          {typeof cat.product_count === 'number' && (
+                            <span className="text-[11px] font-mono text-neutral-400 tabular-nums shrink-0">
+                              ({cat.product_count})
+                            </span>
+                          )}
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Group 2: 3D Keychains Adaptive Spotlight (Horizontal 2-Col on Tablet sm-md, Tall Column on Desktop lg+) */}
               {keychainCat &&

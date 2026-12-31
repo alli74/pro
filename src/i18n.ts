@@ -99,6 +99,10 @@ const SEEDED_EN_SECTIONS: Record<
 };
 
 const SEEDED_EN_CATEGORIES: Record<string, { name: string; description: string }> = {
+  characters: {
+    name: 'Characters',
+    description: 'Custom talking figurines and all hand-painted voice characters in one collection.',
+  },
   'comedy-icons': { name: 'Comedy Icons', description: 'Classic Cairo street and cafe characters with built-in audio.' },
   'egyptian-home': { name: 'Egyptian Home', description: 'Beloved moments from everyday Egyptian family life.' },
   'viral-trends': { name: 'Viral Trends', description: 'Modern creators and internet moments brought to life.' },
@@ -429,6 +433,28 @@ const SEEDED_EN_PRODUCTS: Record<string, SeededProductLocale> = {
     ],
     tags: ['Popcorn Bowl', 'Spider-Man', 'Movie Night', 'Snack Holder', 'Collectible', 'Gift'],
   },
+  'batman-popcorn-bowl': {
+    name: 'Batman Head Popcorn Bowl',
+    short_description:
+      'Batman Head 3D Printed Popcorn Bowl — Dark Knight Edition with sculpted cowl details and an ultra-smooth interior for movie nights and snacks.',
+    full_description:
+      'Elevate your movie nights with this iconic Batman Head Popcorn Bowl, crafted with precision sculpted cowl details, clean engraved armor lines, and an ultra-smooth interior for effortless cleaning. Stylish, durable, and functional—perfect for serving popcorn and snacks during movie marathons, or as a bold collectible gift for Batman and DC fans.',
+    dimensions:
+      'Width 13.1 × Depth 16.1 × Bowl Height 12.6 cm (Total height with ears: 18.0 cm) · Capacity: 1.47 Liters',
+    materials: 'Premium 3D-Printed PLA Plastic (smooth, lightweight, and durable finish)',
+    care_info:
+      'Hand-wash gently with lukewarm water and mild soap; optional liner paper recommended for hot popcorn. Not dishwasher or microwave safe.',
+    specifications: [
+      { label: 'Outer Dimensions', value: 'Width 13.1 × Depth 16.1 × Bowl Height 12.6 cm' },
+      { label: 'Total Height (with Ears)', value: '18.0 cm' },
+      { label: 'Internal Capacity', value: '1.47 Liters' },
+      {
+        label: 'Material & Finish',
+        value: 'Premium 3D-Printed PLA Plastic with an ultra-smooth interior for effortless cleaning',
+      },
+    ],
+    tags: ['Popcorn Bowl', 'Batman', 'Dark Knight', 'Movie Night', 'Snack Holder', 'DC Collectible', 'Gift'],
+  },
 };
 
 const SEEDED_EN_CMS: Record<string, { title: string; subtitle: string; body_markdown: string }> = {
@@ -532,6 +558,10 @@ const SEEDED_AR_SECTIONS: Record<
 };
 
 const SEEDED_AR_CATEGORIES: Record<string, { name: string; description: string }> = {
+  characters: {
+    name: 'الشخصيات',
+    description: 'المجسم المخصص وكل الشخصيات الصوتية المرسومة يدويًا في مكان واحد.',
+  },
   'comedy-icons': {
     name: 'نجوم الكوميديا',
     description: 'شخصيات الشارع والقهوة المصرية بصوت مدمج.',
@@ -864,6 +894,28 @@ const SEEDED_AR_PRODUCTS: Record<string, SeededProductLocale> = {
       { label: 'التصميم', value: 'تصميم داخلي أملس لسهولة التنظيف وقاعدة ثابتة ومريحة' },
     ],
     tags: ['بولة فشار', 'علبة فشار', 'سبايدر مان', 'سهرات الأفلام', 'أبطال خارقين', 'ديكور غرفة', 'هدية'],
+  },
+  'batman-popcorn-bowl': {
+    name: 'بولة فشار باتمان',
+    short_description:
+      'بولة فشار ثلاثية الأبعاد على شكل رأس باتمان بتفاصيل قناع "فارس الظلام" الأيقونية، مثالية لسهرات الأفلام والسناكس أو كقطعة ديكور مميزة.',
+    full_description:
+      'حوّل سهرة الأفلام لتجربة سينمائية فريدة مع بولة الفشار المصممة على شكل رأس باتمان بتفاصيل قناع "فارس الظلام" الأيقونية، والخطوط المحفورة الدقيقة، وتشطيب فائق النعومة من الداخل والخارج لسهولة التنظيف. تصميم عصري متين ومثالي لتقديم الفشار والسناكس في ليالي الأفلام، أو كقطعة ديكور مميزة وهدية رائعة لعشاق باتمان والأبطال الخارقين.',
+    dimensions:
+      'العرض 13.1 × العمق 16.1 × ارتفاع البولة 12.6 سم (الارتفاع الكلي مع الأذنين: 18 سم) — السعة الداخلية: 1.47 لتر',
+    materials: 'بلاستيك PLA عالي الجودة (طباعة ثلاثية الأبعاد احترافية بتشطيب ناعم ومتين)',
+    care_info:
+      'يُغسل يدويًا بماء فاتر وصابون لطيف، ويُفضّل وضع ورقة زبدة أو كيس تقديم مع الفشار الساخن. غير مناسب لغسالة الأطباق أو الميكروويف.',
+    specifications: [
+      { label: 'المقاس الخارجي', value: 'العرض 13.1 × العمق 16.1 × ارتفاع البولة 12.6 سم' },
+      { label: 'الارتفاع الكلي مع الأذنين', value: '18 سم' },
+      { label: 'السعة الداخلية', value: '1.47 لتر' },
+      {
+        label: 'الخامة والتشطيب',
+        value: 'بلاستيك PLA عالي الجودة بتشطيب فائق النعومة من الداخل والخارج لسهولة التنظيف',
+      },
+    ],
+    tags: ['بولة فشار', 'باتمان', 'فارس الظلام', 'سهرات الأفلام', 'أبطال خارقين', 'ديكور غرفة', 'هدية'],
   },
 };
 

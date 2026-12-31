@@ -7,7 +7,7 @@ import type {
   StoreSettings,
 } from '../types';
 
-export const CATALOG_SEED_VERSION = 13;
+export const CATALOG_SEED_VERSION = 15;
 
 export const FIGURINE_IMAGES = {
   customBlankHero: '/src/assets/images/custom_figure_obsidian_gold_1797246602906.png',
@@ -64,6 +64,13 @@ export const SPIDERMAN_POPCORN_IMAGES = [
   '/assets/aistudio/Gemini_Generated_Image__3__ad9f0777.jpeg',
   '/assets/aistudio/Gemini_Generated_Image__4__bd8a477b.jpeg',
   '/assets/aistudio/Gemini_Generated_Image__5__d0fef068.jpeg',
+] as const;
+
+export const BATMAN_POPCORN_IMAGES = [
+  '/assets/aistudio/Gemini_Generated_Image__7__8403d43a.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__8__2e2dd9d1.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__9__2aaed320.jpeg',
+  '/assets/aistudio/Gemini_Generated_Image__11__3bdaf88b.jpeg',
 ] as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -143,51 +150,25 @@ export function createInitialCategories(now: string): Category[] {
   return [
     {
       id: 1,
-      name: 'نجوم الكوميديا',
-      slug: 'comedy-icons',
-      description: 'شخصيات الشارع والقهوة المصرية بصوت مدمج.',
-      image_url: FIGURINE_IMAGES.ahwaBoss,
+      name: 'الشخصيات',
+      name_en: 'Characters',
+      slug: 'characters',
+      description: 'المجسم المخصص وكل الشخصيات الصوتية المرسومة يدويًا في مكان واحد.',
+      description_en: 'Custom talking figurines and all hand-painted voice characters in one collection.',
+      image_url: FIGURINE_IMAGES.customBlankHero,
       sort_order: 1,
-      is_visible: 1,
-      created_at: now,
-    },
-    {
-      id: 2,
-      name: 'البيت المصري',
-      slug: 'egyptian-home',
-      description: 'مواقف ولقطات لا تُنسى من قلب البيت المصري.',
-      image_url: FIGURINE_IMAGES.mamaShibshib,
-      sort_order: 2,
-      is_visible: 1,
-      created_at: now,
-    },
-    {
-      id: 3,
-      name: 'تريندات السوشيال',
-      slug: 'viral-trends',
-      description: 'شخصيات التريند وصنّاع المحتوى بلمسة كوميدية.',
-      image_url: FIGURINE_IMAGES.trendCreator,
-      sort_order: 3,
-      is_visible: 1,
-      created_at: now,
-    },
-    {
-      id: 4,
-      name: 'الطرب والأفراح',
-      slug: 'shaabi-tarab',
-      description: 'نجوم الطرب والأفراح الشعبية بقاعدة صوتية.',
-      image_url: FIGURINE_IMAGES.shaabiStar,
-      sort_order: 4,
       is_visible: 1,
       created_at: now,
     },
     {
       id: 5,
       name: 'ميداليات 3D',
+      name_en: '3D Keychains',
       slug: 'keychains',
       description: 'ميداليات مجسمة للأبطال الخارقين للمفاتيح والشنط.',
+      description_en: 'Sculpted 3D superhero keychains for keys and bags.',
       image_url: KEYCHAIN_IMAGES.batman,
-      sort_order: 5,
+      sort_order: 2,
       is_visible: 1,
       created_at: now,
     },
@@ -201,7 +182,7 @@ export function createInitialProducts(now: string): Product[] {
       name: 'مجسمك الخاص بشكلك',
       slug: 'custom-your-figurine',
       sku: '2BS-CUST01',
-      category_id: null,
+      category_id: 1,
       short_description:
         'المنتج الرئيسي من 2b SAYS — مجسم يُنحت ويُلوّن يدويًا بشكلك وملابسك المفضلة فوق قاعدة بلاستيكية صوتية بتسجيلك الخاص.',
       full_description:
@@ -265,6 +246,73 @@ export function createInitialProducts(now: string): Product[] {
       tags: ['مجسم بشكلك', 'تصميم خاص', 'مجسم مخصص', 'هدية فاخرة', 'بصوتك', 'المنتج الرئيسي'],
       sales_count: 240,
       views_count: 1450,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 18,
+      name: 'بولة فشار باتمان',
+      name_en: 'Batman Head Popcorn Bowl',
+      slug: 'batman-popcorn-bowl',
+      sku: '2BS-POP02',
+      category_id: null,
+      short_description:
+        'بولة فشار ثلاثية الأبعاد على شكل رأس باتمان بتفاصيل قناع "فارس الظلام" الأيقونية، مثالية لسهرات الأفلام والسناكس أو كقطعة ديكور مميزة.',
+      short_description_en:
+        'Batman Head 3D Printed Popcorn Bowl — Dark Knight Edition with sculpted cowl details and an ultra-smooth interior for movie nights and snacks.',
+      full_description:
+        'حوّل سهرة الأفلام لتجربة سينمائية فريدة مع بولة الفشار المصممة على شكل رأس باتمان بتفاصيل قناع "فارس الظلام" الأيقونية، والخطوط المحفورة الدقيقة، وتشطيب فائق النعومة من الداخل والخارج لسهولة التنظيف. تصميم عصري متين ومثالي لتقديم الفشار والسناكس في ليالي الأفلام، أو كقطعة ديكور مميزة وهدية رائعة لعشاق باتمان والأبطال الخارقين.',
+      full_description_en:
+        'Elevate your movie nights with this iconic Batman Head Popcorn Bowl, crafted with precision sculpted cowl details, clean engraved armor lines, and an ultra-smooth interior for effortless cleaning. Stylish, durable, and functional—perfect for serving popcorn and snacks during movie marathons, or as a bold collectible gift for Batman and DC fans.',
+      regular_price: 650,
+      sale_price: 550,
+      stock_quantity: 20,
+      low_stock_threshold: 5,
+      status: 'published',
+      is_featured: 0,
+      is_new_arrival: 1,
+      is_best_seller: 0,
+      is_demo: 0,
+      main_image: BATMAN_POPCORN_IMAGES[0],
+      images: BATMAN_POPCORN_IMAGES.map((imageUrl, idx) => ({
+        id: 39 + idx,
+        product_id: 18,
+        image_url: imageUrl,
+        sort_order: idx,
+        is_primary: idx === 0 ? 1 : 0,
+      })),
+      variants: [],
+      specifications: [
+        {
+          label: 'المقاس الخارجي',
+          value: 'العرض 13.1 × العمق 16.1 × ارتفاع البولة 12.6 سم',
+        },
+        {
+          label: 'الارتفاع الكلي مع الأذنين',
+          value: '18 سم',
+        },
+        {
+          label: 'السعة الداخلية',
+          value: '1.47 لتر',
+        },
+        {
+          label: 'الخامة والتشطيب',
+          value: 'بلاستيك PLA عالي الجودة بتشطيب فائق النعومة من الداخل والخارج لسهولة التنظيف',
+        },
+      ],
+      dimensions:
+        'العرض 13.1 × العمق 16.1 × ارتفاع البولة 12.6 سم (الارتفاع الكلي مع الأذنين: 18 سم) — السعة الداخلية: 1.47 لتر',
+      dimensions_en:
+        'Width 13.1 × Depth 16.1 × Bowl Height 12.6 cm (Total height with ears: 18.0 cm) · Capacity: 1.47 Liters',
+      materials: 'بلاستيك PLA عالي الجودة (طباعة ثلاثية الأبعاد احترافية بتشطيب ناعم ومتين)',
+      materials_en: 'Premium 3D-Printed PLA Plastic (smooth, lightweight, and durable finish)',
+      care_info:
+        'يُغسل يدويًا بماء فاتر وصابون لطيف، ويُفضّل وضع ورقة زبدة أو كيس تقديم مع الفشار الساخن. غير مناسب لغسالة الأطباق أو الميكروويف.',
+      care_info_en:
+        'Hand-wash gently with lukewarm water and mild soap; optional liner paper recommended for hot popcorn. Not dishwasher or microwave safe.',
+      tags: ['بولة فشار', 'باتمان', 'فارس الظلام', 'سهرات الأفلام', 'أبطال خارقين', 'ديكور غرفة', 'هدية'],
+      sales_count: 0,
+      views_count: 0,
       created_at: now,
       updated_at: now,
     },
@@ -457,7 +505,7 @@ export function createInitialProducts(now: string): Product[] {
       name_en: 'Safi',
       slug: 'safi',
       sku: '2BS-6641',
-      category_id: null,
+      category_id: 1,
       short_description:
         'مجسم كاريكاتير ثلاثي الأبعاد بتشطيب يدوي فاخر، يثبت مغناطيسيًا فوق قاعدة صوتية دائرية قابلة للشحن عبر USB-C.',
       short_description_en:
@@ -570,7 +618,7 @@ export function createInitialProducts(now: string): Product[] {
       name: 'طنط إنشراح',
       slug: 'tante-ensherah',
       sku: '2BS-EG02',
-      category_id: 2,
+      category_id: 1,
       short_description: 'النظارة المنخفضة وفنجان القهوة في أشهر رد فعل مصري كوميدي.',
       full_description:
         'تجمع طنط إنشراح بين القفطان الفيروزي المطرز وفنجان القهوة ونظرة الدهشة الشهيرة. قطعة مرسومة يدويًا على قاعدة بلاستيكية بسماعة، تناسب المكتب والمنزل بإفيهات جاهزة أو برسالتك الصوتية.',
@@ -692,7 +740,7 @@ export function createInitialProducts(now: string): Product[] {
       name: 'كيمو تريند',
       slug: 'kimo-trend',
       sku: '2BS-EG04',
-      category_id: 3,
+      category_id: 1,
       short_description: 'صانع المحتوى بالهودي الأسود والليموني والهاتف مع إضاءة الرينج لايت.',
       full_description:
         'يظهر كيمو تريند بهودي 2b SAYS والسماعة حول الرقبة والهاتف المزود برينج لايت. قطعة مثالية لمكاتب الجيمينج وصنّاع المحتوى، مع إمكانية اختيار أصوات التريند الجاهزة أو تسجيل صوتك.',
@@ -753,7 +801,7 @@ export function createInitialProducts(now: string): Product[] {
       name: 'الحاجة سعاد',
       slug: 'sett-el-kol',
       sku: '2BS-EG05',
-      category_id: 2,
+      category_id: 1,
       short_description: 'ست الكل في أشهر لقطة مصرية بالمريلة المزهرة والشبشب الأحمر.',
       full_description:
         'تستحضر الحاجة سعاد أجواء البيت المصري بتفاصيل المريلة المطرزة والنظارة والشبشب الأحمر المرفوع. هدية دافئة وخفيفة الظل فوق قاعدة بلاستيكية صوتية يمكنك تسجيل رسالتك عليها أو اختيار أشهر جُملها.',
@@ -814,7 +862,7 @@ export function createInitialProducts(now: string): Product[] {
       name: 'حمادة أبو الدهب',
       slug: 'el-nigm-el-shaabi',
       sku: '2BS-EG06',
-      category_id: 4,
+      category_id: 1,
       short_description: 'نجم الفرح الشعبي بالجاكيت الذهبي اللامع والمايكروفون.',
       full_description:
         'ينقل حمادة أبو الدهب بهجة الأفراح الشعبية بجاكيت الترتر الذهبي والمايكروفون والسلسلة ووقفة المسرح. مزود بقاعدة بلاستيكية بسماعة نقية لتشغيل الإفيهات الاحتفالية أو صوتك الخاص.',
@@ -875,7 +923,7 @@ export function createInitialProducts(now: string): Product[] {
       name: 'نجمة الطرب',
       slug: 'tarab-star-edition',
       sku: '2BS-EG07',
-      category_id: 4,
+      category_id: 1,
       short_description: 'الإصدار الخاص من استوديو 2b SAYS بالقفطان الأبيض المطرز على قاعدة بلاستيكية صوتية.',
       full_description:
         'القطعة الرئيسية في تشكيلة 2b SAYS بتفاصيل القفطان الأبيض والتطريز الذهبي الدقيق، تقف على قاعدة بلاستيكية أسطوانية أنيقة بسماعة مدمجة لتشغيل صوت الاستوديو أو رسالتك الخاصة.',
